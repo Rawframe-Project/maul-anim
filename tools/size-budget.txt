@@ -36,7 +36,7 @@ elementary: elementary_float
 
 ceiling core       O2 74000
 ceiling skinning   O2 14000
-ceiling graph      O2 124000
+ceiling graph      O2 125000
 ceiling ik         O2 33000
 ceiling bodyik     O2 28000
 ceiling springs    O2 31000
@@ -44,20 +44,20 @@ ceiling ragdoll    O2 16000
 ceiling retarget   O2 13000
 ceiling mirror     O2 6000
 ceiling match      O2 22000
-ceiling learned    O2 12000
+ceiling learned    O2 14000
 ceiling morph      O2 9000
 ceiling elementary O2 7000
 ceiling core       O3 98000
 ceiling skinning   O3 17000
-ceiling graph      O3 145000
+ceiling graph      O3 146000
 ceiling ik         O3 36000
 ceiling bodyik     O3 34000
 ceiling springs    O3 33000
 ceiling ragdoll    O3 17000
 ceiling retarget   O3 14000
 ceiling mirror     O3 7000
-ceiling match      O3 25000
-ceiling learned    O3 18000
+ceiling match      O3 26000
+ceiling learned    O3 22000
 ceiling morph      O3 9000
 ceiling elementary O3 8000
 
@@ -71,19 +71,19 @@ ceiling ragdoll    O2-avx2 15000
 ceiling retarget   O2-avx2 13000
 ceiling mirror     O2-avx2 6000
 ceiling match      O2-avx2 21000
-ceiling learned    O2-avx2 12000
+ceiling learned    O2-avx2 14000
 ceiling morph      O2-avx2 9000
 ceiling elementary O2-avx2 6000
 ceiling core       O3-avx2 92000
 ceiling skinning   O3-avx2 16000
-ceiling graph      O3-avx2 150000
+ceiling graph      O3-avx2 151000
 ceiling ik         O3-avx2 34000
 ceiling bodyik     O3-avx2 36000
 ceiling springs    O3-avx2 31000
 ceiling ragdoll    O3-avx2 16000
 ceiling retarget   O3-avx2 14000
 ceiling mirror     O3-avx2 7000
-ceiling match      O3-avx2 29000
-ceiling learned    O3-avx2 19000
+ceiling match      O3-avx2 30000
+ceiling learned    O3-avx2 23000
 ceiling morph      O3-avx2 9000
 ceiling elementary O3-avx2 7000

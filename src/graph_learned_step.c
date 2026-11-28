@@ -35,6 +35,7 @@
 #include "graph_instance.h"
 #include "graph_learned.h"
 #include "learned_eval.h"
+#include "learned_view.h"
 #include "match_file.h"
 #include "root_motion.h"
 #include "vecmath.h"
@@ -174,8 +175,10 @@ static void Query(const Learned* l, float* out)
             for (uint32_t i = 0; i < width && v != NULL; ++i)
             {
                 uint32_t j = ch.firstFeature + t * width + i;
-                float offset = FloatOf(maniLoadU32(m->normalization + 4 * (size_t)j));
-                float scale = FloatOf(maniLoadU32(m->normalization + 4 * (size_t)(n + j)));
+                const uint8_t* normalization =
+                    maniLearnedSection(m, maniLearnedNormalizationSection);
+                float offset = FloatOf(maniLoadU32(normalization + 4 * (size_t)j));
+                float scale = FloatOf(maniLoadU32(normalization + 4 * (size_t)(n + j)));
                 out[j] = (v->f[i] - offset) / scale;
             }
         }

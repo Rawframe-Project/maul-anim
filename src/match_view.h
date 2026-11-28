@@ -40,6 +40,15 @@ enum
 // leaf size in range and every section within the file it names.
 MANI_NODISCARD bool maniMotionDatabaseValid(const maniMotionDatabase* database);
 
+// A channel record's channel (a database's, or the first 32 bytes of a
+// learned model's, which keep its layout), its times read from times. In
+// bytes changed since the open, a kind past the last is a float track, a
+// bone past the bones none, an axis past the six the first, the times and
+// features past the counts given are cut at their end, and the times at
+// what the features hold.
+void maniMatchChannelOf(const uint8_t* e, const uint8_t* times, uint32_t timeCount,
+                        uint32_t featureCount, uint32_t boneCount, maniMatchChannel* out);
+
 // A section's bytes; the view checked.
 static inline const uint8_t* maniMatchSection(const maniMotionDatabase* d, uint32_t section)
 {

@@ -6,10 +6,14 @@
 // step and a decompression of its state); then the same bytes with the
 // payload's hash made right, and then the identity too, so that
 // mutations reach the checks behind them. Run as fuzz_learned <corpus
-// dir>; the seed comes from test_learned --seed <file>.
+// dir>; the seed comes from test_learned --seed <file>. After each open,
+// up to 16 of the file's bytes change and every channel and name is read
+// again, and every network evaluated: within the file, the state and the
+// scratch, whatever it gives.
 
 #include "container.h"
 #include "learned_file.h"
+#include "match_file.h"
 
 #include "maul-anim/learned.h"
 
@@ -57,16 +61,7 @@ static void Records(const maniLearnedModel* m)
 
 static void Evaluate(const maniLearnedModel* m)
 {
-    uint64_t weights = 0;
-    for (uint32_t l = 0; l < m->layerCount; ++l)
-    {
-        uint64_t in = 0;
-        uint64_t out = 0;
-        memcpy(&in, m->layers + (size_t)l * MANI_LEARNED_LAYER_SIZE, 4);
-        memcpy(&out, m->layers + (size_t)l * MANI_LEARNED_LAYER_SIZE + 4, 4);
-        weights += in * out;
-    }
-    if (weights > MANI_FUZZ_WEIGHTS)
+    if (m->weightCount > MANI_FUZZ_WEIGHTS)
     {
         return;
     }
@@ -90,13 +85,82 @@ static void Evaluate(const maniLearnedModel* m)
     free(query);
 }
 
-static void Exercise(const uint8_t* bytes, size_t size)
+// Up to 16 bytes inside an opened file changed, picked from its own
+// bytes, as a host's memory may change after the open. Restore puts them
+// back.
+typedef struct Changed
+{
+    uint64_t at[16];
+    uint8_t kept[16];
+} Changed;
+
+static Changed Change(uint8_t* bytes, uint64_t size)
+{
+    Changed c;
+    uint64_t state = size * 0x9E3779B97F4A7C15u;
+    for (uint64_t i = 0; i < size && i < 64; ++i)
+    {
+        state = (state ^ bytes[i]) * 0x100000001B3u;
+    }
+    for (int i = 0; i < 16; ++i)
+    {
+        state ^= state >> 29;
+        state *= 0xBF58476D1CE4E5B9u;
+        c.at[i] = state % size;
+        c.kept[i] = bytes[c.at[i]];
+        bytes[c.at[i]] ^= (uint8_t)(state >> 56) | 1u;
+    }
+    return c;
+}
+
+static void Restore(uint8_t* bytes, const Changed* c)
+{
+    for (int i = 15; i >= 0; --i)
+    {
+        bytes[c->at[i]] = c->kept[i];
+    }
+}
+
+// Every channel and name of bytes changed since the open read within the
+// model's.
+static void Changes(const maniLearnedModel* m)
+{
+    for (uint32_t c = 0; c < m->channelCount; ++c)
+    {
+        maniMatchChannel ch;
+        if (maniLearnedModel_GetChannel(m, c, &ch) != 0 ||
+            ch.firstFeature + (uint64_t)ch.featureCount > m->featureCount ||
+            (uint64_t)maniMatchChannelWidth(ch.kind) * ch.timeCount > ch.featureCount)
+        {
+            abort();
+        }
+    }
+    const char* bytes = (const char*)m->base + m->sections[9];
+    for (uint32_t k = 0; k < m->floatTrackCount + m->eventCount; ++k)
+    {
+        size_t length = 0;
+        const char* name = k < m->floatTrackCount
+                               ? maniLearnedModel_GetFloatTrackName(m, k, &length)
+                               : maniLearnedModel_GetEventName(m, k - m->floatTrackCount, &length);
+        if (name == NULL || name < bytes || length > m->nameBytesSize ||
+            (uint64_t)(name - bytes) > m->nameBytesSize - length)
+        {
+            abort();
+        }
+    }
+}
+
+static void Exercise(uint8_t* bytes, size_t size)
 {
     maniLearnedModel m;
     if (maniOpenLearnedModel(bytes, size, &m).result != 0)
     {
         return;
     }
+    Changed changed = Change(bytes, m.size);
+    Changes(&m);
+    Evaluate(&m);
+    Restore(bytes, &changed);
     Records(&m);
     Evaluate(&m);
 }

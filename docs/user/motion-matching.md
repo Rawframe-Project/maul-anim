@@ -27,3 +27,4 @@ The library trains models itself, from a database, its clips and skeleton (`mani
 - Features are normalized per channel, so channel weights compare channels directly; a channel that never varies is refused when building.
 - The node moves only while it is weighed; under a machine state that is not active it neither moves nor searches.
 - Training at the default sizes runs 500,000 iterations a stage; run it off the frame, a slice at a time.
+- Learned model views are checked by every call that takes them, as database views are. Their bytes changed after the open give some channels, names and outputs, read only within the file, the state and the scratch, or `mani_errorFormat` from an evaluation whose networks no longer fit the file; a graph whose bound model view no longer checks holds its learned nodes where they are.

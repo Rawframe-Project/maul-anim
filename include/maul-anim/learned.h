@@ -46,25 +46,36 @@ extern "C"
         maniLearnedWeightsInt16 = 1,
     };
 
-    // An opened model: a view over the caller's bytes, which must outlive
-    // it. A state is the model's feature count of normalized features,
-    // then its latent count of latent values.
+    // A learned model over a file's bytes, which the caller keeps alive
+    // while the view is used. Its fields are the library's; read a model
+    // through the functions below. A view is immutable and copyable. Its
+    // base and size are the bytes the open was given; a view whose base or
+    // size the caller changed is outside the contract. Every call checks
+    // everything else the view holds, its counts and sections, against
+    // those bytes, and refuses a view that does not fit them; the bytes are
+    // read only within the extents recorded at open, whatever they become.
+    // Bytes changed after the open give some channels, names and network
+    // outputs: a channel's times or features past the model's are cut at
+    // their end, a name past the names is empty, a network's hidden layer
+    // is at most the widest layer the open saw, and a network whose layers
+    // then need more values or weights than the file holds gives
+    // mani_errorFormat. A state is the model's feature count of normalized
+    // features, then its latent count of latent values.
     typedef struct maniLearnedModel
     {
-        const uint8_t* channels;
-        const uint8_t* times;
-        const uint8_t* normalization;
-        const uint8_t* bones;
-        const uint8_t* networks;
-        const uint8_t* layers;
-        const uint8_t* values;
-        const uint8_t* weights;
-        const uint8_t* names;
-        const uint8_t* nameBytes;
+        const uint8_t* base;
+        uint64_t size;
+        // The channels, times, normalization, bones, networks, layers,
+        // values, weights, names and name bytes: each one's offset from
+        // base.
+        uint64_t sections[10];
         uint64_t identity;
         uint64_t skeletonIdentity;
         uint64_t databaseIdentity;
         uint64_t nameBytesSize;
+        // The values and weights the networks' shapes hold.
+        uint64_t valueCount;
+        uint64_t weightCount;
         uint32_t boneCount;
         uint32_t featureCount;
         uint32_t channelCount;
@@ -81,6 +92,7 @@ extern "C"
         float stepRate;
         maniMatchAxis up;
         maniMatchAxis forward;
+        uint32_t cookie;
     } maniLearnedModel;
 
     /// Opens a model file in place: checks the container, every record,
@@ -103,24 +115,27 @@ extern "C"
 
     /// Returns a model's identity: the hash of its sections.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The identity; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The identity; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint64_t maniLearnedModel_GetIdentity(const maniLearnedModel* model);
 
     /// Returns the identity of the skeleton a model was built for.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The identity; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The identity; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint64_t maniLearnedModel_GetSkeletonIdentity(const maniLearnedModel* model);
 
     /// Returns the identity of the motion database a model learned.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The identity; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The identity; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint64_t maniLearnedModel_GetDatabaseIdentity(const maniLearnedModel* model);
@@ -131,8 +146,9 @@ extern "C"
     /// @param model       An opened model.
     /// @param channel     The channel's index.
     /// @param channelOut  Receives the channel.
-    /// @return `mani_success`; `mani_errorInvalid` for a NULL argument or
-    /// an index past the channels.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL argument,
+    /// a view no open wrote or whose counts do not fit its file, or an
+    /// index past the channels.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_NODISCARD MANI_API maniResult maniLearnedModel_GetChannel(const maniLearnedModel* model,
@@ -150,8 +166,8 @@ extern "C"
     /// @param countOut    Receives the feature count. May be NULL.
     /// @return `mani_success`; `mani_errorCapacity` when capacity is below
     /// the feature count, with the count still written and nothing else;
-    /// `mani_errorInvalid` for a NULL model, or both arrays NULL with a
-    /// positive capacity.
+    /// `mani_errorInvalid` for a view no open wrote or whose counts do
+    /// not fit its file, or both arrays NULL with a positive capacity.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_NODISCARD MANI_API maniResult
@@ -165,8 +181,9 @@ extern "C"
     /// @param projector    The Projector's index.
     /// @param requiredOut  Receives the required tags, or NULL.
     /// @param excludedOut  Receives the excluded tags, or NULL.
-    /// @return `mani_success`; `mani_errorInvalid` for a NULL model or an
-    /// index past the Projectors.
+    /// @return `mani_success`; `mani_errorInvalid` for a view no open
+    /// wrote or whose counts do not fit its file, or an index past the
+    /// Projectors.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_NODISCARD MANI_API maniResult maniLearnedModel_GetProjector(const maniLearnedModel* model,
@@ -176,16 +193,18 @@ extern "C"
 
     /// Returns the number of float tracks a model gives.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The count; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The count; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint32_t maniLearnedModel_GetFloatTrackCount(const maniLearnedModel* model);
 
     /// Returns the number of events a model gives the state of.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The count; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The count; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint32_t maniLearnedModel_GetEventCount(const maniLearnedModel* model);
@@ -196,7 +215,8 @@ extern "C"
     /// @param track      The track's index.
     /// @param lengthOut  Receives the name's length in bytes, 0 for a NULL
     ///                   name; or NULL.
-    /// @return The name, UTF-8, not terminated; NULL for a NULL model or
+    /// @return The name, UTF-8, not terminated; NULL for a view no open
+    /// wrote or whose counts do not fit its file, or
     /// an index past the tracks.
     /// @par Thread safety
     /// Safe from any thread.
@@ -209,7 +229,8 @@ extern "C"
     /// @param event      The event's index.
     /// @param lengthOut  Receives the name's length in bytes, 0 for a NULL
     ///                   name; or NULL.
-    /// @return The name, UTF-8, not terminated; NULL for a NULL model or
+    /// @return The name, UTF-8, not terminated; NULL for a view no open
+    /// wrote or whose counts do not fit its file, or
     /// an index past the events.
     /// @par Thread safety
     /// Safe from any thread.
@@ -219,8 +240,9 @@ extern "C"
     /// Returns the bytes of scratch memory an evaluation of the model
     /// needs.
     ///
-    /// @param model  An opened model, or NULL.
-    /// @return The size; 0 for NULL.
+    /// @param model  An opened model.
+    /// @return The size; 0 for a view no open wrote or whose
+    /// counts do not fit its file.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API size_t maniLearnedModel_GetScratchSize(const maniLearnedModel* model);
@@ -244,8 +266,10 @@ extern "C"
     /// @return `mani_success`; `mani_errorCapacity` when capacity is below
     /// the state's count, with the count still written and nothing else;
     /// `mani_errorFormat` when the Projector gives a value past the float
-    /// range, the model's data (stateOut unchanged); `mani_errorInvalid`
-    /// for a NULL argument, a NULL state with a positive capacity, an index
+    /// range, or needs more values or weights than the file holds, the
+    /// model's data (stateOut unchanged); `mani_errorInvalid` for a NULL
+    /// argument, a view no open wrote or whose counts do not fit its file,
+    /// a NULL state with a positive capacity, an index
     /// past the Projectors, a query value not finite, misaligned or too
     /// little scratch.
     /// @par Thread safety
@@ -262,9 +286,11 @@ extern "C"
     /// @param scratch      Scratch memory, 4-byte aligned.
     /// @param scratchSize  Its size: at least maniLearnedModel_GetScratchSize.
     /// @return `mani_success`; `mani_errorFormat` when the step would take
-    /// a value past the float range, the model's data (the state
-    /// unchanged); `mani_errorInvalid` for a NULL argument, a state value
-    /// not finite, misaligned or too little scratch.
+    /// a value past the float range, or the Stepper needs more values or
+    /// weights than the file holds, the model's data (the state
+    /// unchanged); `mani_errorInvalid` for a NULL argument, a view no open
+    /// wrote or whose counts do not fit its file, a state value not
+    /// finite, misaligned or too little scratch.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_NODISCARD MANI_API maniResult maniLearnedModel_Step(const maniLearnedModel* model,
@@ -300,10 +326,12 @@ extern "C"
     /// @param scratch      Scratch memory, 4-byte aligned.
     /// @param scratchSize  Its size: at least maniLearnedModel_GetScratchSize.
     /// @return `mani_success`; `mani_errorFormat` when the Decompressor
-    /// gives a value past the float range, the model's data (nothing
-    /// written); `mani_errorCapacity` when an array given holds fewer
-    /// floats than the model gives (nothing written); `mani_errorInvalid`
-    /// for a NULL argument, a state value not finite, a pose of another
+    /// gives a value past the float range, or needs more values or weights
+    /// than the file holds, the model's data (nothing written);
+    /// `mani_errorCapacity` when an array given holds fewer floats than
+    /// the model gives (nothing written); `mani_errorInvalid` for a NULL
+    /// argument, a view no open wrote or whose counts do not fit its file,
+    /// a state value not finite, a pose of another
     /// bone count or holding a difference, misaligned or too little
     /// scratch.
     /// @par Thread safety

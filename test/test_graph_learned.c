@@ -1050,6 +1050,45 @@ static void TestChangedBytes(void)
     TestChangedGraph(&g, &assets, "every word of a learned graph changed and put back");
 }
 
+// After the bind, the bound model's view, the caller's, made to fail its
+// check (its base made NULL): the learned node holds its block, and the
+// evaluation and saving read nothing through it. Made to hold no weights,
+// a view that checks, its networks refuse: the update gives
+// mani_errorFormat, as for any model whose data overflows.
+static void TestViewChangedAfterBind(void)
+{
+    static maniLearnedModel held;
+    held = s_learned;
+    s_bound = &held;
+    maniGraph g;
+    maniGraphInstance* instance = Learning(LearnedNode(0.1f, 0.0f), &g);
+    s_bound = &s_learned;
+    Update(instance, 0.0f);
+    Update(instance, 0.05f);
+    uint32_t* block = LearnedBlock(instance, &g, 0);
+    uint32_t before[BLOCK_WORDS];
+    memcpy(before, block, sizeof before);
+    held.base = NULL;
+    Update(instance, 0.2f);
+    static uint8_t saved[1 << 14];
+    size_t size = 0;
+    CHECK(memcmp(before, block, sizeof before) == 0 &&
+              maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_pose) ==
+                  mani_success &&
+              maniGraphInstance_Save(instance, saved, sizeof saved, &size) == mani_success,
+          "a view that no longer checks: the node held, evaluated and saved");
+    // A view that checks but holds none of its networks' weights: every
+    // evaluation of the node refused as the model's data.
+    held = s_learned;
+    held.weightCount = 0;
+    maniRootMove move = maniMakeRootMoveIdentity();
+    maniResult evaluated =
+        maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_pose);
+    CHECK(maniGraphInstance_Update(instance, 0.2f, NULL, 0, NULL, &move) == mani_errorFormat &&
+              (evaluated == mani_success || evaluated == mani_errorFormat),
+          "a view holding no weights: the node's evaluations refused as the model's data");
+}
+
 int main(void)
 {
     Open();
@@ -1074,5 +1113,6 @@ int main(void)
     TestOverflow();
     TestRootOverflow();
     TestChangedBytes();
+    TestViewChangedAfterBind();
     return s_failures == 0 ? 0 : 1;
 }

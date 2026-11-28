@@ -23,6 +23,7 @@
 #include "file_tag.h"
 #include "learned_file.h"
 #include "learned_fixture.h"
+#include "learned_view.h"
 #include "negative_kinds.h"
 #include "source_padding.h"
 
@@ -31,6 +32,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // The plain evaluation, in the library's order.
@@ -466,12 +468,12 @@ static void TestInt16(void)
               s_modelSize < wideSize,
           "16-bit, smaller");
     // The Stepper's first layer: after the Decompressor's 5 * 8 + 8 * 39.
-    const uint8_t* q = narrow.weights + 2 * (5 * 8 + 8 * 39);
+    const uint8_t* q = maniLearnedSection(&narrow, maniLearnedWeightSection) + 2 * (5 * 8 + 8 * 39);
     CHECK((int16_t)maniLoadU16(q) == 32767 && (int16_t)maniLoadU16(q + 2) == 2 &&
               (int16_t)maniLoadU16(q + 4) == 4 && (int16_t)maniLoadU16(q + 6) == -2,
           "ties to even");
     bool rounded = true;
-    const uint8_t* w = narrow.weights;
+    const uint8_t* w = maniLearnedSection(&narrow, maniLearnedWeightSection);
     const maniLearnedNetworkSource* networks[4] = {
         &s_decompressor, &s_stepper, &s_projectors[0].network, &s_projectors[1].network};
     for (uint32_t n = 0; n < 4; ++n)
@@ -1120,6 +1122,256 @@ static void TestPaddingIgnored(void)
     CHECK(TestSameBuilt(built, sizes), "the same bytes under either padding");
 }
 
+// A heap block of exactly the model just built, opened from it.
+static uint8_t* OpenCopy(maniLearnedModel* out, uint8_t** blockOut)
+{
+    uint8_t* bytes = TestExactCopy(s_modelSize, blockOut);
+    CHECK(bytes != NULL, "a block of the file's length");
+    memcpy(bytes, s_model, s_modelSize);
+    CHECK(maniOpenLearnedModel(bytes, s_modelSize, out).result == mani_success, "opens the copy");
+    return bytes;
+}
+
+// Whether every call refuses a view: the documented none from each
+// getter, mani_errorInvalid from the others.
+static bool ViewRefused(const maniLearnedModel* m)
+{
+    maniMatchChannel ch;
+    float offsets[FEATURES];
+    uint32_t required = 7;
+    size_t track = 1;
+    size_t event = 1;
+    float query[FEATURES] = {0.0f, 0.0f};
+    float state[STATE] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    maniLearnedOutput output;
+    memset(&output, 0, sizeof output);
+    return maniLearnedModel_GetIdentity(m) == 0 && maniLearnedModel_GetSkeletonIdentity(m) == 0 &&
+           maniLearnedModel_GetDatabaseIdentity(m) == 0 &&
+           maniLearnedModel_GetChannel(m, 0, &ch) == mani_errorInvalid &&
+           maniLearnedModel_GetNormalization(m, offsets, NULL, FEATURES, NULL) ==
+               mani_errorInvalid &&
+           maniLearnedModel_GetProjector(m, 0, &required, NULL) == mani_errorInvalid &&
+           maniLearnedModel_GetFloatTrackCount(m) == 0 && maniLearnedModel_GetEventCount(m) == 0 &&
+           maniLearnedModel_GetFloatTrackName(m, 0, &track) == NULL && track == 0 &&
+           maniLearnedModel_GetEventName(m, 0, &event) == NULL && event == 0 &&
+           maniLearnedModel_GetScratchSize(m) == 0 &&
+           maniLearnedModel_Project(m, 0, query, state, STATE, NULL, s_scratch, sizeof s_scratch) ==
+               mani_errorInvalid &&
+           maniLearnedModel_Step(m, state, s_scratch, sizeof s_scratch) == mani_errorInvalid &&
+           maniLearnedModel_Decompress(m, state, &output, s_scratch, sizeof s_scratch) ==
+               mani_errorInvalid;
+}
+
+// The view is state a caller holds, checked by every call against the
+// bytes and size the open was given: counts edited past the file, bone,
+// feature, width, state, output and layer counts out of range, value and
+// weight counts whose bytes wrap, a weight format and a rate out of
+// range, sections placed past the file, one view's counts and sections
+// over a model of one Projector's bytes, a zeroed view and another kind's
+// cookie are each refused. A view holding one value or weight fewer than
+// its networks lay out evaluates the networks that fit.
+static void TestViewChecked(void)
+{
+    // Networks of their own: the tests before may leave values that
+    // overflow.
+    MakeNetworks();
+    maniLearnedModelSource source = Source();
+    CHECK(Build(&source).result == mani_success, "a model builds");
+    maniLearnedModel big;
+    uint8_t* bigBlock = NULL;
+    (void)OpenCopy(&big, &bigBlock);
+    source.projectorCount = 1;
+    CHECK(Build(&source).result == mani_success, "a model of one Projector builds");
+    maniLearnedModel small;
+    uint8_t* smallBlock = NULL;
+    (void)OpenCopy(&small, &smallBlock);
+    const char* counts[6] = {"channels", "times", "layers", "values", "weights", "name bytes"};
+    for (uint32_t k = 0; k < 6; ++k)
+    {
+        maniLearnedModel edited = big;
+        uint32_t* narrow[3] = {&edited.channelCount, &edited.timeCount, &edited.layerCount};
+        uint64_t* wide[3] = {&edited.valueCount, &edited.weightCount, &edited.nameBytesSize};
+        if (k < 3)
+        {
+            *narrow[k] = 60000;
+        }
+        else
+        {
+            *wide[k - 3] = 1000000;
+        }
+        CHECK(ViewRefused(&edited), counts[k]);
+    }
+    const char* sections[10] = {"channels past the file", "times past the file",
+                                "normalization past it",  "bones past the file",
+                                "networks past the file", "layers past the file",
+                                "values past the file",   "weights past the file",
+                                "names past the file",    "name bytes past the file"};
+    for (uint32_t k = 0; k < 10; ++k)
+    {
+        maniLearnedModel edited = big;
+        edited.sections[k] = big.size - 2;
+        CHECK(ViewRefused(&edited), sections[k]);
+    }
+    maniLearnedModel edited = big;
+    const char* ranges[7] = {"bones other than the outputs hold",
+                             "no features",
+                             "a width past the most",
+                             "a state wider than the widest layer",
+                             "outputs not the bones' and the rest",
+                             "outputs wider than the widest layer",
+                             "fewer layers than networks"};
+    for (uint32_t k = 0; k < 7; ++k)
+    {
+        edited = big;
+        uint32_t* word[7] = {&edited.boneCount,   &edited.featureCount, &edited.widest,
+                             &edited.latentCount, &edited.outputCount,  &edited.widest,
+                             &edited.layerCount};
+        const uint32_t value[7] = {big.boneCount + 1,
+                                   0,
+                                   MANI_MAX_LEARNED_WIDTH + 1,
+                                   big.widest,
+                                   big.outputCount - 1,
+                                   big.outputCount - 1,
+                                   MANI_LEARNED_PROJECTORS + big.projectorCount - 1};
+        *word[k] = value[k];
+        CHECK(ViewRefused(&edited), ranges[k]);
+    }
+    // Counts whose bytes pass 2^64 and wrap to a few.
+    edited = big;
+    edited.valueCount = (UINT64_C(1) << 62) + 1;
+    CHECK(ViewRefused(&edited), "a value count whose bytes wrap");
+    edited = big;
+    edited.weightCount = (UINT64_C(1) << 62) + 1;
+    CHECK(ViewRefused(&edited), "a weight count whose bytes wrap");
+    // A view holding fewer values or weights than its networks lay out,
+    // within its file: the last Projector does not fit, the first does.
+    float query[FEATURES] = {0.25f, -0.5f};
+    float state[STATE];
+    const char* shorts[2] = {"one value short: the last Projector refused",
+                             "one weight short: the last Projector refused"};
+    for (uint32_t k = 0; k < 2; ++k)
+    {
+        edited = big;
+        uint64_t* count = k == 0 ? &edited.valueCount : &edited.weightCount;
+        *count -= 1;
+        CHECK(maniLearnedModel_Project(&edited, 0, query, state, STATE, NULL, s_scratch,
+                                       sizeof s_scratch) == mani_success &&
+                  maniLearnedModel_Project(&edited, 1, query, state, STATE, NULL, s_scratch,
+                                           sizeof s_scratch) == mani_errorFormat,
+              shorts[k]);
+    }
+    edited = big;
+    edited.weightFormat = (maniLearnedWeights)7;
+    CHECK(ViewRefused(&edited), "a weight format past the two");
+    const float rates[3] = {0.0f, MANI_MAX_LEARNED_RATE * 2.0f, NAN};
+    for (uint32_t k = 0; k < 3; ++k)
+    {
+        edited = big;
+        edited.stepRate = rates[k];
+        CHECK(ViewRefused(&edited), "a rate out of range");
+    }
+    edited = big;
+    edited.base = NULL;
+    CHECK(ViewRefused(&edited), "no base");
+    maniLearnedModel mixed = big;
+    mixed.base = small.base;
+    mixed.size = small.size;
+    CHECK(ViewRefused(&mixed), "counts and sections over another view's bytes");
+    maniLearnedModel zeroed;
+    memset(&zeroed, 0, sizeof zeroed);
+    maniLearnedModel other = big;
+    other.cookie ^= 1u;
+    CHECK(ViewRefused(&zeroed) && ViewRefused(&other) && ViewRefused(NULL),
+          "zeroed, another cookie, NULL");
+    uint32_t required = 0;
+    CHECK(maniLearnedModel_GetProjector(&big, 1, &required, NULL) == mani_success &&
+              maniLearnedModel_GetProjector(&small, 1, &required, NULL) == mani_errorInvalid,
+          "the views as opened");
+    free(bigBlock);
+    free(smallBlock);
+}
+
+// Each evaluation's result: a Projector's of a query, the Stepper's of
+// its state (or of zeros) and the Decompressor's of that, within the
+// model's bytes and a scratch block of exactly its size.
+static void Evaluated(const maniLearnedModel* m, maniResult out[3])
+{
+    size_t size = maniLearnedModel_GetScratchSize(m);
+    uint8_t* block = NULL;
+    uint8_t* scratch = TestExactCopy(size, &block);
+    float query[FEATURES] = {0.25f, -0.5f};
+    float state[STATE];
+    maniLearnedOutput output;
+    memset(&output, 0, sizeof output);
+    out[0] = maniLearnedModel_Project(m, 0, query, state, STATE, NULL, scratch, size);
+    if (out[0] != mani_success)
+    {
+        memset(state, 0, sizeof state);
+    }
+    out[1] = maniLearnedModel_Step(m, state, scratch, size);
+    out[2] = maniLearnedModel_Decompress(m, state, &output, scratch, size);
+    free(block);
+}
+
+// Bytes changed after the open are read only within the file, the state
+// and the scratch, and give what the header says. On a model whose
+// Stepper has two hidden layers of the widest width (39), so that the
+// weights hold a Decompressor's hidden layer wider than the widest: that
+// layer made one wider is held at the widest (the networks after it, laid
+// out from it, then need more weights than the file holds); the
+// Decompressor's layer count made 0 leaves it no layers, which does not
+// fit; made 2^28, past the layers, it takes every layer and leaves the
+// Stepper and the Projectors none. A float track's name past the name
+// bytes is empty.
+static void TestChangedBytes(void)
+{
+    static const uint32_t kWide[4] = {STATE, 39, 39, STATE};
+    // Networks of their own: the tests before may leave values that
+    // overflow.
+    MakeNetworks();
+    maniLearnedNetworkSource stepper = s_stepper;
+    s_stepper = Network(s_layers[4], kWide, 3);
+    maniLearnedModelSource source = Source();
+    CHECK(Build(&source).result == mani_success, "a model of a wide Stepper builds");
+    s_stepper = stepper;
+    maniLearnedModel m;
+    uint8_t* block = NULL;
+    uint8_t* bytes = OpenCopy(&m, &block);
+    maniResult r[3];
+    Evaluated(&m, r);
+    CHECK(m.widest == 39 && r[0] == mani_success && r[1] == mani_success && r[2] == mani_success,
+          "the model as built");
+    uint8_t* hidden = bytes + m.sections[maniLearnedLayerSection] + 4;
+    maniStoreU32(hidden, m.widest + 1);
+    Evaluated(&m, r);
+    CHECK(r[0] == mani_errorFormat && r[1] == mani_errorFormat &&
+              (r[2] == mani_success || r[2] == mani_errorFormat),
+          "a hidden layer wider than the widest held at it");
+    maniStoreU32(hidden, 8);
+    uint8_t* count = bytes + m.sections[maniLearnedNetworkSection];
+    maniStoreU32(count, 0);
+    Evaluated(&m, r);
+    CHECK(r[0] != mani_errorInvalid && r[1] != mani_errorInvalid && r[2] == mani_errorFormat,
+          "a Decompressor of no layers refused");
+    maniStoreU32(count, 1u << 28);
+    Evaluated(&m, r);
+    CHECK(r[0] == mani_errorFormat && r[1] == mani_errorFormat && r[2] != mani_errorInvalid,
+          "a Decompressor of every layer: none left for the others");
+    maniStoreU32(count, 2);
+    uint8_t* name = bytes + m.sections[maniLearnedNameSection];
+    const char* names = (const char*)bytes + m.sections[maniLearnedNameByteSection];
+    size_t length = 7;
+    maniStoreU32(name, (uint32_t)m.nameBytesSize);
+    CHECK(maniLearnedModel_GetFloatTrackName(&m, 0, &length) == names && length == 0,
+          "a name starting past the name bytes");
+    maniStoreU32(name, 0);
+    maniStoreU32(name + 4, (uint32_t)m.nameBytesSize + 1);
+    length = 7;
+    CHECK(maniLearnedModel_GetFloatTrackName(&m, 0, &length) == names && length == 0,
+          "a name running past the name bytes");
+    free(block);
+}
+
 int main(int argc, char** argv)
 {
     Open();
@@ -1145,5 +1397,7 @@ int main(int argc, char** argv)
     TestOpenShapes();
     TestOverflow();
     TestPaddingIgnored();
+    TestViewChecked();
+    TestChangedBytes();
     return s_failures == 0 ? 0 : 1;
 }
