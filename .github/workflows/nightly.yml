@@ -36,7 +36,7 @@ jobs:
   fbx-ufbx:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    container: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+    container: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
     permissions:
       contents: read
     steps:
@@ -69,7 +69,7 @@ jobs:
   differentials:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    container: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+    container: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
     permissions:
       contents: read
     env:
@@ -149,7 +149,8 @@ jobs:
   # to the finding. The corpus is never uploaded, and the cache is not secret (a
   # fork's pull request can restore it), so it holds nothing the seeds
   # would not lead to. A finding and the log stay on the runner:
-  # tools/fuzz_target.sh prints only the report.
+  # tools/fuzz_target.sh prints only the report, and the job uploads the
+  # finding only sealed to the maintainers' key, kept 7 days.
   fuzz:
     needs: fuzz-targets
     strategy:
@@ -158,7 +159,7 @@ jobs:
         target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+    container: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
     permissions:
       contents: read
     env:
@@ -180,6 +181,14 @@ jobs:
           restore-keys: corpus-${{ matrix.target }}-
       - name: Fuzz
         run: tools/fuzz.sh run out/linux-fuzz 600 "$TARGET"
+      - name: Sealed findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-sealed-${{ matrix.target }}
+          path: out/fuzz-sealed/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Minimize the corpus
         env:
           MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
@@ -210,6 +219,6 @@ jobs:
   prune-caches:
     needs: [fuzz]
     if: always() && github.ref == 'refs/heads/main'
-    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@e97877376e70afeb52eedb2e42c7a3e39a48ebbf # v0.0.58
+    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       actions: write
