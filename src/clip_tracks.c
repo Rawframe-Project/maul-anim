@@ -238,9 +238,29 @@ static const char* Name(const maniClip* clip, const uint8_t* entry, size_t* leng
     return fits ? (const char*)(maniClipSection(clip, maniClipTagNames) + start) : NULL;
 }
 
-static const char* TrackName(const maniClip* clip, const uint8_t* tracks, uint32_t count,
-                             uint32_t track, size_t* lengthOut)
+// A list of a view by its tag (float or discrete tracks, events or
+// markers): its records, and their count in countOut; none for a view that
+// fails its check, so that every name is NULL and every lookup finds none.
+static const uint8_t* Listed(const maniClip* clip, uint32_t tag, uint32_t* countOut)
 {
+    uint32_t count = 0;
+    if (maniClipValid(clip))
+    {
+        count = tag == maniClipTagFloatTracks      ? clip->floatTrackCount
+                : tag == maniClipTagDiscreteTracks ? clip->discreteTrackCount
+                : tag == maniClipTagEvents         ? clip->eventCount
+                                                   : clip->markerCount;
+    }
+    *countOut = count;
+    return count > 0 ? maniClipSection(clip, tag) : NULL;
+}
+
+// Out of line, as the next two: each is the work of two public calls.
+static MANI_NOINLINE const char* TrackName(const maniClip* clip, uint32_t tag, uint32_t track,
+                                           size_t* lengthOut)
+{
+    uint32_t count = 0;
+    const uint8_t* tracks = Listed(clip, tag, &count);
     if (track >= count)
     {
         if (lengthOut != NULL)
@@ -252,9 +272,11 @@ static const char* TrackName(const maniClip* clip, const uint8_t* tracks, uint32
     return Name(clip, tracks + (size_t)track * MANI_CLIP_NAMED_TRACK_SIZE, lengthOut);
 }
 
-static uint32_t FindTrack(const maniClip* clip, const uint8_t* tracks, uint32_t count,
-                          const char* name, size_t length)
+static MANI_NOINLINE uint32_t FindTrack(const maniClip* clip, uint32_t tag, const char* name,
+                                        size_t length)
 {
+    uint32_t count = 0;
+    const uint8_t* tracks = Listed(clip, tag, &count);
     uint64_t hash = maniHashBytes(MANI_HASH_INIT, (const uint8_t*)name, length);
     uint32_t low = 0;
     uint32_t high = count;
@@ -292,16 +314,12 @@ uint32_t maniClip_GetFloatTrackCount(const maniClip* clip)
 // lookup finds none.
 const char* maniClip_GetFloatTrackName(const maniClip* clip, uint32_t track, size_t* lengthOut)
 {
-    bool valid = maniClipValid(clip);
-    return TrackName(clip, valid ? maniClipSection(clip, maniClipTagFloatTracks) : NULL,
-                     valid ? clip->floatTrackCount : 0, track, lengthOut);
+    return TrackName(clip, maniClipTagFloatTracks, track, lengthOut);
 }
 
 uint32_t maniClip_FindFloatTrack(const maniClip* clip, const char* name, size_t length)
 {
-    return maniClipValid(clip) ? FindTrack(clip, maniClipSection(clip, maniClipTagFloatTracks),
-                                           clip->floatTrackCount, name, length)
-                               : MANI_NO_TRACK;
+    return FindTrack(clip, maniClipTagFloatTracks, name, length);
 }
 
 uint32_t maniClip_GetDiscreteTrackCount(const maniClip* clip)
@@ -311,16 +329,12 @@ uint32_t maniClip_GetDiscreteTrackCount(const maniClip* clip)
 
 const char* maniClip_GetDiscreteTrackName(const maniClip* clip, uint32_t track, size_t* lengthOut)
 {
-    bool valid = maniClipValid(clip);
-    return TrackName(clip, valid ? maniClipSection(clip, maniClipTagDiscreteTracks) : NULL,
-                     valid ? clip->discreteTrackCount : 0, track, lengthOut);
+    return TrackName(clip, maniClipTagDiscreteTracks, track, lengthOut);
 }
 
 uint32_t maniClip_FindDiscreteTrack(const maniClip* clip, const char* name, size_t length)
 {
-    return maniClipValid(clip) ? FindTrack(clip, maniClipSection(clip, maniClipTagDiscreteTracks),
-                                           clip->discreteTrackCount, name, length)
-                               : MANI_NO_TRACK;
+    return FindTrack(clip, maniClipTagDiscreteTracks, name, length);
 }
 
 static MANI_NOINLINE int32_t ClipDiscreteValueWork(const maniClip* clip, uint32_t track, float time)
@@ -368,9 +382,10 @@ int32_t maniClip_GetDiscreteValue(const maniClip* clip, uint32_t track, float ti
     return result;
 }
 
-static maniClipEvent Timed(const maniClip* clip, const uint8_t* entries, uint32_t count,
-                           uint32_t index)
+static MANI_NOINLINE maniClipEvent Timed(const maniClip* clip, uint32_t tag, uint32_t index)
 {
+    uint32_t count = 0;
+    const uint8_t* entries = Listed(clip, tag, &count);
     maniClipEvent e = {0};
     if (index < count)
     {
@@ -390,9 +405,7 @@ uint32_t maniClip_GetEventCount(const maniClip* clip)
 
 maniClipEvent maniClip_GetEvent(const maniClip* clip, uint32_t index)
 {
-    bool valid = maniClipValid(clip);
-    return Timed(clip, valid ? maniClipSection(clip, maniClipTagEvents) : NULL,
-                 valid ? clip->eventCount : 0, index);
+    return Timed(clip, maniClipTagEvents, index);
 }
 
 uint32_t maniClip_GetMarkerCount(const maniClip* clip)
@@ -402,9 +415,7 @@ uint32_t maniClip_GetMarkerCount(const maniClip* clip)
 
 maniClipEvent maniClip_GetMarker(const maniClip* clip, uint32_t index)
 {
-    bool valid = maniClipValid(clip);
-    return Timed(clip, valid ? maniClipSection(clip, maniClipTagMarkers) : NULL,
-                 valid ? clip->markerCount : 0, index);
+    return Timed(clip, maniClipTagMarkers, index);
 }
 
 // The number of events with time below t (or at most t when inclusive).
@@ -434,16 +445,13 @@ MANI_NOINLINE void maniClipEventRangeEntered(const maniClip* clip, float from, f
 {
     uint32_t first = 0;
     uint32_t end = 0;
-    bool valid = maniClipValid(clip);
-    if (valid && from < to)
+    // Played backward, the range is (to, from], counted inclusively; a
+    // range of no length, NaN included, holds none.
+    bool backward = to < from;
+    if (maniClipValid(clip) && (from < to || backward))
     {
-        first = CountBefore(clip, from, false);
-        end = CountBefore(clip, to, false);
-    }
-    else if (valid && to < from)
-    {
-        first = CountBefore(clip, to, true);
-        end = CountBefore(clip, from, true);
+        first = CountBefore(clip, backward ? to : from, backward);
+        end = CountBefore(clip, backward ? from : to, backward);
     }
     // Times in bytes changed since the open may be out of order.
     *firstOut = first;

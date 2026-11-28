@@ -6,9 +6,23 @@ The library is held to measured targets against the best open alternatives: ACL 
 
 `tools/size_report.py` reads a runtime-only archive (`MAUL_ANIM_OFFLINE=OFF`) with `size(1)` and groups its objects into the parts `tools/size-budget.txt` names: core, skinning, graph, IK, full-body IK, springs, ragdoll, retargeting, mirroring, matching, learned matching, morph targets and the elementary functions. The core takes its listed modules and every module they use that no other part lists; a module no part takes is reported as unplaced and fails, so a new module is placed when it lands.
 
-Each part has a ceiling at `-O2` and `-O3` (GCC 14, x86-64), for the scalar and the AVX2 archive: its measure rounded up to the next thousand bytes, which is the tolerance a change has before the ceiling must move. A ceiling is lowered when a part shrinks past a thousand bytes and raised only by a pull request that names what the bytes buy; the scalar and vector backends do not take different algorithms to fit one.
+Each part has a ceiling at `-O2` and `-O3` (GCC 14, x86-64), for the scalar and the AVX2 archive: its measure rounded up to the next thousand bytes, which is the tolerance a change has before the ceiling must move. The core's is tighter, its measure plus 250 bytes rounded up to the next 250, so that it cannot grow unnoticed. A ceiling is lowered when a part shrinks past a thousand bytes and raised only by a pull request that names what the bytes buy; the scalar and vector backends do not take different algorithms to fit one.
 
-The core is the like-for-like measure against ozz-animation's runtime (its animation and base libraries, 69,698 bytes of text at `-O2` and 74,225 at `-O3`, from `tools/ozz_runtime_size.sh`): sampling, blending, the model pass, skeletons and root motion. Skinning is a part of its own, as ozz's skinning job lives in its geometry library. At `-O2` the core's target is ozz's size: not met by about 5% ([#246](https://github.com/Rawframe-Project/maul-anim/issues/246)); at `-O3` the compiler unrolls and inlines the eight-lane loops and the core grows past it, buying fewer instructions in blending and the model pass. Both are held: a host that needs the smallest runtime builds with `-O2`.
+The core is the like-for-like measure against ozz-animation's runtime (its animation and base libraries, 69,698 bytes of text at `-O2` and 74,225 at `-O3`, from `tools/ozz_runtime_size.sh`): sampling, blending, the model pass, skeletons and root motion. Skinning is a part of its own, as ozz's skinning job lives in its geometry library. At `-O3` the compiler unrolls and inlines the eight-lane loops and the core grows past ozz, buying fewer instructions in blending and the model pass. Both are held: a host that needs the smallest runtime builds with `-O2`.
+
+At `-O2` the core is 73,234 bytes, 3,536 (5.1%) past ozz's runtime, by the checks ozz does not make. This is a decided trade: neither the checks nor the samplers' speed is given up for size. Of the core's 73,234 bytes, the checks take 3,964, by module (`-O2`, scalar, GCC 14):
+
+| Module | Bytes | What they buy |
+|---|---|---|
+| `clip` | 1,232 | `maniClipValid` in every call that takes a clip: the cookie, the counts in range and every section within the file at its counts; the full-precision sampler's bounds on each track's bone and channels |
+| `clip_compressed` | 841 | the compressed samplers' bounds, read where the bytes are: a segment's data offset and every bit it reads within the segment data, the bitset walks within their tracks, the float constants and animated floats within the view's counts |
+| `clip_tracks` | 804 | the track, event and marker getters' check, and their names, keys and ranges read only within their sections |
+| `skeleton` | 589 | `maniSkeletonValid` in every getter, and each parent, subtree end, name span and name order entry bounded where it is read |
+| `pose` | 288 | a pose matched to its skeleton's view, and the model pass's bound on each parent |
+| `root_motion` | 156 | the root motion source and its section read through the checked clip view |
+| `mask`, `clip_cursor`, `clip_expand`, `clip_compressed_open` | 54 | the view check at the mask's and the cursor's entries |
+
+ozz-animation trusts its runtime structures: a count, an offset or an index changed after loading reads where it points. Here no view and no byte changed after the open makes a call read outside the file, the state or the caller's arrays (`file-formats.md`).
 
 ## No allocation, by symbols
 
