@@ -448,12 +448,12 @@ static void TestRoom(bool wideFirst)
 }
 
 // A graph whose first slot's model no node plays: bound whatever its
-// counts.
+// counts (another latent count, a view that still checks).
 static void TestIdleSlot(void)
 {
     maniLearnedModel odd = s_learned;
     odd.identity ^= 2;
-    odd.eventCount = 1;
+    odd.latentCount += 1;
     const maniGraphModelSource slots[2] = {{&odd, "odd", 3}, kModelSlot[0]};
     maniGraphNodeSource node = LearnedNode(0.1f, 0.0f);
     node.learned.model = 1;

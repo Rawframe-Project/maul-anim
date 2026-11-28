@@ -57,6 +57,7 @@ match_sample: match match_file match_move vecmath
 match_build: allocator builder bytes container fpenv invariant match match_file match_sample match_tree mirror_view skeleton_view text
 match_tree: bytes match_file sort
 learned_file:
+learned_view: learned_file view
 spring_file:
 spring_view: bytes spring_file view
 spring: bytes container fpenv spring_file spring_view text view
@@ -64,8 +65,8 @@ spring_shape: bytes scalar spring_file vecmath
 spring_state: bytes fpenv pose_memory skeleton_view spring_file spring_view state_prefix vecmath
 spring_step: bytes pose_memory spring_file spring_shape spring_state spring_view vecmath
 spring_apply: bytes pose_memory spring_file spring_shape spring_state spring_view vecmath
-learned: bytes container fpenv invariant learned_file match_file text
-learned_eval: bytes fpenv learned_file vecmath
+learned: bytes container fpenv invariant learned_file learned_view match_file match_view text view
+learned_eval: bytes fpenv learned_file learned_view vecmath
 learned_build: allocator builder bytes container fpenv learned_file match_file match_view skeleton_view text
 spring_build: allocator builder bytes container fpenv scalar skeleton_view spring_file spring_frame text vecmath
 spring_frame: vecmath
@@ -124,7 +125,7 @@ graph_file: bytes
 graph_nodes: bytes graph_body graph_chain graph_file graph_inertia graph_learned graph_machine_file graph_match graph_shot graph_spring graph_turn invariant vecmath
 graph_machine_file: bytes graph_file
 graph: bytes container fpenv graph_file graph_nodes invariant text
-graph_instance: bytes fpenv graph_body graph_file graph_inertia graph_learned graph_machine graph_match graph_nodes graph_shot graph_spring graph_turn graph_values invariant learned_eval match_view pose_memory spring_view state_prefix
+graph_instance: bytes fpenv graph_body graph_file graph_inertia graph_learned graph_machine graph_match graph_nodes graph_shot graph_spring graph_turn graph_values invariant learned_eval learned_view match_view pose_memory spring_view state_prefix
 graph_inspect: bytes fpenv graph_file graph_inertia graph_instance graph_machine graph_match graph_shot
 graph_subset: bytes fpenv graph_file graph_instance graph_spring pose_memory spring_file spring_view
 graph_shot: bytes graph_file
@@ -140,7 +141,7 @@ graph_inertia_apply: graph_dead_blend graph_file graph_inertia pose_memory scala
 graph_shot_step: graph_file graph_instance graph_shot
 graph_emit: bytes clip_view graph_file graph_inertia graph_instance invariant root_motion
 graph_match_step: bytes graph_emit graph_file graph_instance graph_match match_file match_move match_search match_view root_motion
-graph_learned_step: bytes container graph_emit graph_file graph_instance graph_learned learned_eval match_file root_motion vecmath
+graph_learned_step: bytes container graph_emit graph_file graph_instance graph_learned learned_eval learned_view match_file root_motion vecmath
 graph_machine: bytes graph_file
 graph_machine_step: bytes graph_file graph_instance graph_machine
 graph_bind: bytes fpenv graph_file graph_instance graph_learned graph_match graph_spring mirror_view retarget_motion retarget_view skeleton_view

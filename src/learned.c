@@ -12,8 +12,11 @@
 #include "fpenv.h"
 #include "invariant.h"
 #include "learned_file.h"
+#include "learned_view.h"
 #include "match_file.h"
+#include "match_view.h"
 #include "text.h"
+#include "view.h"
 
 #include "maul-anim/base.h"
 #include "maul-anim/match.h"
@@ -197,16 +200,6 @@ static maniFileResult CheckSizes(const Sections* s, maniLearnedModel* m)
             return r;
         }
     }
-    m->channels = s->data[maniLearnedTagChannels - 1];
-    m->times = s->data[maniLearnedTagTimes - 1];
-    m->normalization = s->data[maniLearnedTagNormalization - 1];
-    m->bones = s->data[maniLearnedTagBones - 1];
-    m->networks = s->data[maniLearnedTagNetworks - 1];
-    m->layers = s->data[maniLearnedTagLayers - 1];
-    m->values = s->data[maniLearnedTagValues - 1];
-    m->weights = s->data[maniLearnedTagWeights - 1];
-    m->names = s->data[maniLearnedTagNames - 1];
-    m->nameBytes = s->data[maniLearnedTagNameBytes - 1];
     m->nameBytesSize = s->sizes[maniLearnedTagNameBytes - 1];
     // The weight format's section, there for 16-bit weights alone.
     const uint32_t format = maniLearnedTagWeightFormat - 1;
@@ -251,7 +244,8 @@ static maniFileResult CheckChannels(const maniLearnedModel* m, const Sections* s
     uint32_t featureAt = 0;
     for (uint32_t c = 0; c < m->channelCount; ++c)
     {
-        const uint8_t* e = m->channels + (size_t)c * MANI_LEARNED_CHANNEL_SIZE;
+        const uint8_t* e =
+            s->data[maniLearnedTagChannels - 1] + (size_t)c * MANI_LEARNED_CHANNEL_SIZE;
         uint64_t here = s->at[maniLearnedTagChannels - 1] + (uint64_t)c * MANI_LEARNED_CHANNEL_SIZE;
         uint32_t wrong = ChannelWrong(m, e, timeAt, featureAt);
         if (wrong != UINT32_MAX)
@@ -271,7 +265,8 @@ static maniFileResult CheckChannels(const maniLearnedModel* m, const Sections* s
     }
     for (uint32_t t = 0; t < m->timeCount; ++t)
     {
-        if (!(fabsf(LoadF32(m->times + 4 * (size_t)t)) <= MANI_MAX_MATCH_REACH))
+        if (!(fabsf(LoadF32(s->data[maniLearnedTagTimes - 1] + 4 * (size_t)t)) <=
+              MANI_MAX_MATCH_REACH))
         {
             return Fail(s->at[maniLearnedTagTimes - 1] + 4 * (uint64_t)t);
         }
@@ -285,7 +280,7 @@ static maniFileResult CheckFeaturesAndBones(const maniLearnedModel* m, const Sec
 {
     for (uint32_t f = 0; f < 2 * m->featureCount; ++f)
     {
-        float v = LoadF32(m->normalization + 4 * (size_t)f);
+        float v = LoadF32(s->data[maniLearnedTagNormalization - 1] + 4 * (size_t)f);
         if (!(f < m->featureCount ? Finite(v) : v > 0.0f && v < HUGE_VALF))
         {
             return Fail(s->at[maniLearnedTagNormalization - 1] + 4 * (uint64_t)f);
@@ -294,13 +289,14 @@ static maniFileResult CheckFeaturesAndBones(const maniLearnedModel* m, const Sec
     uint64_t at = s->at[maniLearnedTagBones - 1];
     for (uint32_t k = 0; k < m->scaledBoneCount; ++k)
     {
-        uint32_t bone = maniLoadU32(m->bones + 4 * (size_t)k);
-        if (bone >= m->boneCount || (k > 0 && bone <= maniLoadU32(m->bones + 4 * (size_t)k - 4)))
+        uint32_t bone = maniLoadU32(s->data[maniLearnedTagBones - 1] + 4 * (size_t)k);
+        if (bone >= m->boneCount ||
+            (k > 0 && bone <= maniLoadU32(s->data[maniLearnedTagBones - 1] + 4 * (size_t)k - 4)))
         {
             return Fail(at + 4 * (uint64_t)k);
         }
     }
-    const uint8_t* scales = m->bones + 4 * (size_t)m->scaledBoneCount;
+    const uint8_t* scales = s->data[maniLearnedTagBones - 1] + 4 * (size_t)m->scaledBoneCount;
     for (uint32_t k = 0; k < 3 * m->boneCount; ++k)
     {
         if (!Finite(LoadF32(scales + 4 * (size_t)k)))
@@ -309,14 +305,6 @@ static maniFileResult CheckFeaturesAndBones(const maniLearnedModel* m, const Sec
         }
     }
     return kOk;
-}
-
-// What network n takes and gives in its role.
-static void Role(const maniLearnedModel* m, uint32_t n, uint32_t* in, uint32_t* out)
-{
-    uint32_t state = m->featureCount + m->latentCount;
-    *in = n < MANI_LEARNED_PROJECTORS ? state : m->featureCount;
-    *out = n == MANI_LEARNED_DECOMPRESSOR ? m->outputCount : state;
 }
 
 // The values and weights the shapes give, counted as the networks are
@@ -333,7 +321,7 @@ typedef struct Totals
 static maniFileResult CheckNetwork(maniLearnedModel* m, const Sections* s, uint32_t n,
                                    uint32_t first, Totals* t)
 {
-    const uint8_t* e = m->networks + (size_t)n * MANI_LEARNED_NETWORK_SIZE;
+    const uint8_t* e = s->data[maniLearnedTagNetworks - 1] + (size_t)n * MANI_LEARNED_NETWORK_SIZE;
     uint64_t here = s->at[maniLearnedTagNetworks - 1] + (uint64_t)n * MANI_LEARNED_NETWORK_SIZE;
     uint32_t count = maniLoadU32(e);
     bool projector = n >= MANI_LEARNED_PROJECTORS;
@@ -349,12 +337,13 @@ static maniFileResult CheckNetwork(maniLearnedModel* m, const Sections* s, uint3
     }
     uint32_t in = 0;
     uint32_t out = 0;
-    Role(m, n, &in, &out);
+    maniLearnedRole(m, n, &in, &out);
     t->values += 2 * (uint64_t)in + 2 * (uint64_t)out;
     uint32_t previous = in;
     for (uint32_t l = first; l < first + count; ++l)
     {
-        const uint8_t* layer = m->layers + (size_t)l * MANI_LEARNED_LAYER_SIZE;
+        const uint8_t* layer =
+            s->data[maniLearnedTagLayers - 1] + (size_t)l * MANI_LEARNED_LAYER_SIZE;
         uint64_t at = s->at[maniLearnedTagLayers - 1] + (uint64_t)l * MANI_LEARNED_LAYER_SIZE;
         uint32_t inputs = maniLoadU32(layer);
         uint32_t outputs = maniLoadU32(layer + 4);
@@ -390,7 +379,8 @@ static maniFileResult CheckNetworks(maniLearnedModel* m, const Sections* s, Tota
         {
             return r;
         }
-        first += maniLoadU32(m->networks + (size_t)n * MANI_LEARNED_NETWORK_SIZE);
+        first += maniLoadU32(s->data[maniLearnedTagNetworks - 1] +
+                             (size_t)n * MANI_LEARNED_NETWORK_SIZE);
     }
     return first == m->layerCount ? kOk : Fail(s->at[0] + 52);
 }
@@ -408,25 +398,27 @@ static maniFileResult CheckValues(const maniLearnedModel* m, const Sections* s, 
     {
         uint32_t in = 0;
         uint32_t out = 0;
-        Role(m, n, &in, &out);
+        maniLearnedRole(m, n, &in, &out);
         for (uint64_t k = 0; k < 2 * (uint64_t)in + 2 * (uint64_t)out; ++k, ++v)
         {
-            float x = LoadF32(m->values + 4 * v);
+            float x = LoadF32(s->data[maniLearnedTagValues - 1] + 4 * v);
             bool scale = k >= in && k < 2 * (uint64_t)in;
             if (!Finite(x) || (scale && x == 0.0f))
             {
                 return Fail(base + 4 * v);
             }
         }
-        uint32_t layers = maniLoadU32(m->networks + (size_t)n * MANI_LEARNED_NETWORK_SIZE);
+        uint32_t layers = maniLoadU32(s->data[maniLearnedTagNetworks - 1] +
+                                      (size_t)n * MANI_LEARNED_NETWORK_SIZE);
         for (uint32_t l = layer; l < layer + layers; ++l)
         {
-            const uint8_t* e = m->layers + (size_t)l * MANI_LEARNED_LAYER_SIZE;
+            const uint8_t* e =
+                s->data[maniLearnedTagLayers - 1] + (size_t)l * MANI_LEARNED_LAYER_SIZE;
             uint64_t biases = maniLoadU32(e + 4);
             uint64_t scales = m->weightFormat == maniLearnedWeightsInt16 ? maniLoadU32(e) : 0u;
             for (uint64_t k = 0; k < biases + scales; ++k, ++v)
             {
-                float x = LoadF32(m->values + 4 * v);
+                float x = LoadF32(s->data[maniLearnedTagValues - 1] + 4 * v);
                 if (!Finite(x) || (k >= biases && x < 0.0f))
                 {
                     return Fail(base + 4 * v);
@@ -447,13 +439,13 @@ static maniFileResult CheckWeights(const maniLearnedModel* m, const Sections* s,
     uint64_t base = s->at[maniLearnedTagWeights - 1];
     for (uint64_t k = 0; wide && r.result == mani_success && k < count; ++k)
     {
-        if (!Finite(LoadF32(m->weights + 4 * k)))
+        if (!Finite(LoadF32(s->data[maniLearnedTagWeights - 1] + 4 * k)))
         {
             return Fail(base + 4 * k);
         }
     }
     if (!wide && r.result == mani_success && count % 2 != 0 &&
-        maniLoadU16(m->weights + 2 * count) != 0)
+        maniLoadU16(s->data[maniLearnedTagWeights - 1] + 2 * count) != 0)
     {
         return Fail(base + 2 * count);
     }
@@ -469,23 +461,25 @@ static maniFileResult CheckNames(const maniLearnedModel* m, const Sections* s)
     uint64_t at = 0;
     for (uint32_t k = 0; k < count; ++k)
     {
-        const uint8_t* e = m->names + (size_t)k * MANI_LEARNED_NAME_SIZE;
+        const uint8_t* e = s->data[maniLearnedTagNames - 1] + (size_t)k * MANI_LEARNED_NAME_SIZE;
         uint32_t length = maniLoadU32(e + 4);
         if (maniLoadU32(e) != at)
         {
             return Fail(base + (uint64_t)k * MANI_LEARNED_NAME_SIZE);
         }
         bool fits = length >= 1 && length <= m->nameBytesSize - at;
-        if (!fits || !maniValidUtf8(m->nameBytes + at, length))
+        if (!fits || !maniValidUtf8(s->data[maniLearnedTagNameBytes - 1] + at, length))
         {
             return Fail(base + (uint64_t)k * MANI_LEARNED_NAME_SIZE + 4);
         }
         uint32_t listStart = k < m->floatTrackCount ? 0u : m->floatTrackCount;
         for (uint32_t j = listStart; j < k; ++j)
         {
-            const uint8_t* o = m->names + (size_t)j * MANI_LEARNED_NAME_SIZE;
+            const uint8_t* o =
+                s->data[maniLearnedTagNames - 1] + (size_t)j * MANI_LEARNED_NAME_SIZE;
             if (maniLoadU32(o + 4) == length &&
-                memcmp(m->nameBytes + maniLoadU32(o), m->nameBytes + at, length) == 0)
+                memcmp(s->data[maniLearnedTagNameBytes - 1] + maniLoadU32(o),
+                       s->data[maniLearnedTagNameBytes - 1] + at, length) == 0)
             {
                 return Fail(base + (uint64_t)k * MANI_LEARNED_NAME_SIZE + 4);
             }
@@ -530,6 +524,15 @@ static MANI_NOINLINE maniFileResult OpenLearnedModelWork(const void* bytes, size
         return Fail(40);
     }
     m.identity = c.identity;
+    m.base = bytes;
+    m.size = size;
+    for (uint32_t k = 0; k < 10; ++k)
+    {
+        m.sections[k] = s.at[maniLearnedTagChannels - 1 + k];
+    }
+    m.valueCount = t.values;
+    m.weightCount = t.weights;
+    m.cookie = MANI_VIEW_COOKIE(maniKindLearnedModel);
     *modelOut = m;
     return kOk;
 }
@@ -542,38 +545,76 @@ maniFileResult maniOpenLearnedModel(const void* bytes, size_t size, maniLearnedM
     return result;
 }
 
+MANI_NOINLINE bool maniLearnedModelValid(const maniLearnedModel* model)
+{
+    const maniLearnedModel* m = model;
+    if (m == NULL || m->cookie != MANI_VIEW_COOKIE(maniKindLearnedModel) || m->base == NULL ||
+        m->featureCount == 0 ||
+        (m->weightFormat != maniLearnedWeightsFloat32 &&
+         m->weightFormat != maniLearnedWeightsInt16) ||
+        !(m->stepRate > 0.0f && m->stepRate <= MANI_MAX_LEARNED_RATE))
+    {
+        return false;
+    }
+    // The widest layer holds a state, the features and the outputs, which
+    // the evaluation lays in its scratch; the outputs are the bones' and
+    // the rest the Decompressor gives, which bounds the bones the pose
+    // takes.
+    uint64_t state = (uint64_t)m->featureCount + m->latentCount;
+    uint64_t outputs =
+        maniLearnedOutputCount(m->boneCount, m->scaledBoneCount, m->floatTrackCount, m->eventCount);
+    if (m->widest > MANI_MAX_LEARNED_WIDTH || state > m->widest || m->outputCount != outputs ||
+        outputs > m->widest ||
+        m->layerCount < MANI_LEARNED_PROJECTORS + (uint64_t)m->projectorCount)
+    {
+        return false;
+    }
+    bool narrow = m->weightFormat == maniLearnedWeightsInt16;
+    const uint64_t bytes[10] = {
+        (uint64_t)m->channelCount * MANI_LEARNED_CHANNEL_SIZE,
+        4 * (uint64_t)m->timeCount,
+        8 * (uint64_t)m->featureCount,
+        4 * (uint64_t)m->scaledBoneCount + 12 * (uint64_t)m->boneCount,
+        (MANI_LEARNED_PROJECTORS + (uint64_t)m->projectorCount) * MANI_LEARNED_NETWORK_SIZE,
+        (uint64_t)m->layerCount * MANI_LEARNED_LAYER_SIZE,
+        4 * m->valueCount,
+        (narrow ? 2 : 4) * m->weightCount,
+        ((uint64_t)m->floatTrackCount + m->eventCount) * MANI_LEARNED_NAME_SIZE,
+        m->nameBytesSize};
+    bool fits = m->valueCount <= UINT64_MAX / 4 && m->weightCount <= UINT64_MAX / 4;
+    for (uint32_t k = 0; k < 10; ++k)
+    {
+        fits = fits && maniViewFits(m->sections[k], bytes[k], m->size);
+    }
+    return fits;
+}
+
 uint64_t maniLearnedModel_GetIdentity(const maniLearnedModel* model)
 {
-    return model != NULL ? model->identity : 0;
+    return maniLearnedModelValid(model) ? model->identity : 0;
 }
 
 uint64_t maniLearnedModel_GetSkeletonIdentity(const maniLearnedModel* model)
 {
-    return model != NULL ? model->skeletonIdentity : 0;
+    return maniLearnedModelValid(model) ? model->skeletonIdentity : 0;
 }
 
 uint64_t maniLearnedModel_GetDatabaseIdentity(const maniLearnedModel* model)
 {
-    return model != NULL ? model->databaseIdentity : 0;
+    return maniLearnedModelValid(model) ? model->databaseIdentity : 0;
 }
 
 maniResult maniLearnedModel_GetChannel(const maniLearnedModel* model, uint32_t channel,
                                        maniMatchChannel* channelOut)
 {
-    if (model == NULL || channelOut == NULL || channel >= model->channelCount)
+    if (!maniLearnedModelValid(model) || channelOut == NULL || channel >= model->channelCount)
     {
         return mani_errorInvalid;
     }
-    const uint8_t* e = model->channels + (size_t)channel * MANI_LEARNED_CHANNEL_SIZE;
-    uint32_t count = maniLoadU32(e + 12);
-    *channelOut = (maniMatchChannel){.kind = maniLoadU32(e),
-                                     .bone = maniLoadU32(e + 4),
-                                     .axis = maniLoadU32(e + 8),
-                                     .timeCount = count,
-                                     .weight = LoadF32(e + 28),
-                                     .firstFeature = maniLoadU32(e + 20),
-                                     .featureCount = maniLoadU32(e + 24)};
-    memcpy(channelOut->times, model->times + 4 * (size_t)maniLoadU32(e + 16), 4 * (size_t)count);
+    maniMatchChannelOf(maniLearnedSection(model, maniLearnedChannelSection) +
+                           (size_t)channel * MANI_LEARNED_CHANNEL_SIZE,
+                       maniLearnedSection(model, maniLearnedTimeSection), model->timeCount,
+                       model->featureCount, model->boneCount, channelOut);
     return mani_success;
 }
 
@@ -581,7 +622,7 @@ maniResult maniLearnedModel_GetNormalization(const maniLearnedModel* model, floa
                                              float* scalesOut, uint32_t capacity,
                                              uint32_t* countOut)
 {
-    if (model == NULL || (offsetsOut == NULL && scalesOut == NULL && capacity > 0))
+    if (!maniLearnedModelValid(model) || (offsetsOut == NULL && scalesOut == NULL && capacity > 0))
     {
         return mani_errorInvalid;
     }
@@ -596,11 +637,12 @@ maniResult maniLearnedModel_GetNormalization(const maniLearnedModel* model, floa
     size_t bytes = 4 * (size_t)model->featureCount;
     if (offsetsOut != NULL)
     {
-        memcpy(offsetsOut, model->normalization, bytes);
+        memcpy(offsetsOut, maniLearnedSection(model, maniLearnedNormalizationSection), bytes);
     }
     if (scalesOut != NULL)
     {
-        memcpy(scalesOut, model->normalization + bytes, bytes);
+        memcpy(scalesOut, maniLearnedSection(model, maniLearnedNormalizationSection) + bytes,
+               bytes);
     }
     return mani_success;
 }
@@ -608,12 +650,12 @@ maniResult maniLearnedModel_GetNormalization(const maniLearnedModel* model, floa
 maniResult maniLearnedModel_GetProjector(const maniLearnedModel* model, uint32_t projector,
                                          uint32_t* requiredOut, uint32_t* excludedOut)
 {
-    if (model == NULL || projector >= model->projectorCount)
+    if (!maniLearnedModelValid(model) || projector >= model->projectorCount)
     {
         return mani_errorInvalid;
     }
-    const uint8_t* e =
-        model->networks + (size_t)(MANI_LEARNED_PROJECTORS + projector) * MANI_LEARNED_NETWORK_SIZE;
+    const uint8_t* e = maniLearnedSection(model, maniLearnedNetworkSection) +
+                       (size_t)(MANI_LEARNED_PROJECTORS + projector) * MANI_LEARNED_NETWORK_SIZE;
     if (requiredOut != NULL)
     {
         *requiredOut = maniLoadU32(e + 4);
@@ -625,30 +667,37 @@ maniResult maniLearnedModel_GetProjector(const maniLearnedModel* model, uint32_t
     return mani_success;
 }
 
+// Name k; in bytes changed since the open, one past the name bytes is
+// empty, at their start.
 static const char* Name(const maniLearnedModel* model, uint32_t k, size_t* lengthOut)
 {
-    const uint8_t* e = model->names + (size_t)k * MANI_LEARNED_NAME_SIZE;
+    const uint8_t* e =
+        maniLearnedSection(model, maniLearnedNameSection) + (size_t)k * MANI_LEARNED_NAME_SIZE;
+    uint64_t offset = maniLoadU32(e);
+    uint64_t length = maniLoadU32(e + 4);
+    bool named = maniViewFits(offset, length, model->nameBytesSize);
     if (lengthOut != NULL)
     {
-        *lengthOut = maniLoadU32(e + 4);
+        *lengthOut = named ? (size_t)length : 0;
     }
-    return (const char*)(model->nameBytes + maniLoadU32(e));
+    return (const char*)maniLearnedSection(model, maniLearnedNameByteSection) +
+           (named ? offset : 0);
 }
 
 uint32_t maniLearnedModel_GetFloatTrackCount(const maniLearnedModel* model)
 {
-    return model == NULL ? 0 : model->floatTrackCount;
+    return maniLearnedModelValid(model) ? model->floatTrackCount : 0;
 }
 
 uint32_t maniLearnedModel_GetEventCount(const maniLearnedModel* model)
 {
-    return model == NULL ? 0 : model->eventCount;
+    return maniLearnedModelValid(model) ? model->eventCount : 0;
 }
 
 const char* maniLearnedModel_GetFloatTrackName(const maniLearnedModel* model, uint32_t track,
                                                size_t* lengthOut)
 {
-    if (model == NULL || track >= model->floatTrackCount)
+    if (!maniLearnedModelValid(model) || track >= model->floatTrackCount)
     {
         if (lengthOut != NULL)
         {
@@ -662,7 +711,7 @@ const char* maniLearnedModel_GetFloatTrackName(const maniLearnedModel* model, ui
 const char* maniLearnedModel_GetEventName(const maniLearnedModel* model, uint32_t event,
                                           size_t* lengthOut)
 {
-    if (model == NULL || event >= model->eventCount)
+    if (!maniLearnedModelValid(model) || event >= model->eventCount)
     {
         if (lengthOut != NULL)
         {

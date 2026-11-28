@@ -7,6 +7,7 @@
 #ifndef MAUL_ANIM_SRC_GRAPH_INSTANCE_H
 #define MAUL_ANIM_SRC_GRAPH_INSTANCE_H
 
+#include "learned_view.h"
 #include "match_view.h"
 #include "spring_view.h"
 
@@ -104,7 +105,8 @@ static inline const maniMotionDatabase* maniGraphBoundDatabase(const maniGraphBi
 }
 
 // The models a binding's model slots bind, in slot order: after its
-// databases; maniGraphBoundModel gives NULL for a graph without them.
+// databases; maniGraphBoundModel gives NULL for a graph without them,
+// and for a model whose view, the caller's, no longer checks.
 static inline const maniLearnedModel** maniGraphBoundModels(maniGraphBinding* binding)
 {
     return (const maniLearnedModel**)(uint8_t*)(maniGraphBoundDatabases(binding) +
@@ -117,7 +119,9 @@ static inline const maniLearnedModel* maniGraphBoundModel(const maniGraphBinding
     const uint8_t* at = (const uint8_t*)(binding->clips + binding->graph.clipCount);
     at += (size_t)binding->graph.databaseCount * sizeof(const maniMotionDatabase*);
     uint32_t count = binding->graph.modelCount;
-    return count > 0 ? ((const maniLearnedModel* const*)at)[maniGraphBoundSlot(slot, count)] : NULL;
+    const maniLearnedModel* m =
+        count > 0 ? ((const maniLearnedModel* const*)at)[maniGraphBoundSlot(slot, count)] : NULL;
+    return maniLearnedModelValid(m) ? m : NULL;
 }
 
 // The spring sets a binding's spring set slots bind, in slot order:

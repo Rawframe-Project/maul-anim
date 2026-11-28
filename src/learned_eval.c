@@ -14,6 +14,7 @@
 #include "bytes.h"
 #include "fpenv.h"
 #include "learned_file.h"
+#include "learned_view.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -33,8 +34,10 @@ static float LoadF32(const uint8_t* p)
     return v;
 }
 
-// A network's place in the file: its layers, what it takes and gives,
-// and where its values and weights start (in values and weights).
+// A network's place in the file: its layers, what it takes and gives
+// (its role's), where its values and weights start (in values and
+// weights), and whether its layers' values and weights lie within the
+// file's.
 typedef struct Network
 {
     uint32_t firstLayer;
@@ -43,41 +46,63 @@ typedef struct Network
     uint32_t out;
     uint64_t values;
     uint64_t weights;
+    bool fits;
 } Network;
 
-static uint32_t LayerCount(const maniLearnedModel* m, uint32_t n)
+// Network n's layers from layer first, within the layers: in bytes
+// changed since the open, a count past them is cut at their end (and a
+// network left none does not fit).
+static uint32_t LayerCount(const maniLearnedModel* m, uint32_t n, uint32_t first)
 {
-    return maniLoadU32(m->networks + (size_t)n * MANI_LEARNED_NETWORK_SIZE);
+    uint32_t count = maniLoadU32(maniLearnedSection(m, maniLearnedNetworkSection) +
+                                 (size_t)n * MANI_LEARNED_NETWORK_SIZE);
+    uint32_t left = m->layerCount - first;
+    return count < left ? count : left;
 }
 
-static uint32_t LayerSize(const maniLearnedModel* m, uint32_t l, uint32_t word)
+// Layer l's outputs; a network's last layer gives its role's, out. Each
+// layer takes the outputs of the one before it, the first its role's, as
+// the open checked; in bytes changed since the open, a hidden layer's
+// width is at most the widest the open saw, which the scratch holds.
+static uint32_t LayerOutputs(const maniLearnedModel* m, uint32_t l, bool last, uint32_t out)
 {
-    return maniLoadU32(m->layers + (size_t)l * MANI_LEARNED_LAYER_SIZE + 4 * word);
+    if (last)
+    {
+        return out;
+    }
+    uint32_t width = maniLoadU32(maniLearnedSection(m, maniLearnedLayerSection) +
+                                 (size_t)l * MANI_LEARNED_LAYER_SIZE + 4);
+    return width < m->widest ? width : m->widest;
 }
 
 // Network n, its offsets summed over the networks and layers before it.
 static Network Locate(const maniLearnedModel* m, uint32_t n)
 {
-    Network w = {0, 0, 0, 0, 0, 0};
+    Network w = {0, 0, 0, 0, 0, 0, false};
     bool narrow = m->weightFormat == maniLearnedWeightsInt16;
     for (uint32_t k = 0; k <= n; ++k)
     {
-        w.layerCount = LayerCount(m, k);
-        w.in = LayerSize(m, w.firstLayer, 0);
-        w.out = LayerSize(m, w.firstLayer + w.layerCount - 1, 1);
+        w.layerCount = LayerCount(m, k, w.firstLayer);
+        maniLearnedRole(m, k, &w.in, &w.out);
+        uint64_t values = w.values + 2 * (uint64_t)w.in + 2 * (uint64_t)w.out;
+        uint64_t weights = w.weights;
+        uint32_t inputs = w.in;
+        uint32_t end = w.firstLayer + w.layerCount;
+        for (uint32_t l = w.firstLayer; l < end; ++l)
+        {
+            uint32_t outputs = LayerOutputs(m, l, l + 1 == end, w.out);
+            values += outputs + (narrow ? inputs : 0u);
+            weights += (uint64_t)inputs * outputs;
+            inputs = outputs;
+        }
         if (k == n)
         {
+            w.fits = w.layerCount > 0 && values <= m->valueCount && weights <= m->weightCount;
             break;
         }
-        w.values += 2 * (uint64_t)w.in + 2 * (uint64_t)w.out;
-        for (uint32_t l = w.firstLayer; l < w.firstLayer + w.layerCount; ++l)
-        {
-            uint64_t inputs = LayerSize(m, l, 0);
-            uint64_t outputs = LayerSize(m, l, 1);
-            w.values += outputs + (narrow ? inputs : 0u);
-            w.weights += inputs * outputs;
-        }
-        w.firstLayer += w.layerCount;
+        w.values = values;
+        w.weights = weights;
+        w.firstLayer = end;
     }
     return w;
 }
@@ -94,7 +119,7 @@ static void Layer(const maniLearnedModel* m, uint32_t inputs, uint32_t outputs, 
     }
     if (m->weightFormat == maniLearnedWeightsFloat32)
     {
-        const uint8_t* w = m->weights + 4 * weights;
+        const uint8_t* w = maniLearnedSection(m, maniLearnedWeightSection) + 4 * weights;
         for (uint32_t i = 0; i < inputs; ++i)
         {
             float x = from[i];
@@ -110,7 +135,7 @@ static void Layer(const maniLearnedModel* m, uint32_t inputs, uint32_t outputs, 
         }
         return;
     }
-    const uint8_t* w = m->weights + 2 * weights;
+    const uint8_t* w = maniLearnedSection(m, maniLearnedWeightSection) + 2 * weights;
     const uint8_t* scales = values + 4 * (size_t)outputs;
     for (uint32_t i = 0; i < inputs; ++i)
     {
@@ -138,18 +163,25 @@ static void Rectify(float* values, uint32_t count)
 
 // Network n on input, its last layer's outputs from first to end only (end
 // past them meaning all); returns its outputs (those at their places),
-// which lie in the scratch. The last layer's inputs (a network of more
-// than one layer) are kept in keep as they are computed, or taken from
-// kept in place of every layer before the last.
-static float* EvaluatePart(const maniLearnedModel* m, uint32_t n, const float* input,
-                           uint32_t first, uint32_t end, float* scratch, float* keep,
-                           const float* kept)
+// which lie in the scratch, or NULL for a network whose layers need more
+// values or weights than the file holds (bytes changed since the open).
+// The last layer's inputs (a network of more than one layer) are kept in
+// keep as they are computed, or taken from kept in place of every layer
+// before the last.
+// Out of line: each public call would otherwise take a copy.
+static MANI_NOINLINE float* EvaluatePart(const maniLearnedModel* m, uint32_t n, const float* input,
+                                         uint32_t first, uint32_t end, float* scratch, float* keep,
+                                         const float* kept)
 {
     Network w = Locate(m, n);
+    if (!w.fits)
+    {
+        return NULL;
+    }
     end = end < w.out ? end : w.out;
     float* a = scratch;
     float* b = scratch + m->widest;
-    const uint8_t* v = m->values + 4 * w.values;
+    const uint8_t* v = maniLearnedSection(m, maniLearnedValueSection) + 4 * w.values;
     for (uint32_t i = 0; i < (kept != NULL ? 0u : w.in); ++i)
     {
         a[i] = (input[i] - LoadF32(v + 4 * (size_t)i)) / LoadF32(v + 4 * ((size_t)w.in + i));
@@ -159,11 +191,11 @@ static float* EvaluatePart(const maniLearnedModel* m, uint32_t n, const float* i
     uint64_t weights = w.weights;
     bool narrow = m->weightFormat == maniLearnedWeightsInt16;
     uint32_t last = w.firstLayer + w.layerCount - 1;
+    uint32_t inputs = w.in;
     // The hidden layers; reusing, only their places are passed.
     for (uint32_t l = w.firstLayer; l < last; ++l)
     {
-        uint32_t inputs = LayerSize(m, l, 0);
-        uint32_t count = LayerSize(m, l, 1);
+        uint32_t count = LayerOutputs(m, l, false, w.out);
         if (kept == NULL)
         {
             Layer(m, inputs, count, 0u, count, v, weights, a, b);
@@ -174,13 +206,13 @@ static float* EvaluatePart(const maniLearnedModel* m, uint32_t n, const float* i
         float* t = a;
         a = b;
         b = t;
+        inputs = count;
     }
-    uint32_t inputs = LayerSize(m, last, 0);
     if (keep != NULL)
     {
         memcpy(keep, a, sizeof(float) * inputs);
     }
-    Layer(m, inputs, LayerSize(m, last, 1), first, end, v, weights, kept != NULL ? kept : a, b);
+    Layer(m, inputs, w.out, first, end, v, weights, kept != NULL ? kept : a, b);
     for (uint32_t o = first; o < end; ++o)
     {
         b[o] = b[o] * LoadF32(outputs + 4 * ((size_t)w.out + o)) + LoadF32(outputs + 4 * (size_t)o);
@@ -196,7 +228,8 @@ static float* Evaluate(const maniLearnedModel* m, uint32_t n, const float* input
 uint32_t maniLearnedHiddenCount(const maniLearnedModel* model)
 {
     Network w = Locate(model, MANI_LEARNED_DECOMPRESSOR);
-    return w.layerCount > 1 ? LayerSize(model, w.firstLayer + w.layerCount - 1, 0) : 0u;
+    uint32_t last = w.firstLayer + w.layerCount - 1;
+    return w.layerCount > 1 ? LayerOutputs(model, last - 1, false, w.out) : 0u;
 }
 
 MANI_NODISCARD static bool AllFinite(const float* values, uint32_t count)
@@ -218,7 +251,7 @@ bool maniLearnedDecompressMotion(const maniLearnedModel* model, const float* sta
     uint32_t end = model->outputCount;
     const float* a =
         EvaluatePart(model, MANI_LEARNED_DECOMPRESSOR, state, first, end, scratch, hidden, NULL);
-    if (!AllFinite(a + first, end - first))
+    if (a == NULL || !AllFinite(a + first, end - first))
     {
         return false;
     }
@@ -228,7 +261,7 @@ bool maniLearnedDecompressMotion(const maniLearnedModel* model, const float* sta
 
 size_t maniLearnedModel_GetScratchSize(const maniLearnedModel* model)
 {
-    return model != NULL ? 2 * sizeof(float) * (size_t)model->widest : 0;
+    return maniLearnedModelValid(model) ? 2 * sizeof(float) * (size_t)model->widest : 0;
 }
 
 MANI_NODISCARD static bool ScratchFits(const maniLearnedModel* m, const void* scratch, size_t size)
@@ -243,7 +276,7 @@ static MANI_NOINLINE maniResult LearnedProjectWork(const maniLearnedModel* model
                                                    uint32_t* countOut, void* scratch,
                                                    size_t scratchSize)
 {
-    if (model == NULL || (stateOut == NULL && capacity > 0))
+    if (!maniLearnedModelValid(model) || (stateOut == NULL && capacity > 0))
     {
         return mani_errorInvalid;
     }
@@ -265,7 +298,7 @@ static MANI_NOINLINE maniResult LearnedProjectWork(const maniLearnedModel* model
     const float* out = Evaluate(model, MANI_LEARNED_PROJECTORS + projector, query, scratch);
     // Finite weights, every one checked at open, can still carry a value
     // past the float range: the model's data, refused.
-    if (!AllFinite(out, count))
+    if (out == NULL || !AllFinite(out, count))
     {
         return mani_errorFormat;
     }
@@ -287,13 +320,18 @@ maniResult maniLearnedModel_Project(const maniLearnedModel* model, uint32_t proj
 static MANI_NOINLINE maniResult LearnedStepWork(const maniLearnedModel* model, float* state,
                                                 void* scratch, size_t scratchSize)
 {
-    uint32_t count = model != NULL ? model->featureCount + model->latentCount : 0;
-    if (model == NULL || state == NULL || !ScratchFits(model, scratch, scratchSize) ||
+    bool valid = maniLearnedModelValid(model);
+    uint32_t count = valid ? model->featureCount + model->latentCount : 0;
+    if (!valid || state == NULL || !ScratchFits(model, scratch, scratchSize) ||
         !AllFinite(state, count))
     {
         return mani_errorInvalid;
     }
     const float* rate = Evaluate(model, MANI_LEARNED_STEPPER, state, scratch);
+    if (rate == NULL)
+    {
+        return mani_errorFormat;
+    }
     float seconds = 1.0f / model->stepRate;
     // Checked whole before any is written, so a refused step leaves the
     // state as it was.
@@ -366,13 +404,14 @@ static maniVec3 Vec3(const float* v)
 static void Pose(const maniLearnedModel* m, const float* out, maniPose* pose)
 {
     const float* scaled = out + 9 * (size_t)m->boneCount;
-    const uint8_t* scales = m->bones + 4 * (size_t)m->scaledBoneCount;
+    const uint8_t* bones = maniLearnedSection(m, maniLearnedBoneSection);
+    const uint8_t* scales = bones + 4 * (size_t)m->scaledBoneCount;
     uint32_t next = 0;
     for (uint32_t b = 0; b < m->boneCount; ++b)
     {
         const float* t = out + 9 * (size_t)b;
         maniVec3 scale;
-        if (next < m->scaledBoneCount && maniLoadU32(m->bones + 4 * (size_t)next) == b)
+        if (next < m->scaledBoneCount && maniLoadU32(bones + 4 * (size_t)next) == b)
         {
             scale = Vec3(scaled + 3 * (size_t)next++);
         }
@@ -407,9 +446,10 @@ maniResult maniLearnedDecompressFrom(const maniLearnedModel* model, const float*
                                      maniLearnedOutput* output, void* scratch, size_t scratchSize,
                                      const float* hidden)
 {
-    uint32_t count = model != NULL ? model->featureCount + model->latentCount : 0;
-    if (model == NULL || state == NULL || output == NULL ||
-        !ScratchFits(model, scratch, scratchSize) || !AllFinite(state, count) ||
+    bool valid = maniLearnedModelValid(model);
+    uint32_t count = valid ? model->featureCount + model->latentCount : 0;
+    if (!valid || state == NULL || output == NULL || !ScratchFits(model, scratch, scratchSize) ||
+        !AllFinite(state, count) ||
         (output->pose != NULL && (maniPose_GetBoneCount(output->pose) != model->boneCount ||
                                   maniPose_IsDifference(output->pose))))
     {
@@ -424,7 +464,7 @@ maniResult maniLearnedDecompressFrom(const maniLearnedModel* model, const float*
         EvaluatePart(model, MANI_LEARNED_DECOMPRESSOR, state, 0, UINT32_MAX, scratch, NULL, hidden);
     // Every output finite before any is written; finite outputs make a
     // finite pose, as the rotation's columns are normalized in binary64.
-    if (!AllFinite(out, model->outputCount))
+    if (out == NULL || !AllFinite(out, model->outputCount))
     {
         return mani_errorFormat;
     }

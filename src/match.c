@@ -696,6 +696,38 @@ uint64_t maniMotionDatabase_GetClipIdentity(const maniMotionDatabase* database, 
     return maniLoadU64(maniMatchSection(database, maniMatchClips) + 8 * (size_t)clip);
 }
 
+void maniMatchChannelOf(const uint8_t* e, const uint8_t* times, uint32_t timeCount,
+                        uint32_t featureCount, uint32_t boneCount, maniMatchChannel* out)
+{
+    uint32_t kind = maniLoadU32(e);
+    kind = kind <= maniMatchFloatTrack ? kind : maniMatchFloatTrack;
+    uint32_t bone = maniLoadU32(e + 4);
+    uint32_t axis = maniLoadU32(e + 8);
+    uint32_t firstTime = maniLoadU32(e + 16);
+    firstTime = firstTime < timeCount ? firstTime : timeCount;
+    uint32_t count = maniLoadU32(e + 12);
+    uint32_t left = timeCount - firstTime;
+    left = left < MANI_MAX_MATCH_TIMES ? left : MANI_MAX_MATCH_TIMES;
+    count = count < left ? count : left;
+    uint32_t firstFeature = maniLoadU32(e + 20);
+    firstFeature = firstFeature < featureCount ? firstFeature : featureCount;
+    uint32_t features = maniLoadU32(e + 24);
+    uint32_t room = featureCount - firstFeature;
+    features = features < room ? features : room;
+    uint32_t width = maniMatchChannelWidth(kind);
+    count = count < features / width ? count : features / width;
+    float weight = 0.0f;
+    memcpy(&weight, e + 28, sizeof weight);
+    *out = (maniMatchChannel){.kind = kind,
+                              .bone = bone < boneCount ? bone : MANI_NO_BONE,
+                              .axis = axis <= maniMatchAxisNegativeZ ? axis : maniMatchAxisX,
+                              .timeCount = count,
+                              .weight = weight,
+                              .firstFeature = firstFeature,
+                              .featureCount = features};
+    memcpy(out->times, times + 4 * (size_t)firstTime, 4 * (size_t)count);
+}
+
 maniResult maniMotionDatabase_GetChannel(const maniMotionDatabase* database, uint32_t channel,
                                          maniMatchChannel* channelOut)
 {
@@ -704,39 +736,10 @@ maniResult maniMotionDatabase_GetChannel(const maniMotionDatabase* database, uin
     {
         return mani_errorInvalid;
     }
-    const uint8_t* e =
-        maniMatchSection(database, maniMatchChannels) + (size_t)channel * MANI_MATCH_CHANNEL_SIZE;
-    // In bytes changed since the open, a kind past the last is a float
-    // track, a bone past the skeleton none, an axis past the six the
-    // first, and the times and features past the database's are cut at
-    // their end, and the times past what the features hold.
-    uint32_t kind = maniLoadU32(e);
-    kind = kind <= maniMatchFloatTrack ? kind : maniMatchFloatTrack;
-    uint32_t bone = maniLoadU32(e + 4);
-    uint32_t axis = maniLoadU32(e + 8);
-    uint32_t firstTime = maniLoadU32(e + 16);
-    firstTime = firstTime < database->timeCount ? firstTime : database->timeCount;
-    uint32_t count = maniLoadU32(e + 12);
-    uint32_t times = database->timeCount - firstTime;
-    times = times < MANI_MAX_MATCH_TIMES ? times : MANI_MAX_MATCH_TIMES;
-    count = count < times ? count : times;
-    uint32_t firstFeature = maniLoadU32(e + 20);
-    firstFeature = firstFeature < database->featureCount ? firstFeature : database->featureCount;
-    uint32_t features = maniLoadU32(e + 24);
-    uint32_t room = database->featureCount - firstFeature;
-    features = features < room ? features : room;
-    uint32_t width = maniMatchChannelWidth(kind);
-    count = count < features / width ? count : features / width;
-    *channelOut =
-        (maniMatchChannel){.kind = kind,
-                           .bone = bone < database->skeletonBoneCount ? bone : MANI_NO_BONE,
-                           .axis = axis <= maniMatchAxisNegativeZ ? axis : maniMatchAxisX,
-                           .timeCount = count,
-                           .weight = LoadF32(e + 28),
-                           .firstFeature = firstFeature,
-                           .featureCount = features};
-    memcpy(channelOut->times, maniMatchSection(database, maniMatchTimes) + 4 * (size_t)firstTime,
-           4 * (size_t)count);
+    maniMatchChannelOf(maniMatchSection(database, maniMatchChannels) +
+                           (size_t)channel * MANI_MATCH_CHANNEL_SIZE,
+                       maniMatchSection(database, maniMatchTimes), database->timeCount,
+                       database->featureCount, database->skeletonBoneCount, channelOut);
     return mani_success;
 }
 
