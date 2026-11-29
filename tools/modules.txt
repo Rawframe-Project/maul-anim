@@ -74,9 +74,10 @@ ragdoll_file:
 ragdoll_view: bytes ragdoll_file view
 ragdoll: bytes container fpenv ragdoll_file ragdoll_view text view
 ragdoll_pose: bytes decompose fpenv pose_memory ragdoll_file ragdoll_view skeleton_view vecmath
-ik: fpenv ik_frame skeleton_view vecmath
-ik_frame: decompose pose_memory skeleton_view vecmath
-ik_aim: fpenv ik_frame scalar skeleton_view vecmath
+ik: fpenv ik_frame ik_lanes skeleton_view vecmath
+ik_lanes: simd
+ik_frame: decompose ik_lanes pose_memory skeleton_view vecmath
+ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath
 ik_limit: scalar vecmath
 ik_chain: ik_frame ik_limit skeleton_view vecmath
 ik_ccd: fpenv ik_chain ik_frame scalar vecmath

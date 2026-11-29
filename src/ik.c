@@ -17,6 +17,7 @@
 
 #include "fpenv.h"
 #include "ik_frame.h"
+#include "ik_lanes.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
 
@@ -63,7 +64,7 @@ static maniVec3 Hinge(const maniTwoBoneSolve* solve, const maniIkFrame* middle, 
     maniQuat r = maniIkRotation(middle);
     if (maniIkNonzero(solve->hinge))
     {
-        return maniVec3Normalize(maniQuatRotate(r, solve->hinge), zero);
+        return maniVec3Normalize(maniIkQuatRotate(r, solve->hinge), zero);
     }
     maniVec3 bend = maniVec3Cross(b, a);
     float scale = maniVec3Dot(a, a) * maniVec3Dot(b, b);
@@ -72,8 +73,8 @@ static maniVec3 Hinge(const maniTwoBoneSolve* solve, const maniIkFrame* middle, 
         return maniVec3Normalize(bend, zero);
     }
     maniVec3 u = maniVec3Normalize(a, zero);
-    maniVec3 axes[2] = {maniQuatRotate(r, maniVec3Make(1.0f, 0.0f, 0.0f)),
-                        maniQuatRotate(r, maniVec3Make(0.0f, 0.0f, 1.0f))};
+    maniVec3 axes[2] = {maniIkQuatRotate(r, maniVec3Make(1.0f, 0.0f, 0.0f)),
+                        maniIkQuatRotate(r, maniVec3Make(0.0f, 0.0f, 1.0f))};
     for (int k = 0; k < 2; ++k)
     {
         maniVec3 p = maniVec3Sub(axes[k], maniVec3Scale(u, maniVec3Dot(axes[k], u)));
@@ -162,16 +163,16 @@ static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkele
     float goalLength = maniVec3Length(goal);
     maniVec3 h = Hinge(solve, &middle, a, b);
     maniQuat turnMiddle = Middle(a, b, la, lb, h, goalLength);
-    maniVec3 reach = maniVec3Add(a, maniQuatRotate(turnMiddle, b));
+    maniVec3 reach = maniVec3Add(a, maniIkQuatRotate(turnMiddle, b));
     maniQuat turnStart = maniQuatBetween(reach, goal);
     if (goalLength > 0.0f && maniVec3Dot(reach, reach) > 0.0f)
     {
         maniVec3 u = maniVec3Scale(goal, 1.0f / goalLength);
-        maniQuat plane = maniIkPlane(u, maniQuatRotate(turnStart, h), solve->pole);
-        turnStart = maniQuatMul(plane, turnStart);
+        maniQuat plane = maniIkPlane(u, maniIkQuatRotate(turnStart, h), solve->pole);
+        turnStart = maniIkQuatMul(plane, turnStart);
         if (solve->twist != 0.0f)
         {
-            turnStart = maniQuatMul(maniQuatFromAxisAngle(u, solve->twist), turnStart);
+            turnStart = maniIkQuatMul(maniQuatFromAxisAngle(u, solve->twist), turnStart);
         }
     }
     else

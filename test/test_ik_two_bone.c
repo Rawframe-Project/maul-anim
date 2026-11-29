@@ -22,7 +22,9 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 enum
@@ -34,6 +36,9 @@ enum
     kAnkle,
     kBones,
 };
+
+// The pinned solves' locals; computed by the scalar code.
+#define PINNED_TWO_BONE_HASH 0xd08a81c948b8dd13ull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(MANI_POSE_ALIGNMENT) uint8_t s_memory[2][4096];
@@ -422,6 +427,62 @@ static void TestFarScales(void)
     CHECK(same, "the same turns at every scale");
 }
 
+// A quaternion made unit in binary64, whose square root and division are
+// correctly rounded on every platform, from exact inputs.
+static maniQuat Unit(double x, double y, double z, double w)
+{
+    double l = sqrt(x * x + y * y + z * z + w * w);
+    return (maniQuat){(float)(x / l), (float)(y / l), (float)(z / l), (float)(w / l)};
+}
+
+// FNV-1a over a pose's locals.
+static uint64_t HashLocals(const maniPose* pose, uint32_t count, uint64_t hash)
+{
+    for (uint32_t b = 0; b < count; ++b)
+    {
+        maniTransform t = maniPose_GetLocal(pose, b);
+        const uint8_t* p = (const uint8_t*)&t;
+        for (size_t i = 0; i < sizeof t; ++i)
+        {
+            hash = (hash ^ p[i]) * 0x100000001b3ull;
+        }
+    }
+    return hash;
+}
+// 48 solves pinned by their bits, which every platform and every vector
+// backend gives the same: the knee and the hip turned by exact unit
+// quaternions, goals around the chain and past its reach, with the
+// softening, the weight, the twist and the pole varied.
+static void TestPinned(void)
+{
+    uint64_t hash = 0xcbf29ce484222325ull;
+    for (int c = 0; c < 48; ++c)
+    {
+        CHECK(maniPose_SetRest(s_pose, &s_skeleton) == mani_success, "rest");
+        maniTransform knee = maniPose_GetLocal(s_pose, s_bone[kKnee]);
+        knee.rotation = Unit(0.1 * (c % 9) - 0.2, 0.05 * (c % 3), 0.0, 1.0);
+        maniPose_SetLocal(s_pose, s_bone[kKnee], knee);
+        maniTransform hip = maniPose_GetLocal(s_pose, s_bone[kHip]);
+        hip.rotation = Unit(0.0, 0.2 * (c % 5 - 2), 0.1, 1.0);
+        maniPose_SetLocal(s_pose, s_bone[kHip], hip);
+        maniTwoBoneSolve s =
+            Solve((maniVec3){0.15f * (float)(c % 7 - 3), 0.1f + 0.05f * (float)(c % 11),
+                             0.1f * (float)(c % 4) - 0.15f},
+                  c % 2 == 0 ? (maniVec3){0.0f, 0.0f, 1.0f} : (maniVec3){1.0f, 0.0f, 0.5f});
+        s.soften = c % 3 == 0 ? 0.85f : 1.0f;
+        s.weight = c % 5 == 4 ? 0.625f : 1.0f;
+        s.twist = c % 4 == 3 ? 0.375f : 0.0f;
+        CHECK(maniPose_SolveTwoBone(s_pose, &s_skeleton, &s, NULL) == mani_success,
+              "a pinned solve");
+        hash = HashLocals(s_pose, kBones, hash);
+    }
+    CHECK(hash == PINNED_TWO_BONE_HASH, "the same bits on every platform and backend");
+    if (hash != PINNED_TWO_BONE_HASH)
+    {
+        printf("pinned 0x%016llx\n", (unsigned long long)hash);
+    }
+}
+
 static void TestRefusals(void)
 {
     Bent(s_pose, 0.4f, 0.0f);
@@ -465,5 +526,6 @@ int main(void)
     TestScaled();
     TestFarScales();
     TestRefusals();
+    TestPinned();
     return s_failures == 0 ? 0 : 1;
 }
