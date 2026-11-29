@@ -181,14 +181,6 @@ jobs:
           restore-keys: corpus-${{ matrix.target }}-
       - name: Fuzz
         run: tools/fuzz.sh run out/linux-fuzz 600 "$TARGET"
-      - name: Sealed findings
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-sealed-${{ matrix.target }}
-          path: out/fuzz-sealed/
-          retention-days: 7
-          if-no-files-found: ignore
       - name: Minimize the corpus
         env:
           MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
@@ -204,6 +196,17 @@ jobs:
             echo "|---|---|---|---|---|"
             echo "| \`$TARGET\` | $restored | $seeded | $(coverage "out/corpus/$TARGET") | $(find "out/corpus/$TARGET" -type f | wc -l) |"
           } >>"$GITHUB_STEP_SUMMARY"
+      # After the merge, which seals a finding it meets as a run does, so
+      # that a finding only the merge meets is uploaded too. On failure
+      # only: a failed run skips the merge and still uploads.
+      - name: Sealed findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-sealed-${{ matrix.target }}
+          path: out/fuzz-sealed/
+          retention-days: 7
+          if-no-files-found: ignore
       # Only main's: a dispatch on another branch would save entries the
       # prune, which keeps main's newest, never deletes.
       - name: Save the corpus

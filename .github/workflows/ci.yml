@@ -335,6 +335,15 @@ jobs:
           restore-keys: fuzz-corpus-
       - name: Run
         run: tools/fuzz.sh run out/linux-fuzz "$FUZZ_SECONDS"
+      # On main only, and only after a run that found nothing: libFuzzer's
+      # merge minimizes each corpus with its seeds, failing on a finding,
+      # and the result is saved. A corpus near a finding is never saved.
+      - name: Minimize the corpus
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: tools/fuzz.sh merge out/linux-fuzz
+      # After the merge, which seals a finding it meets as a run does, so
+      # that a finding only the merge meets is uploaded too. On failure
+      # only: a failed run skips the merge and still uploads.
       - name: Sealed findings
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -343,12 +352,6 @@ jobs:
           path: out/fuzz-sealed/
           retention-days: 7
           if-no-files-found: ignore
-      # On main only, and only after a run that found nothing: libFuzzer's
-      # merge minimizes each corpus with its seeds, failing on a finding,
-      # and the result is saved. A corpus near a finding is never saved.
-      - name: Minimize the corpus
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: tools/fuzz.sh merge out/linux-fuzz
       - name: Save the corpus
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
