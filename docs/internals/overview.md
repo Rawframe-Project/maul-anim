@@ -23,7 +23,7 @@ The runtime is one static or shared library. Its parts, as the size report group
 | skinning | skins, palettes, influences, the skinning jobs | [skinning.md](skinning.md) |
 | morph | morph targets | [skinning.md](skinning.md) |
 | graph | graphs, instances, every node kind | [graphs.md](graphs.md) |
-| ik, bodyik | two-bone, aim, CCD, FABRIK, joint limits, full-body XPBD and SDLS | [ik.md](ik.md) |
+| ik, ikbatch, bodyik | two-bone, aim, CCD, FABRIK, joint limits; two-bone chains four at a time; full-body XPBD and SDLS | [ik.md](ik.md) |
 | springs, ragdoll | spring bones and the seam to a physics engine | [physics-seam.md](physics-seam.md) |
 | retarget, mirror | poses carried between skeletons and across a plane | [retargeting-and-mirroring.md](retargeting-and-mirroring.md) |
 | match, learned | motion databases and their search, learned motion matching | [motion-matching.md](motion-matching.md) |

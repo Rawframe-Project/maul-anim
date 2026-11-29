@@ -80,6 +80,39 @@ extern "C"
                                                              const maniTwoBoneSolve* solve,
                                                              bool* reachedOut);
 
+    /// Bends several two-bone chains of one pose, as many single solves
+    /// would one after another, with each chain's bits the same: four
+    /// chains at a time, the frames of a root path shared with the chain
+    /// before it as far as both paths go, so a character's limbs share
+    /// the walk from the root. Solves are taken in order, four to a group;
+    /// for the most sharing, list chains whose root paths share the most
+    /// together.
+    ///
+    /// No chain may turn a bone on another chain's root path: a start or
+    /// middle is never another solve's end or one of its ancestors. So no
+    /// solve sees another's corrections and their order changes nothing.
+    /// The check walks each chain's end to the root against every other
+    /// chain, a cost growing with count squared.
+    ///
+    /// @param pose       A pose of the skeleton (not a difference); every
+    ///                   solve's start and middle locals are written.
+    /// @param skeleton   Its skeleton.
+    /// @param solves     count solves; may be NULL when count is 0.
+    /// @param count      How many solves.
+    /// @param reachedOut Receives count flags, as maniPose_SolveTwoBone's
+    ///                   reachedOut for each solve; may be NULL.
+    /// @return `mani_success`; `mani_errorInvalid`, with nothing written,
+    /// for a NULL pose or skeleton, a pose of another skeleton or a
+    /// difference (even with no solves), NULL solves with a count, a solve
+    /// that maniPose_SolveTwoBone refuses, or a chain turning a bone on
+    /// another chain's root path.
+    /// @par Thread safety
+    /// Safe from any thread; the pose is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPose_SolveTwoBones(maniPose* pose,
+                                                              const maniSkeleton* skeleton,
+                                                              const maniTwoBoneSolve* solves,
+                                                              uint32_t count, bool* reachedOut);
+
 // The most bones an aim spreads its turn over.
 #define MANI_MAX_AIM_BONES 8u
 // The widest cone an aim takes, pi radians.

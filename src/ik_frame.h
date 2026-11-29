@@ -54,6 +54,23 @@ maniIkFrame maniIkBelow(const maniPose* pose, const maniSkeleton* skeleton, uint
 // identity for a root.
 maniIkFrame maniIkParentModel(const maniPose* pose, const maniSkeleton* skeleton, uint32_t bone);
 
+// A root path's model frames, root first, kept so that the next path
+// reuses the frames of the bones it shares from the root down.
+typedef struct maniIkPathCache
+{
+    uint32_t bones[MANI_IK_PATH_DEPTH];
+    maniIkFrame frames[MANI_IK_PATH_DEPTH];
+    uint32_t depth;
+} maniIkPathCache;
+
+// maniIkParentModel, its bits, with the frames of the path's bones
+// shared with the cached path taken from the cache and the path cached
+// in their place; a path deeper than MANI_IK_PATH_DEPTH leaves the cache
+// as it was. The cached frames must still be the pose's: no local on
+// the cached path changed since.
+maniIkFrame maniIkParentModelShared(const maniPose* pose, const maniSkeleton* skeleton,
+                                    uint32_t bone, maniIkPathCache* cache);
+
 // A bone's local frame.
 maniIkFrame maniIkLocal(const maniPose* pose, uint32_t bone);
 
