@@ -314,12 +314,7 @@ MANI_NOINLINE bool maniSkeletonValid(const maniSkeleton* s)
 
 uint32_t maniSkeletonParentOf(const maniSkeleton* s, uint32_t bone)
 {
-    if (bone >= s->boneCount)
-    {
-        return MANI_NO_BONE;
-    }
-    uint32_t parent = maniLoadU16(maniSkeletonSection(s, maniSkeletonParents) + 2 * (size_t)bone);
-    return parent < bone ? parent : MANI_NO_BONE;
+    return maniSkeletonParentInline(s, bone);
 }
 
 maniTransform maniSkeletonRestOf(const maniSkeleton* s, uint32_t bone)

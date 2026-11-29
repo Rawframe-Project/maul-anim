@@ -9,6 +9,7 @@
 #ifndef MAUL_ANIM_SRC_IK_FRAME_H
 #define MAUL_ANIM_SRC_IK_FRAME_H
 
+#include "pose_memory.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -63,6 +64,20 @@ typedef struct maniIkPathCache
     uint32_t depth;
 } maniIkPathCache;
 
+// A cached bone's model frame, NULL when the cache does not hold it:
+// the frame of the path from the root to the bone, the only one.
+static inline const maniIkFrame* maniIkPathCacheFind(const maniIkPathCache* cache, uint32_t bone)
+{
+    for (uint32_t i = cache->depth; i > 0; --i)
+    {
+        if (cache->bones[i - 1] == bone)
+        {
+            return &cache->frames[i - 1];
+        }
+    }
+    return NULL;
+}
+
 // maniIkParentModel, its bits, with the frames of the path's bones
 // shared with the cached path taken from the cache and the path cached
 // in their place; a path deeper than MANI_IK_PATH_DEPTH leaves the cache
@@ -73,6 +88,24 @@ maniIkFrame maniIkParentModelShared(const maniPose* pose, const maniSkeleton* sk
 
 // A bone's local frame.
 maniIkFrame maniIkLocal(const maniPose* pose, uint32_t bone);
+
+// maniIkLocal read straight from a pose's locals (maniPoseLocalsRead),
+// the same floats, for a bone the caller checked is the pose's.
+static inline maniIkFrame maniIkLocalAt(const float* locals, uint32_t bone)
+{
+    const float* g = maniPoseSlotRead(locals, bone);
+    maniVec3 scale = maniVec3Make(g[7 * MANI_POSE_GROUP_BONES], g[8 * MANI_POSE_GROUP_BONES],
+                                  g[9 * MANI_POSE_GROUP_BONES]);
+    maniVec3 translation =
+        maniVec3Make(g[0], g[MANI_POSE_GROUP_BONES], g[2 * MANI_POSE_GROUP_BONES]);
+    maniQuat rotation = {g[3 * MANI_POSE_GROUP_BONES], g[4 * MANI_POSE_GROUP_BONES],
+                         g[5 * MANI_POSE_GROUP_BONES], g[6 * MANI_POSE_GROUP_BONES]};
+    if (scale.x == 1.0f && scale.y == 1.0f && scale.z == 1.0f)
+    {
+        return (maniIkFrame){.rotation = rotation, .origin = translation};
+    }
+    return (maniIkFrame){.affine = maniAffineFromTrs(translation, rotation, scale), .scaled = true};
+}
 
 // Whether ancestor is a strict ancestor of bone.
 MANI_NODISCARD bool maniIkAbove(const maniSkeleton* skeleton, uint32_t ancestor, uint32_t bone);

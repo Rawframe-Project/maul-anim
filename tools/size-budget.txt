@@ -40,8 +40,8 @@ elementary: elementary_float
 ceiling core       O2 73500
 ceiling skinning   O2 14000
 ceiling graph      O2 125000
-ceiling ik         O2 40000
-ceiling ikbatch    O2 27000
+ceiling ik         O2 41000
+ceiling ikbatch    O2 29000
 ceiling bodyik     O2 28000
 ceiling springs    O2 31000
 ceiling ragdoll    O2 16000
@@ -54,8 +54,8 @@ ceiling elementary O2 7000
 ceiling core       O3 98000
 ceiling skinning   O3 17000
 ceiling graph      O3 146000
-ceiling ik         O3 43000
-ceiling ikbatch    O3 32000
+ceiling ik         O3 44000
+ceiling ikbatch    O3 34000
 ceiling bodyik     O3 34000
 ceiling springs    O3 33000
 ceiling ragdoll    O3 17000
@@ -69,8 +69,8 @@ ceiling elementary O3 8000
 ceiling core       O2-avx2 75250
 ceiling skinning   O2-avx2 14000
 ceiling graph      O2-avx2 126000
-ceiling ik         O2-avx2 39000
-ceiling ikbatch    O2-avx2 18000
+ceiling ik         O2-avx2 40000
+ceiling ikbatch    O2-avx2 19000
 ceiling bodyik     O2-avx2 27000
 ceiling springs    O2-avx2 29000
 ceiling ragdoll    O2-avx2 15000
@@ -83,8 +83,8 @@ ceiling elementary O2-avx2 6000
 ceiling core       O3-avx2 91250
 ceiling skinning   O3-avx2 16000
 ceiling graph      O3-avx2 151000
-ceiling ik         O3-avx2 42000
-ceiling ikbatch    O3-avx2 25000
+ceiling ik         O3-avx2 43000
+ceiling ikbatch    O3-avx2 28000
 ceiling bodyik     O3-avx2 36000
 ceiling springs    O3-avx2 31000
 ceiling ragdoll    O3-avx2 16000

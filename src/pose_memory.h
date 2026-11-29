@@ -51,6 +51,14 @@ static inline float* maniPoseSlot(float* locals, uint32_t bone)
            bone % MANI_POSE_GROUP_BONES;
 }
 
+// maniPoseSlot for reading.
+static inline const float* maniPoseSlotRead(const float* locals, uint32_t bone)
+{
+    return locals +
+           (size_t)(bone / MANI_POSE_GROUP_BONES) * (MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS) +
+           bone % MANI_POSE_GROUP_BONES;
+}
+
 // count components from first into a slot.
 static inline void maniPoseSlotPut(float* slot, uint32_t first, const float* values, uint32_t count)
 {
