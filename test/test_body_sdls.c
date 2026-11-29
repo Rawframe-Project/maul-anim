@@ -30,7 +30,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PINNED_SDLS_HASH 0xbabbc6c525741031ull
+#define PINNED_SDLS_HASH 0x5cdb05e8aef578c5ull
 
 static bool Sdls(maniPose* pose, const maniBodySolve* s, bool* reached)
 {

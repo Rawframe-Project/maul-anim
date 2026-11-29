@@ -65,7 +65,7 @@ static MANI_NOINLINE void Carry(const maniAimSolve* s, const maniIkFrame* aiming
         return;
     }
     const maniAffine* m = &aiming->affine;
-    out[0] = maniVec3Normalize(maniAffineTransformVector(m, s->forward), out[0]);
+    out[0] = maniIkNormalize(maniAffineTransformVector(m, s->forward), out[0]);
     out[1] = maniAffineTransformVector(m, s->offset);
     out[2] = maniAffineTransformVector(m, s->up);
 }
@@ -84,7 +84,7 @@ static maniQuat Turn(const maniAimSolve* s, const maniIkFrame* aiming, maniVec3 
         return maniQuatIdentity();
     }
     maniQuat turn = maniQuatBetween(from, t);
-    maniVec3 u = maniVec3Scale(t, 1.0f / maniVec3Length(t));
+    maniVec3 u = maniVec3Scale(t, 1.0f / maniIkLength(t));
     maniVec3 up = maniIkQuatRotate(turn, carried[2]);
     turn = maniIkQuatMul(maniIkPlane(u, maniVec3Cross(u, up), s->pole), turn);
     return s->twist != 0.0f ? maniIkQuatMul(maniQuatFromAxisAngle(u, s->twist), turn) : turn;
@@ -109,7 +109,7 @@ static maniVec3 Coned(const maniAimSolve* s, const maniIkFrame* aiming, bool* in
         return s->goal;
     }
     maniVec3 axis = maniVec3Cross(from, t);
-    float sine = maniVec3Length(axis);
+    float sine = maniIkLength(axis);
     float angle = maniAtan2(sine, maniVec3Dot(from, t));
     if (angle <= s->cone || !(sine > 0.0f))
     {
@@ -117,8 +117,8 @@ static maniVec3 Coned(const maniAimSolve* s, const maniIkFrame* aiming, bool* in
     }
     *inside = false;
     maniQuat edge = maniQuatFromAxisAngle(maniVec3Scale(axis, 1.0f / sine), s->cone);
-    maniVec3 d = maniVec3Normalize(maniIkQuatRotate(edge, from), from);
-    return maniVec3Add(o, maniVec3Scale(d, maniVec3Length(t)));
+    maniVec3 d = maniIkNormalize(maniIkQuatRotate(edge, from), from);
+    return maniVec3Add(o, maniVec3Scale(d, maniIkLength(t)));
 }
 
 static maniResult Check(const maniPose* pose, const maniSkeleton* skeleton, const maniAimSolve* s)
@@ -146,7 +146,7 @@ static maniResult Check(const maniPose* pose, const maniSkeleton* skeleton, cons
         }
         total += s->shares[k];
     }
-    float length = maniVec3Length(s->forward);
+    float length = maniIkLength(s->forward);
     bool valid = total > 0.0f && isfinite(total) && fabsf(length - 1.0f) <= 1e-3f &&
                  maniIkFiniteVec(s->goal) && maniIkFiniteVec(s->pole) &&
                  maniIkFiniteVec(s->offset) && maniIkFiniteVec(s->up) && isfinite(s->twist) &&

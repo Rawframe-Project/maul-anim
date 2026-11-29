@@ -115,7 +115,7 @@ maniQuat maniIkRotation(const maniIkFrame* f)
 {
     if (!f->scaled)
     {
-        return maniQuatNormalize(f->rotation);
+        return maniIkQuatNormalize(f->rotation);
     }
     maniVec3 t;
     maniQuat q;
@@ -202,48 +202,133 @@ maniQuat maniIkAbout(maniVec3 u, maniVec3 a, maniVec3 b)
 maniQuat maniIkPlane(maniVec3 u, maniVec3 n, maniVec3 pole)
 {
     maniVec3 zero = maniVec3Make(0.0f, 0.0f, 0.0f);
-    float poleLength = maniVec3Length(pole);
+    float poleLength = maniIkLength(pole);
     n = maniVec3Sub(n, maniVec3Scale(u, maniVec3Dot(n, u)));
     if (!(poleLength > 0.0f) || !maniIkNonzero(n))
     {
         return maniQuatIdentity();
     }
     maniVec3 p = maniVec3Sub(pole, maniVec3Scale(u, maniVec3Dot(pole, u)));
-    float sine = maniVec3Length(p) / poleLength;
+    float sine = maniIkLength(p) / poleLength;
     if (!(sine > 0.0f))
     {
         return maniQuatIdentity();
     }
-    maniVec3 wanted = maniVec3Normalize(maniVec3Cross(u, p), zero);
-    maniQuat full = maniIkAbout(u, maniVec3Normalize(n, zero), wanted);
+    maniVec3 wanted = maniIkNormalize(maniVec3Cross(u, p), zero);
+    maniQuat full = maniIkAbout(u, maniIkNormalize(n, zero), wanted);
     float w = sine >= POLE_SINE ? 1.0f : sine / POLE_SINE;
-    return w >= 1.0f ? full : maniQuatNlerp(maniQuatIdentity(), full, w);
+    return w >= 1.0f ? full : maniIkNlerp(maniQuatIdentity(), full, w);
 }
 
 // A correction weighted from the identity, w kept at least 0.
 maniQuat maniIkWeighted(maniQuat q, float weight)
 {
     q = q.w < 0.0f ? (maniQuat){-q.x, -q.y, -q.z, -q.w} : q;
-    return weight >= 1.0f ? q : maniQuatNlerp(maniQuatIdentity(), q, weight);
+    return weight >= 1.0f ? q : maniIkNlerp(maniQuatIdentity(), q, weight);
 }
 
 void maniIkCorrect(maniPose* pose, uint32_t bone, maniQuat correction)
 {
     maniTransform t = maniPose_GetLocal(pose, bone);
-    t.rotation = maniQuatNormalize(maniIkLanesToQuat(
+    t.rotation = maniIkQuatNormalize(maniIkLanesToQuat(
         maniIkLanesQuatMul(maniIkLanesQuat(correction), maniIkLanesQuat(t.rotation))));
     maniPose_SetLocal(pose, bone, t);
 }
 
+// The root path's model frames root first, each its parent's then its
+// local, as a pose's model pass composes them, so frames shared by
+// several chains are the same however far each goes. A path deeper than
+// MANI_IK_PATH_DEPTH bones composes the part above its lowest ones as
+// maniIkBelow does.
 maniIkFrame maniIkParentModel(const maniPose* pose, const maniSkeleton* skeleton, uint32_t bone)
 {
-    uint32_t parent = maniSkeletonParentOf(skeleton, bone);
-    return parent != MANI_NO_BONE ? maniIkBelow(pose, skeleton, MANI_NO_BONE, parent) : kIdentity;
+    uint32_t path[MANI_IK_PATH_DEPTH];
+    uint32_t depth = 0;
+    uint32_t b = maniSkeletonParentOf(skeleton, bone);
+    while (b != MANI_NO_BONE && depth < MANI_IK_PATH_DEPTH)
+    {
+        path[depth++] = b;
+        b = maniSkeletonParentOf(skeleton, b);
+    }
+    if (depth == 0)
+    {
+        return kIdentity;
+    }
+    maniIkFrame m = b != MANI_NO_BONE ? maniIkBelow(pose, skeleton, MANI_NO_BONE, b)
+                                      : maniIkLocal(pose, path[--depth]);
+    while (depth > 0)
+    {
+        maniIkFrame local = maniIkLocal(pose, path[--depth]);
+        m = maniIkMul(&m, &local);
+    }
+    return m;
+}
+
+// 2^-e and 2^e as two factors each, every one within binary32's range,
+// for e the exponent of a vector's largest component.
+typedef struct Scales
+{
+    float down[2];
+    float up[2];
+} Scales;
+
+static Scales ScalesFor(float largest)
+{
+    int e = maniIkExponent(largest);
+    return (Scales){{maniIkPower(-e / 2), maniIkPower(-e - -e / 2)},
+                    {maniIkPower(e / 2), maniIkPower(e - e / 2)}};
+}
+
+static maniVec3 ScaledVec(maniVec3 v, const float k[2])
+{
+    return maniVec3Scale(maniVec3Scale(v, k[0]), k[1]);
+}
+
+float maniIkLengthScaled(maniVec3 v)
+{
+    float largest = maniIkLargest(v);
+    if (!(largest > 0.0f) || !maniIkFiniteVec(v))
+    {
+        return maniVec3Length(v);
+    }
+    Scales k = ScalesFor(largest);
+    maniVec3 u = ScaledVec(v, k.down);
+    return sqrtf(u.x * u.x + u.y * u.y + u.z * u.z) * k.up[0] * k.up[1];
+}
+
+maniVec3 maniIkNormalizeScaled(maniVec3 v, maniVec3 fallback)
+{
+    float largest = maniIkLargest(v);
+    if (!(largest > 0.0f) || !maniIkFiniteVec(v))
+    {
+        return maniVec3Normalize(v, fallback);
+    }
+    Scales k = ScalesFor(largest);
+    maniVec3 u = ScaledVec(v, k.down);
+    float l = sqrtf(u.x * u.x + u.y * u.y + u.z * u.z);
+    return maniVec3Make(u.x / l, u.y / l, u.z / l);
+}
+
+maniQuat maniIkQuatNormalizeScaled(maniQuat q)
+{
+    maniVec3 axis = maniVec3Make(q.x, q.y, q.z);
+    float largest = maniIkLargest(axis);
+    float w = fabsf(q.w);
+    largest = w > largest ? w : largest;
+    if (!(largest > 0.0f) || !maniIkFiniteVec(axis) || !isfinite(q.w))
+    {
+        return maniQuatNormalize(q);
+    }
+    Scales k = ScalesFor(largest);
+    maniQuat u = {q.x * k.down[0] * k.down[1], q.y * k.down[0] * k.down[1],
+                  q.z * k.down[0] * k.down[1], q.w * k.down[0] * k.down[1]};
+    float l = sqrtf(u.x * u.x + u.y * u.y + u.z * u.z + u.w * u.w);
+    return (maniQuat){u.x / l, u.y / l, u.z / l, u.w / l};
 }
 
 bool maniIkNonzero(maniVec3 v)
 {
-    return maniVec3Length(v) > 0.0f;
+    return maniIkLength(v) > 0.0f;
 }
 
 static float Larger(float a, float b)

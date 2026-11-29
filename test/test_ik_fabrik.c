@@ -455,15 +455,16 @@ static void TestEndAndWeight(void)
 
 // A chain scaled by a power of two takes the same turns bit for bit:
 // the tail under a root scale from 2^-100 to 2^100 against 2^1, eight
-// iterations without a tolerance, and reaches the goal as at 2^1. A
-// binary32 squared length read every direction below about 2^-75 as
-// zero.
+// iterations without a tolerance, and meets the goal at 2^1 to within
+// 2^-20 of its distance. A binary32 squared length read every direction
+// below about 2^-75 as zero.
 static void TestFarScales(void)
 {
     const int exponents[7] = {1, -100, -80, -60, 60, 80, 100};
     maniQuat first[BONES];
     bool firstReached = false;
     bool same = true;
+    bool met = false;
     for (int e = 0; e < 7; ++e)
     {
         float k = ldexpf(1.0f, exponents[e]);
@@ -485,10 +486,12 @@ static void TestFarScales(void)
         {
             memcpy(first, turns, sizeof turns);
             firstReached = r;
+            met = Distance(At(s_pose, BONES - 1), solve.goal) <=
+                  0x1p-20f * Distance((maniVec3){0.0f, 0.0f, 0.0f}, solve.goal);
         }
         same = same && r == firstReached && memcmp(first, turns, sizeof turns) == 0;
     }
-    CHECK(firstReached, "reached at 2^1");
+    CHECK(met, "the goal met at 2^1");
     CHECK(same, "the same turns and reach at every scale");
 }
 

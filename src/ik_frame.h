@@ -9,6 +9,8 @@
 #ifndef MAUL_ANIM_SRC_IK_FRAME_H
 #define MAUL_ANIM_SRC_IK_FRAME_H
 
+#include "vecmath.h"
+
 #include "maul-anim/base.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
@@ -44,7 +46,12 @@ maniIkFrame maniIkMul(const maniIkFrame* a, const maniIkFrame* b);
 maniIkFrame maniIkBelow(const maniPose* pose, const maniSkeleton* skeleton, uint32_t top,
                         uint32_t bone);
 
-// The model frame of a bone's parent; the identity for a root.
+// The bones of a root path composed root first, as a pose's model pass
+// does; a deeper path composes the rest bone first.
+#define MANI_IK_PATH_DEPTH 64
+
+// The model frame of a bone's parent, root first along the path; the
+// identity for a root.
 maniIkFrame maniIkParentModel(const maniPose* pose, const maniSkeleton* skeleton, uint32_t bone);
 
 // A bone's local frame.
@@ -87,9 +94,72 @@ void maniIkCorrect(maniPose* pose, uint32_t bone, maniQuat correction);
 
 MANI_NODISCARD bool maniIkFiniteVec(maniVec3 v);
 
-// Whether v is not zero: its length, which binary64 keeps for every
-// finite vector, above 0. A binary32 dot(v, v) reads a vector shorter
-// than about 2^-75 as zero.
+// Whether a binary32 sum of squares lies where its square root and the
+// divisions by it lose no more than binary32's rounding: no square
+// overflowed, and any square that fell below FLT_MIN lost at most 2^-50
+// of the sum.
+MANI_NODISCARD static inline bool maniIkSquaresInRange(float s)
+{
+    return s >= 0x1p-100f && s <= 0x1p100f;
+}
+
+// The forms below for a sum of squares out of range: the vector scaled
+// by a power of two, exactly, so its largest component lands in
+// [0.5, 1), then taken in binary32 as in range (a length scaled back).
+// A vector and its copy scaled by any power of two give the same bits
+// while their components stay normal. A zero or non-finite vector takes
+// vecmath.h's binary64 forms.
+float maniIkLengthScaled(maniVec3 v);
+maniVec3 maniIkNormalizeScaled(maniVec3 v, maniVec3 fallback);
+maniQuat maniIkQuatNormalizeScaled(maniQuat q);
+
+// Lengths and normalizes in binary32: the squares summed in order, a
+// correctly rounded square root, a division per component, so each
+// result is within two units in the last place of the exact one and a
+// four-lane kernel can give the same bits.
+static inline float maniIkLength(maniVec3 v)
+{
+    float s = v.x * v.x + v.y * v.y + v.z * v.z;
+    return maniIkSquaresInRange(s) ? sqrtf(s) : maniIkLengthScaled(v);
+}
+
+static inline maniVec3 maniIkNormalize(maniVec3 v, maniVec3 fallback)
+{
+    float s = v.x * v.x + v.y * v.y + v.z * v.z;
+    if (!maniIkSquaresInRange(s))
+    {
+        return maniIkNormalizeScaled(v, fallback);
+    }
+    float l = sqrtf(s);
+    return maniVec3Make(v.x / l, v.y / l, v.z / l);
+}
+
+static inline maniQuat maniIkQuatNormalize(maniQuat q)
+{
+    float s = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    if (!maniIkSquaresInRange(s))
+    {
+        return maniIkQuatNormalizeScaled(q);
+    }
+    float l = sqrtf(s);
+    return (maniQuat){q.x / l, q.y / l, q.z / l, q.w / l};
+}
+
+// maniQuatNlerp with the normalize above.
+static inline maniQuat maniIkNlerp(maniQuat a, maniQuat b, float t)
+{
+    if (maniQuatDot(a, b) < 0.0f)
+    {
+        b = (maniQuat){-b.x, -b.y, -b.z, -b.w};
+    }
+    maniQuat r = {a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z),
+                  a.w + t * (b.w - a.w)};
+    return maniIkQuatNormalize(r);
+}
+
+// Whether v is not zero: its length above 0. A binary32 dot(v, v)
+// reads a vector shorter than about 2^-75 as zero, so a sum of squares
+// out of range is measured in binary64, which keeps every finite one.
 MANI_NODISCARD bool maniIkNonzero(maniVec3 v);
 
 // The largest of v's components, 0 when one is not finite.
