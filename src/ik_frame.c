@@ -10,6 +10,7 @@
 #include "ik_frame.h"
 
 #include "decompose.h"
+#include "ik_lanes.h"
 #include "pose_memory.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
@@ -60,9 +61,13 @@ maniIkFrame maniIkMul(const maniIkFrame* a, const maniIkFrame* b)
 {
     if (!a->scaled && !b->scaled)
     {
-        return (maniIkFrame){.rotation = maniQuatMul(a->rotation, b->rotation),
-                             .origin =
-                                 maniVec3Add(a->origin, maniQuatRotate(a->rotation, b->origin))};
+        // maniQuatMul and maniVec3Add of maniQuatRotate, four lanes at once.
+        manif4 q = maniIkLanesQuat(a->rotation);
+        manif4 origin =
+            maniF4Add(maniIkLanesVec(a->origin), maniIkLanesRotate(q, maniIkLanesVec(b->origin)));
+        return (maniIkFrame){
+            .rotation = maniIkLanesToQuat(maniIkLanesQuatMul(q, maniIkLanesQuat(b->rotation))),
+            .origin = maniIkLanesToVec(origin)};
     }
     maniAffine x = Affine(a);
     maniAffine y = Affine(b);
@@ -142,8 +147,10 @@ MANI_NODISCARD static bool Mirrored(const maniIkFrame* f)
 // mirror the decomposition gives).
 maniQuat maniIkInParent(maniQuat q, const maniIkFrame* parent)
 {
-    maniQuat p = maniIkRotation(parent);
-    maniQuat r = maniQuatMul(maniQuatMul(maniQuatConjugate(p), q), p);
+    manif4 p = maniIkLanesQuat(maniIkRotation(parent));
+    manif4 conjugate = maniF4FlipSigns(p, maniF4Set(-0.0f, -0.0f, -0.0f, 0.0f));
+    maniQuat r =
+        maniIkLanesToQuat(maniIkLanesQuatMul(maniIkLanesQuatMul(conjugate, maniIkLanesQuat(q)), p));
     return Mirrored(parent) ? (maniQuat){r.x, -r.y, -r.z, r.w} : r;
 }
 
@@ -151,7 +158,7 @@ maniQuat maniIkFromParent(maniQuat c, const maniIkFrame* parent)
 {
     maniQuat p = maniIkRotation(parent);
     c = Mirrored(parent) ? (maniQuat){c.x, -c.y, -c.z, c.w} : c;
-    return maniQuatMul(maniQuatMul(p, c), maniQuatConjugate(p));
+    return maniIkQuatMul(maniIkQuatMul(p, c), maniQuatConjugate(p));
 }
 
 // The turn by the angle whose cosine and sine are c and s (any common
@@ -223,7 +230,8 @@ maniQuat maniIkWeighted(maniQuat q, float weight)
 void maniIkCorrect(maniPose* pose, uint32_t bone, maniQuat correction)
 {
     maniTransform t = maniPose_GetLocal(pose, bone);
-    t.rotation = maniQuatNormalize(maniQuatMul(correction, t.rotation));
+    t.rotation = maniQuatNormalize(maniIkLanesToQuat(
+        maniIkLanesQuatMul(maniIkLanesQuat(correction), maniIkLanesQuat(t.rotation))));
     maniPose_SetLocal(pose, bone, t);
 }
 

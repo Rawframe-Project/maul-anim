@@ -24,7 +24,9 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 enum
@@ -35,6 +37,9 @@ enum
     kHead,
     kBones,
 };
+
+// The pinned aims' locals; computed by the scalar code.
+#define PINNED_AIM_HASH 0x1050ea9604131200ull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(MANI_POSE_ALIGNMENT) uint8_t s_memory[2][4096];
@@ -148,6 +153,72 @@ static maniAimSolve Head(maniVec3 goal, maniVec3 pole)
     s.bones[0] = s_bone[kHead];
     s.shares[0] = 1.0f;
     return s;
+}
+
+// A quaternion made unit in binary64, whose square root and division are
+// correctly rounded on every platform, from exact inputs.
+static maniQuat Unit(double x, double y, double z, double w)
+{
+    double l = sqrt(x * x + y * y + z * z + w * w);
+    return (maniQuat){(float)(x / l), (float)(y / l), (float)(z / l), (float)(w / l)};
+}
+
+// FNV-1a over a pose's locals.
+static uint64_t HashLocals(const maniPose* pose, uint32_t count, uint64_t hash)
+{
+    for (uint32_t b = 0; b < count; ++b)
+    {
+        maniTransform t = maniPose_GetLocal(pose, b);
+        const uint8_t* p = (const uint8_t*)&t;
+        for (size_t i = 0; i < sizeof t; ++i)
+        {
+            hash = (hash ^ p[i]) * 0x100000001b3ull;
+        }
+    }
+    return hash;
+}
+// 48 aims pinned by their bits, which every platform and every vector
+// backend gives the same: the spine and the neck turned by exact unit
+// quaternions, the head alone or the three bones by shares, with an
+// offset, a cone, the twist, the pole and the weight varied.
+static void TestPinned(void)
+{
+    uint64_t hash = 0xcbf29ce484222325ull;
+    const float shares[3][3] = {{1.0f, 0.0f, 0.0f}, {0.2f, 0.3f, 0.5f}, {0.5f, 0.25f, 0.25f}};
+    for (int c = 0; c < 48; ++c)
+    {
+        CHECK(maniPose_SetRest(s_pose, &s_skeleton) == mani_success, "rest");
+        maniTransform t = maniPose_GetLocal(s_pose, s_bone[kSpine]);
+        t.rotation = Unit(0.05 * (c % 7) - 0.1, 0.0, 0.03 * (c % 3), 1.0);
+        maniPose_SetLocal(s_pose, s_bone[kSpine], t);
+        t = maniPose_GetLocal(s_pose, s_bone[kNeck]);
+        t.rotation = Unit(0.0, 0.1 * (c % 5 - 2), 0.05, 1.0);
+        maniPose_SetLocal(s_pose, s_bone[kNeck], t);
+        maniVec3 goal = {0.5f * (float)(c % 5 - 2), 1.0f + 0.25f * (float)(c % 4),
+                         c % 2 == 0 ? 2.0f : -1.5f};
+        maniAimSolve s =
+            Head(goal, c % 3 == 0 ? (maniVec3){0.0f, 1.0f, 0.0f} : (maniVec3){0.5f, 1.0f, 0.25f});
+        if (c % 4 != 0)
+        {
+            s.count = 3;
+            for (int b = 0; b < 3; ++b)
+            {
+                s.bones[b] = s_bone[kSpine + b];
+                s.shares[b] = shares[c % 3][b];
+            }
+        }
+        s.offset = c % 5 == 1 ? (maniVec3){0.0f, 0.0625f, 0.125f} : (maniVec3){0.0f, 0.0f, 0.0f};
+        s.cone = c % 6 == 5 ? 0.75f : 0.0f;
+        s.twist = c % 7 == 3 ? 0.25f : 0.0f;
+        s.weight = c % 8 == 7 ? 0.5f : 1.0f;
+        CHECK(maniPose_SolveAim(s_pose, &s_skeleton, &s, NULL) == mani_success, "a pinned aim");
+        hash = HashLocals(s_pose, kBones, hash);
+    }
+    CHECK(hash == PINNED_AIM_HASH, "the same bits on every platform and backend");
+    if (hash != PINNED_AIM_HASH)
+    {
+        printf("pinned 0x%016llx\n", (unsigned long long)hash);
+    }
 }
 
 static void TestAim(void)
@@ -637,5 +708,6 @@ int main(void)
     TestOffsetInFrame();
     TestDirectionsInFrame();
     TestRefusals();
+    TestPinned();
     return s_failures == 0 ? 0 : 1;
 }

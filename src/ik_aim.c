@@ -14,6 +14,7 @@
 
 #include "fpenv.h"
 #include "ik_frame.h"
+#include "ik_lanes.h"
 #include "scalar.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
@@ -56,11 +57,11 @@ MANI_NODISCARD static bool Aimed(maniVec3 forward, maniVec3 offset, maniVec3 t, 
 static MANI_NOINLINE void Carry(const maniAimSolve* s, const maniIkFrame* aiming, maniVec3 out[3])
 {
     maniQuat q = maniIkRotation(aiming);
-    out[0] = maniQuatRotate(q, s->forward);
+    out[0] = maniIkQuatRotate(q, s->forward);
     if (!aiming->scaled)
     {
-        out[1] = maniQuatRotate(q, s->offset);
-        out[2] = maniQuatRotate(q, s->up);
+        out[1] = maniIkQuatRotate(q, s->offset);
+        out[2] = maniIkQuatRotate(q, s->up);
         return;
     }
     const maniAffine* m = &aiming->affine;
@@ -84,9 +85,9 @@ static maniQuat Turn(const maniAimSolve* s, const maniIkFrame* aiming, maniVec3 
     }
     maniQuat turn = maniQuatBetween(from, t);
     maniVec3 u = maniVec3Scale(t, 1.0f / maniVec3Length(t));
-    maniVec3 up = maniQuatRotate(turn, carried[2]);
-    turn = maniQuatMul(maniIkPlane(u, maniVec3Cross(u, up), s->pole), turn);
-    return s->twist != 0.0f ? maniQuatMul(maniQuatFromAxisAngle(u, s->twist), turn) : turn;
+    maniVec3 up = maniIkQuatRotate(turn, carried[2]);
+    turn = maniIkQuatMul(maniIkPlane(u, maniVec3Cross(u, up), s->pole), turn);
+    return s->twist != 0.0f ? maniIkQuatMul(maniQuatFromAxisAngle(u, s->twist), turn) : turn;
 }
 
 // The goal bent onto the cone's edge about the aiming bone's input
@@ -116,7 +117,7 @@ static maniVec3 Coned(const maniAimSolve* s, const maniIkFrame* aiming, bool* in
     }
     *inside = false;
     maniQuat edge = maniQuatFromAxisAngle(maniVec3Scale(axis, 1.0f / sine), s->cone);
-    maniVec3 d = maniVec3Normalize(maniQuatRotate(edge, from), from);
+    maniVec3 d = maniVec3Normalize(maniIkQuatRotate(edge, from), from);
     return maniVec3Add(o, maniVec3Scale(d, maniVec3Length(t)));
 }
 
