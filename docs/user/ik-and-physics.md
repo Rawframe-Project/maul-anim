@@ -23,6 +23,7 @@ maniResult solved = maniPose_SolveTwoBone(pose, &skeleton, &reach, &reached);
 | Solver | For |
 |---|---|
 | `maniPose_SolveTwoBone` | legs and arms: a two-bone chain bent toward a goal, its knee or elbow toward a pole |
+| `maniPose_SolveTwoBones` | a character's limbs at once: several two-bone chains of one pose, each with the single solve's result, in fewer instructions a chain; no chain may turn a bone on another's root path |
 | `maniPose_SolveAim` | heads, eyes, weapons: a bone, or a chain of up to `MANI_MAX_AIM_BONES` sharing the turn, aimed at a goal, within an optional cone |
 | `maniPose_SolveCcd`, `maniPose_SolveFabrik` | tails, spines, tentacles: chains of up to 32 bones, with cone, twist and hinge limits per bone |
 | `maniPose_SolveBodyXpbd` | a whole body: several effectors with goals at once, bones with stiffness and limits, the top pinned or free; fast enough for every frame |

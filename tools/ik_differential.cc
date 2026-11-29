@@ -19,12 +19,13 @@
 // Then times both: nanoseconds a two-bone solve and an aim take, ozz's
 // as its job alone and as its whole cost to a host that has the locals
 // (the chain's model pass, the job, the corrections applied); then Maul
-// Anim's CCD and FABRIK chains alone.
+// Anim's CCD and FABRIK chains alone, and a two-bone chain in a batch of
+// four (maniPose_SolveTwoBones).
 //
-// usage: ik_differential [cases [timing repetitions [only]]]: only 0 to 7
+// usage: ik_differential [cases [timing repetitions [only]]]: only 0 to 8
 //        runs one timed loop alone, for counting instructions (Maul Anim's
 //        two-bone, ozz's job, ozz's whole cost, the same three for the
-//        aim, then CCD and FABRIK).
+//        aim, then CCD and FABRIK, then the two-bone batch of four).
 
 #include "maul-anim/base.h"
 #include "maul-anim/build.h"
@@ -581,6 +582,75 @@ void ChainTimings(maniPose* pose, const maniSkeleton* skeleton, long reps, int o
                 seconds[0] / n * 1e9, seconds[1] / n * 1e9);
 }
 
+// Nanoseconds a chain takes in maniPose_SolveTwoBones, four chains a
+// call: a root with four chains of the start, middle and end, each the
+// shape of the timed two-bone chain above and its start's parent the
+// root, as there; 256 random chains with goals in reach, 64 calls of
+// four, repeated reps times. only 8 runs it alone, for an instruction
+// counter, to set against loop 0's single solves.
+void BatchTimings(long reps)
+{
+    constexpr int kChains = 4;
+    constexpr int kCases = 256;
+    alignas(16) static uint8_t skeletonFile[4096];
+    alignas(64) static uint8_t memory[8192];
+    maniBoneSource bones[1 + 3 * kChains];
+    static const char* const kNames[1 + 3 * kChains] = {"root", "s0", "m0", "e0", "s1", "m1", "e1",
+                                                        "s2",   "m2", "e2", "s3", "m3", "e3"};
+    bones[0] = {kNames[0], 4, -1, {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+    for (int k = 0; k < kChains; ++k)
+    {
+        bones[1 + 3 * k] = {kNames[1 + 3 * k], 2, 0, {{0, 1, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+        bones[2 + 3 * k] = {kNames[2 + 3 * k], 2, 1 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+        bones[3 + 3 * k] = {kNames[3 + 3 * k], 2, 2 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+    }
+    maniBuilderDef def = maniDefaultBuilderDef();
+    maniBuilder* builder = nullptr;
+    maniSkeletonSource source = {bones, 1 + 3 * kChains};
+    size_t size = 0;
+    maniSkeleton skeleton;
+    maniPose* pose = nullptr;
+    bool built = maniCreateBuilder(&def, &builder) == mani_success &&
+                 maniBuildSkeleton(builder, &source).result == mani_success &&
+                 maniBuilder_CopyBuilt(builder, skeletonFile, sizeof skeletonFile, &size) ==
+                     mani_success &&
+                 maniOpenSkeleton(skeletonFile, size, &skeleton).result == mani_success &&
+                 maniInitPose(&skeleton, memory, sizeof memory, &pose) == mani_success;
+    maniDestroyBuilder(builder);
+    if (!built)
+    {
+        std::fprintf(stderr, "batch setup failed\n");
+        return;
+    }
+    static maniTwoBoneSolve solves[kCases];
+    for (int c = 0; c < kCases; ++c)
+    {
+        uint32_t k = static_cast<uint32_t>(c % kChains);
+        maniTransform t = maniPose_GetLocal(pose, 2 + 3 * k);
+        t.rotation = Turn(Direction(), Spread(0.2f, 2.5f));
+        maniPose_SetLocal(pose, 2 + 3 * k, t);
+        maniVec3 start = Position(pose, &skeleton, 1 + 3 * k);
+        maniVec3 d = Direction();
+        float reach = Spread(0.2f, 0.9f);
+        maniVec3 goal = {start.x + d.x * reach, start.y + d.y * reach, start.z + d.z * reach};
+        solves[c] = {1 + 3 * k, 2 + 3 * k, 3 + 3 * k, goal, Direction(), {0, 0, 1}, 0.0f, 1.0f, 1.0f};
+    }
+    float sink = 0.0f;
+    double t0 = Now();
+    for (long r = 0; r < reps; ++r)
+    {
+        for (int c = 0; c < kCases; c += kChains)
+        {
+            (void)maniPose_SolveTwoBones(pose, &skeleton, &solves[c], kChains, nullptr);
+        }
+        sink += maniPose_GetLocal(pose, 2).rotation.x;
+    }
+    double seconds = Now() - t0;
+    g_sink = sink;
+    std::printf("ns a chain in maniPose_SolveTwoBones, four a call: %.0f\n",
+                seconds / (static_cast<double>(reps) * kCases) * 1e9);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -799,9 +869,13 @@ int main(int argc, char** argv)
     {
         Timings(ours, &skeleton, reps, only);
     }
-    if (only < 0 || only >= 6)
+    if (only < 0 || only == 6 || only == 7)
     {
         ChainTimings(ours, &skeleton, reps, only);
+    }
+    if (only < 0 || only == 8)
+    {
+        BatchTimings(reps);
     }
     return agree && missOurs <= 1e-5f && planeOurs <= 1e-5f && aim ? 0 : 1;
 }

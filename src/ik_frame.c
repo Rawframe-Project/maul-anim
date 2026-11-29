@@ -326,6 +326,56 @@ maniQuat maniIkQuatNormalizeScaled(maniQuat q)
     return (maniQuat){u.x / l, u.y / l, u.z / l, u.w / l};
 }
 
+maniIkFrame maniIkParentModelShared(const maniPose* pose, const maniSkeleton* skeleton,
+                                    uint32_t bone, maniIkPathCache* cache)
+{
+    uint32_t path[MANI_IK_PATH_DEPTH];
+    uint32_t depth = 0;
+    uint32_t b = maniSkeletonParentOf(skeleton, bone);
+    while (b != MANI_NO_BONE && depth < MANI_IK_PATH_DEPTH)
+    {
+        path[depth++] = b;
+        b = maniSkeletonParentOf(skeleton, b);
+    }
+    if (depth == 0)
+    {
+        return kIdentity;
+    }
+    if (b != MANI_NO_BONE)
+    {
+        return maniIkParentModel(pose, skeleton, bone);
+    }
+    // From the root down, path[depth - 1 - i] is the path's ith bone.
+    uint32_t shared = 0;
+    while (shared < depth && shared < cache->depth &&
+           cache->bones[shared] == path[depth - 1 - shared])
+    {
+        ++shared;
+    }
+    uint32_t i = shared;
+    maniIkFrame m;
+    if (shared == 0)
+    {
+        m = maniIkLocal(pose, path[depth - 1]);
+        cache->bones[0] = path[depth - 1];
+        cache->frames[0] = m;
+        i = 1;
+    }
+    else
+    {
+        m = cache->frames[shared - 1];
+    }
+    for (; i < depth; ++i)
+    {
+        maniIkFrame local = maniIkLocal(pose, path[depth - 1 - i]);
+        m = maniIkMul(&m, &local);
+        cache->bones[i] = path[depth - 1 - i];
+        cache->frames[i] = m;
+    }
+    cache->depth = depth;
+    return m;
+}
+
 bool maniIkNonzero(maniVec3 v)
 {
     return maniIkLength(v) > 0.0f;

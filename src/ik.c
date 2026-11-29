@@ -18,6 +18,7 @@
 #include "fpenv.h"
 #include "ik_frame.h"
 #include "ik_lanes.h"
+#include "ik_two_bone.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
 
@@ -28,6 +29,16 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+
+// The steps inlined into the single solve as well as kept for the
+// batch: called through a function they cost the single solve about 90
+// instructions in stores and reloads; inlined, about 12 remain, from
+// the chain held in memory for the batch's sake.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define FORCE_INLINE __forceinline
+#else
+#define FORCE_INLINE inline __attribute__((always_inline))
+#endif
 
 static float Larger(float a, float b)
 {
@@ -114,8 +125,7 @@ static maniQuat Middle(maniVec3 a, maniVec3 b, float la, float lb, maniVec3 h, f
     return maniIkHalf(h, cw * cc + sw * sc, sw * cc - cw * sc);
 }
 
-MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skeleton,
-                                 const maniTwoBoneSolve* s)
+bool maniTwoBoneValid(const maniPose* pose, const maniSkeleton* skeleton, const maniTwoBoneSolve* s)
 {
     uint32_t n = skeleton->boneCount;
     return maniIkPoseUsable(pose, skeleton) && s->start < n && s->middle < n && s->end < n &&
@@ -125,43 +135,45 @@ MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skele
            s->weight <= 1.0f;
 }
 
-static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkeleton* skeleton,
-                                                 const maniTwoBoneSolve* solve, bool* reachedOut)
+static FORCE_INLINE void Frames(const maniPose* pose, const maniSkeleton* skeleton,
+                                const maniTwoBoneSolve* solve, const maniIkFrame* startParent,
+                                maniTwoBoneChain* chain)
 {
-    if (pose == NULL || !maniSkeletonValid(skeleton) || solve == NULL ||
-        !Valid(pose, skeleton, solve))
-    {
-        return mani_errorInvalid;
-    }
-    maniIkFrame startParent = maniIkParentModel(pose, skeleton, solve->start);
+    chain->startParent = startParent;
     maniIkFrame local = maniIkLocal(pose, solve->start);
-    maniIkFrame start = maniIkMul(&startParent, &local);
+    maniIkFrame start = maniIkMul(startParent, &local);
     maniIkFrame path =
         maniIkBelow(pose, skeleton, solve->start, maniSkeletonParentOf(skeleton, solve->middle));
-    maniIkFrame middleParent = maniIkMul(&start, &path);
+    chain->middleParent = maniIkMul(&start, &path);
     local = maniIkLocal(pose, solve->middle);
-    maniIkFrame middle = maniIkMul(&middleParent, &local);
+    chain->middle = maniIkMul(&chain->middleParent, &local);
     path = maniIkBelow(pose, skeleton, solve->middle, solve->end);
-    maniIkFrame end = maniIkMul(&middle, &path);
+    maniIkFrame end = maniIkMul(&chain->middle, &path);
 
     maniVec3 s = maniIkOrigin(&start);
-    maniVec3 m = maniIkOrigin(&middle);
-    maniVec3 v[3] = {maniVec3Sub(m, s), maniVec3Sub(maniIkOrigin(&end), m),
-                     maniVec3Sub(solve->goal, s)};
+    maniVec3 m = maniIkOrigin(&chain->middle);
+    chain->v[0] = maniVec3Sub(m, s);
+    chain->v[1] = maniVec3Sub(maniIkOrigin(&end), m);
+    chain->v[2] = maniVec3Sub(solve->goal, s);
     // The turns depend on the chain's shape alone, and Hinge and Middle
     // multiply up to four lengths, which leave binary32's range for
     // lengths near 2^32 or 2^-32: the bones lead the scale, the goal kept
     // finite. Every square root the solve takes is of a product of an
     // even number of lengths, so it moves by a whole power of two too.
-    maniIkRescale(v);
-    maniVec3 a = v[0];
-    maniVec3 b = v[1];
+    maniIkRescale(chain->v);
+}
+
+static FORCE_INLINE void Turns(const maniTwoBoneSolve* solve, const maniTwoBoneChain* chain,
+                               maniQuat* turnStartOut, maniQuat* turnMiddleOut, bool* reachedOut)
+{
+    maniVec3 a = chain->v[0];
+    maniVec3 b = chain->v[1];
     bool reached = false;
     float la = maniIkLength(a);
     float lb = maniIkLength(b);
-    maniVec3 goal = Soften(v[2], la, lb, solve->soften, &reached);
+    maniVec3 goal = Soften(chain->v[2], la, lb, solve->soften, &reached);
     float goalLength = maniIkLength(goal);
-    maniVec3 h = Hinge(solve, &middle, a, b);
+    maniVec3 h = Hinge(solve, &chain->middle, a, b);
     maniQuat turnMiddle = Middle(a, b, la, lb, h, goalLength);
     maniVec3 reach = maniVec3Add(a, maniIkQuatRotate(turnMiddle, b));
     maniQuat turnStart = maniQuatBetween(reach, goal);
@@ -179,10 +191,56 @@ static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkele
     {
         turnStart = maniQuatIdentity();
     }
+    *turnStartOut = turnStart;
+    *turnMiddleOut = turnMiddle;
+    *reachedOut = reached;
+}
+
+static FORCE_INLINE void Apply(maniPose* pose, const maniTwoBoneSolve* solve,
+                               const maniTwoBoneChain* chain, maniQuat turnStart,
+                               maniQuat turnMiddle)
+{
     maniIkCorrect(pose, solve->start,
-                  maniIkWeighted(maniIkInParent(turnStart, &startParent), solve->weight));
+                  maniIkWeighted(maniIkInParent(turnStart, chain->startParent), solve->weight));
     maniIkCorrect(pose, solve->middle,
-                  maniIkWeighted(maniIkInParent(turnMiddle, &middleParent), solve->weight));
+                  maniIkWeighted(maniIkInParent(turnMiddle, &chain->middleParent), solve->weight));
+}
+
+void maniTwoBoneFrames(const maniPose* pose, const maniSkeleton* skeleton,
+                       const maniTwoBoneSolve* solve, const maniIkFrame* startParent,
+                       maniTwoBoneChain* chain)
+{
+    Frames(pose, skeleton, solve, startParent, chain);
+}
+
+void maniTwoBoneTurns(const maniTwoBoneSolve* solve, const maniTwoBoneChain* chain,
+                      maniQuat* turnStartOut, maniQuat* turnMiddleOut, bool* reachedOut)
+{
+    Turns(solve, chain, turnStartOut, turnMiddleOut, reachedOut);
+}
+
+void maniTwoBoneApply(maniPose* pose, const maniTwoBoneSolve* solve, const maniTwoBoneChain* chain,
+                      maniQuat turnStart, maniQuat turnMiddle)
+{
+    Apply(pose, solve, chain, turnStart, turnMiddle);
+}
+
+static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkeleton* skeleton,
+                                                 const maniTwoBoneSolve* solve, bool* reachedOut)
+{
+    if (pose == NULL || !maniSkeletonValid(skeleton) || solve == NULL ||
+        !maniTwoBoneValid(pose, skeleton, solve))
+    {
+        return mani_errorInvalid;
+    }
+    maniIkFrame startParent = maniIkParentModel(pose, skeleton, solve->start);
+    maniTwoBoneChain chain;
+    Frames(pose, skeleton, solve, &startParent, &chain);
+    maniQuat turnStart;
+    maniQuat turnMiddle;
+    bool reached = false;
+    Turns(solve, &chain, &turnStart, &turnMiddle, &reached);
+    Apply(pose, solve, &chain, turnStart, turnMiddle);
     if (reachedOut != NULL)
     {
         *reachedOut = reached && solve->weight >= 1.0f;
