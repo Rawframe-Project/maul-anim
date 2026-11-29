@@ -20,6 +20,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 
+#include "bench_clock.h"
 #include "scenes.h"
 
 #include "maul-anim/base.h"
@@ -31,7 +32,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 enum
 {
@@ -396,13 +396,6 @@ static const Case* Find(const char* name)
     exit(2);
 }
 
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
-
 // The best of five runs, after one to warm up, in nanoseconds a call.
 static double Time(const Case* c)
 {
@@ -410,9 +403,9 @@ static double Time(const Case* c)
     double best = HUGE_VAL;
     for (int r = 0; r < RUNS; ++r)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         c->run(&s_scenes, c->calls);
-        best = fmin(best, Seconds() - start);
+        best = fmin(best, BenchSeconds() - start);
     }
     return best * 1e9 / (double)c->calls;
 }
