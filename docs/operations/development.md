@@ -131,7 +131,7 @@ prints each part's text against its ceiling in `tools/size-budget.txt` and fails
 
 ## Debugging a failure
 
-**A CI cell.** A failed build cell uploads its ctest logs as `logs-<preset>` for a week, `windows` and `web` as `logs-windows` and `logs-web-emscripten`. `fuzz` uploads nothing: it prints each finding's report ([Reproducing a fuzz finding](#reproducing-a-fuzz-finding)). To run a Linux cell as CI does, run its preset in the image `ci.yml` pins, through the heavy-job wrapper on the shared machine:
+**A CI cell.** A failed build cell uploads its ctest logs as `logs-<preset>` for a week, `windows` and `web` as `logs-windows` and `logs-web-emscripten`. `fuzz` prints each finding's report ([Reproducing a fuzz finding](#reproducing-a-fuzz-finding)) and uploads the finding only sealed with age to the maintainers' key (`tools/fuzz_recipient.txt`), as `fuzz-sealed`, for a week; nothing readable is uploaded, and only their private key opens it. To run a Linux cell as CI does, run its preset in the image `ci.yml` pins, through the heavy-job wrapper on the shared machine:
 
 ```sh
 docker run --rm -v "$PWD":/w -w /w ghcr.io/rawframe-project/ci-cpp:<tag> bash -c \
