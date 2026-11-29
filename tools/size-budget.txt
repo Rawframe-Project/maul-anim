@@ -12,8 +12,10 @@
 # tools/ozz_runtime_size.sh measures them):
 # sampling, blending, the model pass and palettes, with skeletons and
 # root motion. Skinning is a part of its own, as ozz's skinning job is in
-# its geometry library, outside that measure. The -O2 core's goal is
-# ozz's size, not met now; its ceiling follows the measure until it is.
+# its geometry library, outside that measure. The core is held past
+# ozz's size by the checks ozz does not make (size-and-performance.md),
+# so its ceilings are tighter than the others': its measure plus 250 bytes,
+# rounded up to the next 250, so that it cannot grow unnoticed.
 #
 # "ceiling PART O2-avx2|O3-avx2 BYTES" holds the AVX2 backend's archive
 # the same way: its vector kernels'
@@ -34,7 +36,7 @@ learned: learned learned_eval
 morph: morph morph_apply
 elementary: elementary_float
 
-ceiling core       O2 74000
+ceiling core       O2 73500
 ceiling skinning   O2 14000
 ceiling graph      O2 125000
 ceiling ik         O2 33000
@@ -61,7 +63,7 @@ ceiling learned    O3 22000
 ceiling morph      O3 9000
 ceiling elementary O3 8000
 
-ceiling core       O2-avx2 76000
+ceiling core       O2-avx2 75250
 ceiling skinning   O2-avx2 14000
 ceiling graph      O2-avx2 126000
 ceiling ik         O2-avx2 31000
@@ -74,7 +76,7 @@ ceiling match      O2-avx2 21000
 ceiling learned    O2-avx2 14000
 ceiling morph      O2-avx2 9000
 ceiling elementary O2-avx2 6000
-ceiling core       O3-avx2 92000
+ceiling core       O3-avx2 91250
 ceiling skinning   O3-avx2 16000
 ceiling graph      O3-avx2 151000
 ceiling ik         O3-avx2 34000
