@@ -10,7 +10,9 @@
 // continuously; weight 0 changes nothing; a goal at the hip turns
 // nothing there; the hinge given or the bend plane's alike, a short
 // hinge as a unit one; a mirrored
-// parent; the same turns at any power-of-two scale; the refusals.
+// parent; the same turns at any power-of-two scale; goals within reach
+// met to 2^-21 of the leg's length against a binary64 reference; the
+// refusals.
 
 #include "test_harness.h"
 
@@ -38,7 +40,7 @@ enum
 };
 
 // The pinned solves' locals; computed by the scalar code.
-#define PINNED_TWO_BONE_HASH 0xd08a81c948b8dd13ull
+#define PINNED_TWO_BONE_HASH 0x4036bf90188812f3ull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(MANI_POSE_ALIGNMENT) uint8_t s_memory[2][4096];
@@ -483,6 +485,81 @@ static void TestPinned(void)
     }
 }
 
+// The ankle's model origin from the pose's locals in binary64: each
+// bone's origin its parent's plus the parent's rotation of its
+// translation, each rotation the parent's then its own.
+static void Ankle64(const maniPose* pose, double out[3])
+{
+    double r[4] = {0.0, 0.0, 0.0, 1.0};
+    double p[3] = {0.0, 0.0, 0.0};
+    for (int b = kRoot; b <= kAnkle; ++b)
+    {
+        maniTransform t = maniPose_GetLocal(pose, s_bone[b]);
+        double v[3] = {(double)t.translation.x, (double)t.translation.y, (double)t.translation.z};
+        // v + 2 w (u x v) + 2 u x (u x v), u and w of r.
+        double c[3] = {r[1] * v[2] - r[2] * v[1], r[2] * v[0] - r[0] * v[2],
+                       r[0] * v[1] - r[1] * v[0]};
+        double cc[3] = {r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2],
+                        r[0] * c[1] - r[1] * c[0]};
+        for (int k = 0; k < 3; ++k)
+        {
+            p[k] += v[k] + 2.0 * r[3] * c[k] + 2.0 * cc[k];
+        }
+        double q[4] = {(double)t.rotation.x, (double)t.rotation.y, (double)t.rotation.z,
+                       (double)t.rotation.w};
+        double n[4] = {r[3] * q[0] + r[0] * q[3] + r[1] * q[2] - r[2] * q[1],
+                       r[3] * q[1] - r[0] * q[2] + r[1] * q[3] + r[2] * q[0],
+                       r[3] * q[2] + r[0] * q[1] - r[1] * q[0] + r[2] * q[3],
+                       r[3] * q[3] - r[0] * q[0] - r[1] * q[1] - r[2] * q[2]};
+        double l = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] + n[3] * n[3]);
+        for (int k = 0; k < 4; ++k)
+        {
+            r[k] = n[k] / l;
+        }
+    }
+    memcpy(out, p, sizeof p);
+}
+
+// How closely a goal within reach is met: 20,000 solves from bent legs
+// toward goals at every distance the leg spans, the ankle's origin from
+// the written locals in binary64 against the goal, the largest miss as
+// a share of the leg's length.
+static void TestAccuracy(void)
+{
+    uint64_t state = 0x9E3779B97F4A7C15ull;
+    double worst = 0.0;
+    for (int round = 0; round < 20000; ++round)
+    {
+        double r[6];
+        for (int k = 0; k < 6; ++k)
+        {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            r[k] = (double)(state >> 11) * 0x1p-53;
+        }
+        Bent(s_pose, (float)(r[0] * 2.5), (float)(r[1] * 6.0 - 3.0));
+        // A direction on the sphere, at a distance in (0.05, 0.95).
+        double z = 2.0 * r[2] - 1.0;
+        double a = 6.283185307179586 * r[3];
+        double s = sqrt(1.0 - z * z);
+        double d = 0.0505 + 0.899 * r[4];
+        maniVec3 goal = {(float)(s * cos(a) * d), (float)(1.0 + s * sin(a) * d), (float)(z * d)};
+        maniTwoBoneSolve solve =
+            Solve(goal, r[5] < 0.5 ? (maniVec3){0.0f, 0.0f, 1.0f} : (maniVec3){1.0f, 0.0f, 0.0f});
+        CHECK(maniPose_SolveTwoBone(s_pose, &s_skeleton, &solve, NULL) == mani_success, "solved");
+        double ankle[3];
+        Ankle64(s_pose, ankle);
+        double e[3] = {ankle[0] - (double)goal.x, ankle[1] - (double)goal.y,
+                       ankle[2] - (double)goal.z};
+        double miss = sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) / 0.95;
+        worst = miss > worst ? miss : worst;
+    }
+    // The binary32 lengths miss by at most 5.6 x 2^-24 here, the binary64
+    // ones they replaced by 4.9 x 2^-24.
+    CHECK(worst <= 0x1p-21, "a goal within reach met within 2^-21 of the leg's length");
+}
+
 static void TestRefusals(void)
 {
     Bent(s_pose, 0.4f, 0.0f);
@@ -527,5 +604,6 @@ int main(void)
     TestFarScales();
     TestRefusals();
     TestPinned();
+    TestAccuracy();
     return s_failures == 0 ? 0 : 1;
 }

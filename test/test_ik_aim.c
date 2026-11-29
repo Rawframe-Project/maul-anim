@@ -12,7 +12,8 @@
 // nothing more; a goal at the head turns nothing; the same turns at any
 // power-of-two scale, a short up and pole as unit ones; the eyes'
 // offset, forward and up carried by the head's whole frame, scale and
-// mirror included; the refusals.
+// mirror included; aims within 2^-20 radians against a binary64
+// reference; the refusals.
 
 #include "test_harness.h"
 
@@ -39,7 +40,7 @@ enum
 };
 
 // The pinned aims' locals; computed by the scalar code.
-#define PINNED_AIM_HASH 0x1050ea9604131200ull
+#define PINNED_AIM_HASH 0x9515350c4e11281cull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(MANI_POSE_ALIGNMENT) uint8_t s_memory[2][4096];
@@ -661,6 +662,99 @@ static void TestDirectionsInFrame(void)
     CHECK(up, "the real up toward the pole under a mirror");
 }
 
+// v rotated by unit quaternion r in binary64.
+static void Rotate64(const double r[4], const double v[3], double out[3])
+{
+    double c[3] = {r[1] * v[2] - r[2] * v[1], r[2] * v[0] - r[0] * v[2], r[0] * v[1] - r[1] * v[0]};
+    double cc[3] = {r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2],
+                    r[0] * c[1] - r[1] * c[0]};
+    for (int k = 0; k < 3; ++k)
+    {
+        out[k] = v[k] + 2.0 * r[3] * c[k] + 2.0 * cc[k];
+    }
+}
+
+// The head's model origin and forward from the pose's locals in
+// binary64: each bone's origin its parent's plus the parent's rotation
+// of its translation, each rotation the parent's then its own.
+static void Head64(const maniPose* pose, double origin[3], double forward[3])
+{
+    double r[4] = {0.0, 0.0, 0.0, 1.0};
+    double p[3] = {0.0, 0.0, 0.0};
+    for (int b = kRoot; b <= kHead; ++b)
+    {
+        maniTransform t = maniPose_GetLocal(pose, s_bone[b]);
+        double v[3] = {(double)t.translation.x, (double)t.translation.y, (double)t.translation.z};
+        double moved[3];
+        Rotate64(r, v, moved);
+        for (int k = 0; k < 3; ++k)
+        {
+            p[k] += moved[k];
+        }
+        double q[4] = {(double)t.rotation.x, (double)t.rotation.y, (double)t.rotation.z,
+                       (double)t.rotation.w};
+        double n[4] = {r[3] * q[0] + r[0] * q[3] + r[1] * q[2] - r[2] * q[1],
+                       r[3] * q[1] - r[0] * q[2] + r[1] * q[3] + r[2] * q[0],
+                       r[3] * q[2] + r[0] * q[1] - r[1] * q[0] + r[2] * q[3],
+                       r[3] * q[3] - r[0] * q[0] - r[1] * q[1] - r[2] * q[2]};
+        double l = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] + n[3] * n[3]);
+        for (int k = 0; k < 4; ++k)
+        {
+            r[k] = n[k] / l;
+        }
+    }
+    const double z[3] = {0.0, 0.0, 1.0};
+    memcpy(origin, p, sizeof p);
+    Rotate64(r, z, forward);
+}
+
+// How closely a head aims: 20,000 aims from a posed spine at goals all
+// around the head, 0.5 to 3 away, the head's forward and origin from the
+// written locals in binary64, the largest angle between the forward and
+// the direction to the goal (from their cross product, which keeps small
+// angles' digits).
+static void TestAccuracy(void)
+{
+    uint64_t state = 0x9E3779B97F4A7C15ull;
+    double worst = 0.0;
+    for (int round = 0; round < 20000; ++round)
+    {
+        double r[5];
+        for (int k = 0; k < 5; ++k)
+        {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            r[k] = (double)(state >> 11) * 0x1p-53;
+        }
+        Posed(s_pose);
+        double z = 2.0 * r[0] - 1.0;
+        double a = 6.283185307179586 * r[1];
+        double s = sqrt(1.0 - z * z);
+        double d = 0.5 + 2.5 * r[2];
+        maniTransform head = Model(s_pose, kHead);
+        maniVec3 goal = {head.translation.x + (float)(s * cos(a) * d),
+                         head.translation.y + (float)(s * sin(a) * d),
+                         head.translation.z + (float)(z * d)};
+        maniAimSolve solve =
+            Head(goal, r[3] < 0.5 ? (maniVec3){0.0f, 1.0f, 0.0f} : (maniVec3){1.0f, 0.0f, 0.0f});
+        solve.twist = r[4] < 0.25 ? 0.5f : 0.0f;
+        CHECK(maniPose_SolveAim(s_pose, &s_skeleton, &solve, NULL) == mani_success, "aimed");
+        double o[3];
+        double f[3];
+        Head64(s_pose, o, f);
+        double t[3] = {(double)goal.x - o[0], (double)goal.y - o[1], (double)goal.z - o[2]};
+        double c[3] = {f[1] * t[2] - f[2] * t[1], f[2] * t[0] - f[0] * t[2],
+                       f[0] * t[1] - f[1] * t[0]};
+        double angle = atan2(sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]),
+                             f[0] * t[0] + f[1] * t[1] + f[2] * t[2]);
+        worst = angle > worst ? angle : worst;
+    }
+    // The binary32 lengths aim within 7.8 x 2^-24 here, the binary64 ones
+    // they replaced within 8.4 x 2^-24.
+    CHECK(worst <= 0x1p-20, "a head aimed within 2^-20 radians");
+}
+
 static void TestRefusals(void)
 {
     Posed(s_pose);
@@ -709,5 +803,6 @@ int main(void)
     TestDirectionsInFrame();
     TestRefusals();
     TestPinned();
+    TestAccuracy();
     return s_failures == 0 ? 0 : 1;
 }

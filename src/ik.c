@@ -37,7 +37,7 @@ static float Larger(float a, float b)
 // The goal from the start, softened as ozz's; whether it is reached.
 static maniVec3 Soften(maniVec3 goal, float lengthA, float lengthB, float soften, bool* reached)
 {
-    float distance = maniVec3Length(goal);
+    float distance = maniIkLength(goal);
     float chain = lengthA + lengthB;
     float da = chain * soften;
     float ds = chain - da;
@@ -64,15 +64,15 @@ static maniVec3 Hinge(const maniTwoBoneSolve* solve, const maniIkFrame* middle, 
     maniQuat r = maniIkRotation(middle);
     if (maniIkNonzero(solve->hinge))
     {
-        return maniVec3Normalize(maniIkQuatRotate(r, solve->hinge), zero);
+        return maniIkNormalize(maniIkQuatRotate(r, solve->hinge), zero);
     }
     maniVec3 bend = maniVec3Cross(b, a);
     float scale = maniVec3Dot(a, a) * maniVec3Dot(b, b);
     if (maniVec3Dot(bend, bend) > 1e-12f * scale)
     {
-        return maniVec3Normalize(bend, zero);
+        return maniIkNormalize(bend, zero);
     }
-    maniVec3 u = maniVec3Normalize(a, zero);
+    maniVec3 u = maniIkNormalize(a, zero);
     maniVec3 axes[2] = {maniIkQuatRotate(r, maniVec3Make(1.0f, 0.0f, 0.0f)),
                         maniIkQuatRotate(r, maniVec3Make(0.0f, 0.0f, 1.0f))};
     for (int k = 0; k < 2; ++k)
@@ -80,7 +80,7 @@ static maniVec3 Hinge(const maniTwoBoneSolve* solve, const maniIkFrame* middle, 
         maniVec3 p = maniVec3Sub(axes[k], maniVec3Scale(u, maniVec3Dot(axes[k], u)));
         if (maniVec3Dot(p, p) > 1e-6f)
         {
-            return maniVec3Normalize(p, zero);
+            return maniIkNormalize(p, zero);
         }
     }
     return zero;
@@ -109,7 +109,7 @@ static maniQuat Middle(maniVec3 a, maniVec3 b, float la, float lb, maniVec3 h, f
     // The current angle from the chain itself, negative when it bends
     // backward against the hinge.
     float cc = -maniVec3Dot(a, b) / lab;
-    float sc = maniVec3Length(maniVec3Cross(a, b)) / lab;
+    float sc = maniIkLength(maniVec3Cross(a, b)) / lab;
     sc = maniVec3Dot(maniVec3Cross(a, h), b) < 0.0f ? -sc : sc;
     return maniIkHalf(h, cw * cc + sw * sc, sw * cc - cw * sc);
 }
@@ -157,10 +157,10 @@ static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkele
     maniVec3 a = v[0];
     maniVec3 b = v[1];
     bool reached = false;
-    float la = maniVec3Length(a);
-    float lb = maniVec3Length(b);
+    float la = maniIkLength(a);
+    float lb = maniIkLength(b);
     maniVec3 goal = Soften(v[2], la, lb, solve->soften, &reached);
-    float goalLength = maniVec3Length(goal);
+    float goalLength = maniIkLength(goal);
     maniVec3 h = Hinge(solve, &middle, a, b);
     maniQuat turnMiddle = Middle(a, b, la, lb, h, goalLength);
     maniVec3 reach = maniVec3Add(a, maniIkQuatRotate(turnMiddle, b));

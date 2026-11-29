@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PINNED_XPBD_HASH 0x485c56db6c30e444ull
+#define PINNED_XPBD_HASH 0xf9cb0de6be9513f2ull
 
 static void TestReach(void)
 {
