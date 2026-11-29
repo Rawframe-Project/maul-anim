@@ -36,6 +36,8 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 
+#include "bench_clock.h"
+
 #include "maul-anim/build.h"
 #include "maul-anim/match.h"
 #include "maul-anim/matchbuild.h"
@@ -46,7 +48,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #ifdef __linux__
 #include <linux/perf_event.h>
@@ -775,13 +776,6 @@ static uint64_t StopCounter(void)
 }
 #endif
 
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
-
 typedef struct Measure
 {
     double instructions;
@@ -799,7 +793,7 @@ static Measure Run(int method, const Tree* t, const maniMotionDatabase* d,
     for (int pass = 0; pass < 4; ++pass)
     {
         StartCounter();
-        double start = Seconds();
+        double start = BenchSeconds();
         for (uint32_t i = 0; i < QUERIES; ++i)
         {
             maniResult r = method == 0 ? maniMotionDatabase_Search(d, &queries[i], &s_results[0][i])
@@ -809,7 +803,7 @@ static Measure Run(int method, const Tree* t, const maniMotionDatabase* d,
                 Stop("a search");
             }
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         uint64_t counted = StopCounter();
         // The first pass warms the caches; its count is the same.
         if (pass > 0)
