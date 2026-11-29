@@ -18,7 +18,7 @@ host_code: allocator fpenv
 text:
 skeleton_file:
 view:
-skeleton_view: container skeleton_file view
+skeleton_view: bytes container skeleton_file view
 skeleton: bytes container fpenv invariant skeleton_file skeleton_view text view
 builder: allocator container host_code
 skeleton_build: allocator builder bytes container fpenv skeleton_file text
@@ -77,7 +77,7 @@ ragdoll_pose: bytes decompose fpenv pose_memory ragdoll_file ragdoll_view skelet
 ik: fpenv ik_frame ik_lanes ik_two_bone skeleton_view vecmath
 ik_lanes: simd
 ik_two_bone: ik_frame
-ik_batch: fpenv ik_frame ik_lanes ik_soa ik_two_bone simd skeleton_view vecmath
+ik_batch: fpenv ik_frame ik_lanes ik_soa ik_two_bone pose_memory simd skeleton_view vecmath
 ik_soa: simd
 ik_frame: decompose ik_lanes pose_memory skeleton_view vecmath
 ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath

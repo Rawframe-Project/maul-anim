@@ -18,6 +18,7 @@
 #include "ik_lanes.h"
 #include "ik_soa.h"
 #include "ik_two_bone.h"
+#include "pose_memory.h"
 #include "simd.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
@@ -186,16 +187,23 @@ static void CopyLane(float* lanes, int to, int from)
 static int Gather(const maniPose* pose, const maniSkeleton* skeleton, Group* g, FrameLanes in[5],
                   float goals[3][LANES])
 {
+    static const maniIkFrame kNone = {.rotation = {0.0f, 0.0f, 0.0f, 1.0f}};
+    const float* locals = maniPoseLocalsRead(pose);
     int first = -1;
     for (int k = 0; k < g->count; ++k)
     {
         const maniTwoBoneSolve* s = g->solves[k];
+        // maniIkBelow's frames, read from the slots when a path is no bone
+        // or one, as it is for most chains.
+        uint32_t aboveMiddle = maniSkeletonParentInline(skeleton, s->middle);
+        uint32_t aboveEnd = maniSkeletonParentInline(skeleton, s->end);
         maniIkFrame f[5] = {
             g->startParents[k],
-            maniIkLocal(pose, s->start),
-            maniIkBelow(pose, skeleton, s->start, maniSkeletonParentOf(skeleton, s->middle)),
-            maniIkLocal(pose, s->middle),
-            maniIkBelow(pose, skeleton, s->middle, s->end),
+            maniIkLocalAt(locals, s->start),
+            aboveMiddle == s->start ? kNone : maniIkBelow(pose, skeleton, s->start, aboveMiddle),
+            maniIkLocalAt(locals, s->middle),
+            aboveEnd == s->middle ? maniIkLocalAt(locals, s->end)
+                                  : maniIkBelow(pose, skeleton, s->middle, s->end),
         };
         g->scalar[k] = f[0].scaled || f[1].scaled || f[2].scaled || f[3].scaled || f[4].scaled;
         if (g->scalar[k])
@@ -249,6 +257,22 @@ static void Pad(Group* g, FrameLanes in[5], float goals[3][LANES])
     }
 }
 
+// The lanes whose bones' components are all finite with the largest in
+// [2^-24, 2^24], which maniIkRescale leaves as they are.
+static manif4 Ordinary(maniIkV4 a, maniIkV4 b)
+{
+    const manif4 c[6] = {a.x, a.y, a.z, b.x, b.y, b.z};
+    manif4 finite = maniIkAllOnes();
+    manif4 largest = maniF4Zero();
+    for (int i = 0; i < 6; ++i)
+    {
+        finite = maniF4And(finite, maniF4EQ(maniF4Sub(c[i], c[i]), maniF4Zero()));
+        largest = maniF4Max(largest, maniIkAbs(c[i]));
+    }
+    return maniF4And(finite, maniF4And(maniIkGE(largest, maniF4Set1(0x1p-24f)),
+                                       maniIkLE(largest, maniF4Set1(0x1p24f))));
+}
+
 // The four frame products on four lanes and the chain's shape, rescaled
 // chain by chain.
 static void Shape(Group* g, const FrameLanes in[5], const float goals[3][LANES])
@@ -281,9 +305,16 @@ static void Shape(Group* g, const FrameLanes in[5], const float goals[3][LANES])
     StoreVec(g->a, maniIkV4Sub(middleO, startO));
     StoreVec(g->b, maniIkV4Sub(endO, middleO));
     StoreVec(g->goal, maniIkV4Sub(LoadVec(goals), startO));
+    // maniIkRescale changes only a shape whose bones' largest component is
+    // past 2^24 or below 2^-24 and not 0; a lane with every component
+    // finite and its largest in range keeps its bits and skips the call.
+    float alone[LANES];
+    maniF4Store(alone, Ordinary(LoadVec(g->a), LoadVec(g->b)));
     for (int k = 0; k < g->count; ++k)
     {
-        if (g->scalar[k])
+        uint32_t bits;
+        memcpy(&bits, &alone[k], sizeof bits);
+        if (g->scalar[k] || bits != 0)
         {
             continue;
         }
@@ -624,25 +655,38 @@ static void Apply(maniPose* pose, Group* g, bool served)
                              QuatAt(g->turnMiddle, k));
             continue;
         }
+        // Only the rotation changes: its four floats into the slot, the
+        // model marked stale once for the call.
         uint32_t bones[2] = {g->solves[k]->start, g->solves[k]->middle};
         for (int j = 0; j < 2; ++j)
         {
-            maniTransform t = {.translation = VecAt(g->locals[j].origin, k),
-                               .rotation = QuatAt(rotations[j], k),
-                               .scale = {1.0f, 1.0f, 1.0f}};
-            maniPose_SetLocal(pose, bones[j], t);
+            float* slot = maniPoseSlot(maniPoseLocals(pose), bones[j]);
+            for (int i = 0; i < 4; ++i)
+            {
+                slot[(3 + i) * MANI_POSE_GROUP_BONES] = rotations[j][i][k];
+            }
         }
     }
 }
 
 // Whether a solve's bones are in range and its numbers finite and in
 // range, as maniTwoBoneValid checks them.
+MANI_NODISCARD static bool Finite(maniVec3 v)
+{
+    return isfinite(v.x) && isfinite(v.y) && isfinite(v.z);
+}
+
 MANI_NODISCARD static bool Fits(const maniTwoBoneSolve* s, uint32_t n)
 {
-    return s->start < n && s->middle < n && s->end < n && maniIkFiniteVec(s->goal) &&
-           maniIkFiniteVec(s->pole) && maniIkFiniteVec(s->hinge) && isfinite(s->twist) &&
-           s->soften >= 0.0f && s->soften <= 1.0f && s->weight >= 0.0f && s->weight <= 1.0f;
+    return s->start < n && s->middle < n && s->end < n && Finite(s->goal) && Finite(s->pole) &&
+           Finite(s->hinge) && isfinite(s->twist) && s->soften >= 0.0f && s->soften <= 1.0f &&
+           s->weight >= 0.0f && s->weight <= 1.0f;
 }
+
+// How many of the call's written bones (each chain's start and middle)
+// have each bone index's residue mod 64: a walk compares a bone with the
+// other chains only where one of them writes a bone of its residue.
+#define RESIDUES 64u
 
 // Whether no chain but j writes bone b.
 MANI_NODISCARD static bool Unwritten(const maniTwoBoneSolve* solves, uint32_t count, uint32_t j,
@@ -660,19 +704,20 @@ MANI_NODISCARD static bool Unwritten(const maniTwoBoneSolve* solves, uint32_t co
 
 // Chain j's end walked to the root once: the middle above the end and
 // the start above the middle, as maniIkAbove finds them, and no other
-// chain's start or middle on the way.
+// chain's start or middle on the way. residues counts the other chains'
+// written bones only.
 MANI_NODISCARD static bool Walks(const maniSkeleton* skeleton, const maniTwoBoneSolve* solves,
-                                 uint32_t count, uint32_t j)
+                                 uint32_t count, uint32_t j, const uint32_t residues[RESIDUES])
 {
     const maniTwoBoneSolve* s = &solves[j];
     int found = 0;
-    for (uint32_t b = s->end; b != MANI_NO_BONE; b = maniSkeletonParentOf(skeleton, b))
+    for (uint32_t b = s->end; b != MANI_NO_BONE; b = maniSkeletonParentInline(skeleton, b))
     {
         if (b != s->end)
         {
             found = found == 0 && b == s->middle ? 1 : found == 1 && b == s->start ? 2 : found;
         }
-        if (!Unwritten(solves, count, j, b))
+        if (residues[b % RESIDUES] != 0 && !Unwritten(solves, count, j, b))
         {
             return false;
         }
@@ -690,12 +735,23 @@ MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skele
     {
         return false;
     }
+    uint32_t residues[RESIDUES] = {0};
     for (uint32_t j = 0; j < count; ++j)
     {
-        if (!Fits(&solves[j], skeleton->boneCount) || !Walks(skeleton, solves, count, j))
+        ++residues[solves[j].start % RESIDUES];
+        ++residues[solves[j].middle % RESIDUES];
+    }
+    for (uint32_t j = 0; j < count; ++j)
+    {
+        const maniTwoBoneSolve* s = &solves[j];
+        --residues[s->start % RESIDUES];
+        --residues[s->middle % RESIDUES];
+        if (!Fits(s, skeleton->boneCount) || !Walks(skeleton, solves, count, j, residues))
         {
             return false;
         }
+        ++residues[s->start % RESIDUES];
+        ++residues[s->middle % RESIDUES];
     }
     return true;
 }
@@ -722,7 +778,12 @@ static MANI_NOINLINE maniResult SolveTwoBonesWork(maniPose* pose, const maniSkel
         for (int k = 0; k < g.count; ++k)
         {
             g.solves[k] = &solves[first + (uint32_t)k];
-            g.startParents[k] = maniIkParentModelShared(pose, skeleton, g.solves[k]->start, &cache);
+            const maniIkFrame* cached =
+                maniIkPathCacheFind(&cache, maniSkeletonParentInline(skeleton, g.solves[k]->start));
+            g.startParents[k] =
+                cached != NULL
+                    ? *cached
+                    : maniIkParentModelShared(pose, skeleton, g.solves[k]->start, &cache);
         }
         bool served = Frames(pose, skeleton, &g);
         Turns(&g, served);
@@ -731,6 +792,10 @@ static MANI_NOINLINE maniResult SolveTwoBonesWork(maniPose* pose, const maniSkel
         {
             reachedOut[first + (uint32_t)k] = g.reached[k] && g.solves[k]->weight >= 1.0f;
         }
+    }
+    if (count > 0)
+    {
+        maniPoseMarkStale(pose);
     }
     return mani_success;
 }

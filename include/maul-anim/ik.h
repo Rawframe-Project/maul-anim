@@ -92,7 +92,8 @@ extern "C"
     /// middle is never another solve's end or one of its ancestors. So no
     /// solve sees another's corrections and their order changes nothing.
     /// The check walks each chain's end to the root against every other
-    /// chain, a cost growing with count squared.
+    /// chain, a cost growing with count squared. The solves and the flags
+    /// must not lie in the pose's memory.
     ///
     /// @param pose       A pose of the skeleton (not a difference); every
     ///                   solve's start and middle locals are written.
