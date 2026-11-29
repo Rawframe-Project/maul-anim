@@ -86,11 +86,10 @@ static maniVec3 Hinge(const maniTwoBoneSolve* solve, const maniIkFrame* middle, 
 }
 
 // The middle's turn about axis h opening the angle at m from its current
-// cosine to the one spanning the goal's distance.
-static maniQuat Middle(maniVec3 a, maniVec3 b, maniVec3 h, float goal)
+// cosine to the one spanning the goal's distance; la and lb are a's and
+// b's lengths.
+static maniQuat Middle(maniVec3 a, maniVec3 b, float la, float lb, maniVec3 h, float goal)
 {
-    float la = maniVec3Length(a);
-    float lb = maniVec3Length(b);
     float lab = la * lb;
     if (!(lab > 0.0f) || maniVec3Dot(h, h) == 0.0f)
     {
@@ -157,12 +156,14 @@ static MANI_NOINLINE maniResult SolveTwoBoneWork(maniPose* pose, const maniSkele
     maniVec3 a = v[0];
     maniVec3 b = v[1];
     bool reached = false;
-    maniVec3 goal = Soften(v[2], maniVec3Length(a), maniVec3Length(b), solve->soften, &reached);
+    float la = maniVec3Length(a);
+    float lb = maniVec3Length(b);
+    maniVec3 goal = Soften(v[2], la, lb, solve->soften, &reached);
+    float goalLength = maniVec3Length(goal);
     maniVec3 h = Hinge(solve, &middle, a, b);
-    maniQuat turnMiddle = Middle(a, b, h, maniVec3Length(goal));
+    maniQuat turnMiddle = Middle(a, b, la, lb, h, goalLength);
     maniVec3 reach = maniVec3Add(a, maniQuatRotate(turnMiddle, b));
     maniQuat turnStart = maniQuatBetween(reach, goal);
-    float goalLength = maniVec3Length(goal);
     if (goalLength > 0.0f && maniVec3Dot(reach, reach) > 0.0f)
     {
         maniVec3 u = maniVec3Scale(goal, 1.0f / goalLength);

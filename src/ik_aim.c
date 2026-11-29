@@ -188,7 +188,7 @@ static MANI_NOINLINE maniResult SolveAimWork(maniPose* pose, const maniSkeleton*
             uint32_t above = solve->bones[k - 1];
             local = maniIkLocal(pose, above);
             frame = maniIkMul(&parent, &local);
-            below = maniIkBelow(pose, skeleton, above, maniSkeleton_GetParent(skeleton, bone));
+            below = maniIkBelow(pose, skeleton, above, maniSkeletonParentOf(skeleton, bone));
             parent = maniIkMul(&frame, &below);
             local = maniIkLocal(pose, bone);
             frame = maniIkMul(&parent, &local);

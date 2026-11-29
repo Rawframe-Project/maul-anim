@@ -131,7 +131,8 @@ static inline float maniIkPower(int n)
 // products of lengths would leave binary32's range far from unit size.
 void maniIkRescale(maniVec3 v[3]);
 
-// A pose of the skeleton that is not a difference.
+// A pose of the skeleton that is not a difference; the skeleton's view
+// checked (maniSkeletonValid) by the caller.
 MANI_NODISCARD bool maniIkPoseUsable(const maniPose* pose, const maniSkeleton* skeleton);
 
 #endif // MAUL_ANIM_SRC_IK_FRAME_H

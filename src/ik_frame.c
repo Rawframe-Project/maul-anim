@@ -36,7 +36,7 @@ bool maniIkFiniteVec(maniVec3 v)
 
 bool maniIkPoseUsable(const maniPose* pose, const maniSkeleton* skeleton)
 {
-    return maniPoseMatches(pose, skeleton) && !maniPose_IsDifference(pose);
+    return maniPoseFits(pose, skeleton) && !maniPose_IsDifference(pose);
 }
 
 maniIkFrame maniIkLocal(const maniPose* pose, uint32_t bone)
