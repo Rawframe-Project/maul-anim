@@ -50,13 +50,65 @@ MANI_NODISCARD static bool Finite(float value)
     return (bits & 0x7F800000u) != 0x7F800000u;
 }
 
-static uint32_t KeyFloats(const maniChannelSource* channel, uint32_t dimension)
+// The floats a key takes, as parts of dimension floats: three for a
+// cubic spline (in-tangent, value, out-tangent), five for Bezier (the in
+// handle's time and value, the value, the out handle's time and value).
+static uint32_t KeyParts(const maniChannelSource* channel)
 {
-    return channel->interpolation == maniInterpolationCubicSpline ? 3 * dimension : dimension;
+    switch (channel->interpolation)
+    {
+    case maniInterpolationCubicSpline:
+        return 3;
+    case maniInterpolationBezier:
+        return 5;
+    default:
+        return 1;
+    }
 }
 
-// A channel's keys: a known interpolation, times from 0 strictly
-// increasing, finite values, no zero rotation, two keys for a spline.
+static uint32_t KeyFloats(const maniChannelSource* channel, uint32_t dimension)
+{
+    return KeyParts(channel) * dimension;
+}
+
+// The part of a key holding its value.
+static uint32_t ValuePart(const maniChannelSource* channel)
+{
+    return KeyParts(channel) / 2;
+}
+
+// Bezier keys' handles: each time offset within the span it reaches
+// into, an in handle's from minus the span to 0, an out handle's from 0
+// to the span (finite values checked before); the key of the first
+// found wrong, or keyCount.
+static uint32_t BadHandle(const maniChannelSource* c)
+{
+    for (uint32_t k = 0; k < c->keyCount; ++k)
+    {
+        const float* key = c->values + (size_t)k * 5;
+        if (k > 0)
+        {
+            double span = (double)c->times[k] - (double)c->times[k - 1];
+            if (!((double)key[0] <= 0.0 && (double)key[0] >= -span))
+            {
+                return k;
+            }
+        }
+        if (k + 1 < c->keyCount)
+        {
+            double span = (double)c->times[k + 1] - (double)c->times[k];
+            if (!((double)key[3] >= 0.0 && (double)key[3] <= span))
+            {
+                return k;
+            }
+        }
+    }
+    return c->keyCount;
+}
+
+// A channel's keys: a known interpolation (Bezier for a float track
+// only), times from 0 strictly increasing, finite values, Bezier handles
+// within their spans, no zero rotation, two keys for a spline.
 maniBuildResult maniCheckChannel(const maniChannelSource* c, uint32_t dimension, uint32_t track,
                                  maniBuildReason list)
 {
@@ -64,7 +116,8 @@ maniBuildResult maniCheckChannel(const maniChannelSource* c, uint32_t dimension,
     {
         return Outcome(mani_success);
     }
-    if ((uint32_t)c->interpolation > maniInterpolationCubicSpline)
+    if ((uint32_t)c->interpolation > maniInterpolationBezier ||
+        (c->interpolation == maniInterpolationBezier && dimension != 1))
     {
         return Refuse(list | maniBuildReasonKind, track, 0);
     }
@@ -91,9 +144,14 @@ maniBuildResult maniCheckChannel(const maniChannelSource* c, uint32_t dimension,
             return Refuse(list | maniBuildReasonNotFinite, track, 0);
         }
     }
+    uint32_t handle = c->interpolation == maniInterpolationBezier ? BadHandle(c) : c->keyCount;
+    if (handle < c->keyCount)
+    {
+        return Refuse(list | maniBuildReasonKeyTime, track, handle);
+    }
     if (dimension == 4)
     {
-        uint32_t at = c->interpolation == maniInterpolationCubicSpline ? 4 : 0;
+        uint32_t at = ValuePart(c) * 4;
         for (uint32_t k = 0; k < c->keyCount; ++k)
         {
             const float* q = c->values + (size_t)k * floats + at;
@@ -176,8 +234,7 @@ static void NormalizeDouble(double q[4])
 static void LoadKey(const maniChannelSource* c, uint32_t key, uint32_t part, uint32_t dimension,
                     double out[4])
 {
-    MANI_ASSERT(key < c->keyCount &&
-                part < (c->interpolation == maniInterpolationCubicSpline ? 3u : 1u));
+    MANI_ASSERT(key < c->keyCount && part < KeyParts(c));
     const float* v = c->values + (size_t)key * KeyFloats(c, dimension) + (size_t)part * dimension;
     for (uint32_t k = 0; k < dimension; ++k)
     {
@@ -209,11 +266,54 @@ static uint32_t KeyBefore(const maniChannelSource* c, double time)
     return low;
 }
 
-// Between keys low and low + 1, as Appendix C defines each mode.
+// A cubic Bezier's coordinate at s from its four control points.
+static double Bezier(double p0, double p1, double p2, double p3, double s)
+{
+    double r = 1.0 - s;
+    return r * r * r * p0 + 3.0 * r * r * s * p1 + 3.0 * r * s * s * p2 + s * s * s * p3;
+}
+
+// A float track's Bezier segment from key low at a time inside it: the
+// curve's parameter where its time reaches the time, by bisection to the
+// last bit (its handles keep time from running backward), then its
+// value there.
+static double BezierAt(const maniChannelSource* c, uint32_t low, double time)
+{
+    const float* a = c->values + (size_t)low * 5;
+    const float* b = a + 5;
+    double t0 = (double)c->times[low];
+    double t1 = (double)c->times[low + 1];
+    double x1 = t0 + (double)a[3];
+    double x2 = t1 + (double)b[0];
+    double lo = 0.0;
+    double hi = 1.0;
+    for (int i = 0; i < 64; ++i)
+    {
+        double middle = 0.5 * (lo + hi);
+        if (middle <= lo || middle >= hi)
+        {
+            break;
+        }
+        if (Bezier(t0, x1, x2, t1, middle) < time)
+        {
+            lo = middle;
+        }
+        else
+        {
+            hi = middle;
+        }
+    }
+    double y0 = (double)a[2];
+    double y3 = (double)b[2];
+    return Bezier(y0, y0 + (double)a[4], y3 + (double)b[1], y3, 0.5 * (lo + hi));
+}
+
+// Between keys low and low + 1, as Appendix C defines each mode; Bezier
+// keys as maniInterpolationBezier does.
 static void Interpolate(const maniChannelSource* c, uint32_t dimension, uint32_t low, double time,
                         double out[4])
 {
-    uint32_t valuePart = c->interpolation == maniInterpolationCubicSpline ? 1 : 0;
+    uint32_t valuePart = ValuePart(c);
     double t0 = (double)c->times[low];
     double span = (double)c->times[low + 1] - t0;
     MANI_ASSERT(span > 0.0);
@@ -225,6 +325,11 @@ static void Interpolate(const maniChannelSource* c, uint32_t dimension, uint32_t
     if (c->interpolation == maniInterpolationStep || time == t0)
     {
         memcpy(out, a, sizeof a);
+    }
+    else if (c->interpolation == maniInterpolationBezier)
+    {
+        MANI_ASSERT(dimension == 1);
+        out[0] = BezierAt(c, low, time);
     }
     else if (c->interpolation == maniInterpolationLinear && dimension == 4)
     {
@@ -259,7 +364,7 @@ static void Interpolate(const maniChannelSource* c, uint32_t dimension, uint32_t
 // end. Rotations come out normalized.
 void maniEvaluateChannel(const maniChannelSource* c, uint32_t dimension, double time, double out[4])
 {
-    uint32_t valuePart = c->interpolation == maniInterpolationCubicSpline ? 1 : 0;
+    uint32_t valuePart = ValuePart(c);
     uint32_t n = c->keyCount;
     MANI_ASSERT(n > 0 && c->times != NULL && c->values != NULL);
     if (time <= (double)c->times[0] || n == 1)

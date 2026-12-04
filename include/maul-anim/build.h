@@ -126,7 +126,9 @@ extern "C"
         // tracks, discrete tracks, events and markers, item counts from 0
         // within its own list.
         maniBuildReasonTrack = 10,
-        // Key times not increasing, or before 0.
+        // Key times not increasing, or before 0; or a Bezier handle whose
+        // time offset runs backward or past the next or previous key, other
+        // the key.
         maniBuildReasonKeyTime = 11,
         // A cubic spline channel with fewer than two keys.
         maniBuildReasonKeyCount = 12,
@@ -135,7 +137,7 @@ extern "C"
         // limit).
         maniBuildReasonTiming = 13,
         // An interpolation, loop policy or additive basis the library does not
-        // know.
+        // know; Bezier keys on a bone's channel.
         maniBuildReasonKind = 14,
         // An additive clip's basis with a scale component of 0 on a bone
         // whose track has scale keys.
@@ -527,19 +529,32 @@ extern "C"
     MANI_NODISCARD MANI_API maniBuildResult maniBuildCenters(maniBuilder* builder,
                                                              const maniCenterSource* source);
 
-    // How a channel's keys are joined, as glTF's samplers define it.
+    // How a channel's keys are joined: the first three as glTF's samplers
+    // define them.
     typedef int32_t maniInterpolation;
     enum
     {
         maniInterpolationLinear = 0,
         maniInterpolationStep = 1,
         maniInterpolationCubicSpline = 2,
+        // A float track's keys as editors draw property curves: between
+        // two keys the cubic Bezier curve in time and value through the
+        // first key, its out handle, the second key's in handle and the
+        // second key, evaluated at the time its time component reaches.
+        // Each handle is an offset from its key: an in handle's time from
+        // minus the span to the previous key up to 0, an out handle's from
+        // 0 up to the span to the next key, so time never runs backward.
+        // The first key's in handle and the last key's out handle are
+        // only checked finite.
+        maniInterpolationBezier = 3,
     };
 
     // A channel's keys: keyCount strictly increasing times from 0, and per
     // key one value of 3 floats (translation, scale) or 4 (rotation, x y z
-    // w), or for a cubic spline three: in-tangent, value, out-tangent. No
-    // keys: the channel is the rest's.
+    // w), or for a cubic spline three: in-tangent, value, out-tangent. A
+    // float track's Bezier keys take five floats each: the in handle's
+    // time and value offsets, the value, the out handle's time and value
+    // offsets. No keys: the channel is the rest's.
     typedef struct maniChannelSource
     {
         const float* times;
@@ -557,15 +572,16 @@ extern "C"
         maniChannelSource scale;
     } maniBoneTrackSource;
 
-    // A named curve: keys of one float, linear, step or a cubic spline
-    // (morph weights, host curves). Sampled on the clip's grid; a step
-    // track stays a step at playback, the others interpolate linearly.
+    // A named curve: keys of one float, linear, step, a cubic spline or
+    // Bezier (morph weights, host curves). Sampled on the clip's grid; a
+    // step track stays a step at playback, the others interpolate
+    // linearly.
     typedef struct maniFloatTrackSource
     {
         // UTF-8, not empty, unique among float tracks.
         const char* name;
         size_t nameLength;
-        // One float a key, or three for a cubic spline.
+        // One float a key, three for a cubic spline, five for Bezier.
         maniChannelSource keys;
     } maniFloatTrackSource;
 
