@@ -93,6 +93,20 @@ static inline void maniBlendLanesAccumulate(float* restrict out, const float* re
     }
 }
 
+// The lanes from lanes on (a last group's padding) set to the identity.
+static inline void maniBlendLanesPad(float* group, unsigned lanes)
+{
+    // Translation and the rotation's x, y and z are 0; its w and the
+    // scale 1.
+    for (unsigned c = 0; c < MANI_POSE_COMPONENTS; ++c)
+    {
+        for (unsigned k = lanes; k < MANI_POSE_GROUP_BONES; ++k)
+        {
+            group[c * MANI_POSE_GROUP_BONES + k] = c >= 6 ? 1.0f : 0.0f;
+        }
+    }
+}
+
 static inline void maniBlendLanesNormalize(float* group)
 {
     const unsigned lanes = MANI_POSE_GROUP_BONES;
@@ -187,6 +201,24 @@ static inline void maniBlendLanesAccumulate(float* restrict out, const float* re
     {
         manif8 v = maniF8Mul(maniF8Load(in + c * lanes), w);
         maniF8Store(out + c * lanes, maniF8Add(maniF8Load(out + c * lanes), v));
+    }
+}
+
+// The lanes from lanes on (a last group's padding) set to the identity:
+// a select a row, the lanes found by their index.
+static inline void maniBlendLanesPad(float* group, unsigned lanes)
+{
+    static const float index[MANI_POSE_GROUP_BONES] = {0.0f, 1.0f, 2.0f, 3.0f,
+                                                       4.0f, 5.0f, 6.0f, 7.0f};
+    manif8 pad = maniF8GT(maniF8Load(index), maniF8Set1((float)lanes - 0.5f));
+    manif8 zero = maniF8Zero();
+    manif8 one = maniF8Set1(1.0f);
+    // Translation and the rotation's x, y and z are 0; its w and the
+    // scale 1.
+    for (unsigned c = 0; c < MANI_POSE_COMPONENTS; ++c)
+    {
+        float* row = group + c * MANI_POSE_GROUP_BONES;
+        maniF8Store(row, maniF8Select(pad, c >= 6 ? one : zero, maniF8Load(row)));
     }
 }
 
