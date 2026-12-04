@@ -96,8 +96,7 @@ MANI_NODISCARD static bool Twist(maniGraphReader* r, const uint32_t* f, maniGrap
     uint32_t shares = 0;
     if (!maniGraphJsonBone(r, f[kSource], &t->source) ||
         !maniGraphJsonVector(r, f[kAxis], &t->axis) ||
-        !maniGraphJsonArray(r, f[kBones], &t->count) ||
-        !maniGraphJsonArray(r, f[kShares], &shares))
+        !maniGraphJsonArray(r, f[kBones], &t->count) || !maniGraphJsonArray(r, f[kShares], &shares))
     {
         return false;
     }
