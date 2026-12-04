@@ -409,7 +409,7 @@ static uint32_t PathBone(const Paths* p, int k, uint32_t i)
 }
 
 // Each lane's path read; false when one is a root's or too deep.
-static bool ReadPaths(const maniSkeleton* skeleton, const Group* g, Paths* p)
+MANI_NODISCARD static bool ReadPaths(const maniSkeleton* skeleton, const Group* g, Paths* p)
 {
     p->deepest = 0;
     p->shared = MANI_IK_PATH_DEPTH;
@@ -457,8 +457,9 @@ static void EndPaths(Group* g, const Paths* p, uint32_t i, maniIkQ4 q, maniIkV4 
 
 // Lane k's local at the ith bone of its path into the lanes' inputs, the
 // identity past its path's end; false when it has a scale.
-static bool PutPathLocal(const float* locals, const Group* g, const Paths* p, int k, uint32_t i,
-                         float rotation[4][LANES], float origin[3][LANES])
+MANI_NODISCARD static bool PutPathLocal(const float* locals, const Group* g, const Paths* p, int k,
+                                        uint32_t i, float rotation[4][LANES],
+                                        float origin[3][LANES])
 {
     maniIkFrame local = {.rotation = {0.0f, 0.0f, 0.0f, 1.0f}};
     if (k < g->count && i < p->depth[k])
@@ -475,7 +476,7 @@ static bool PutPathLocal(const float* locals, const Group* g, const Paths* p, in
 // unscaled frames in its order, so each frame has the bits
 // maniIkParentModelShared gives it. False, the frames unset, when a
 // frame has a scale.
-static bool LaneParents(const float* locals, Group* g, const Paths* p)
+MANI_NODISCARD static bool LaneParents(const float* locals, Group* g, const Paths* p)
 {
     float rotation[4][LANES];
     float origin[3][LANES];
