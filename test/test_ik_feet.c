@@ -86,8 +86,8 @@ static bool Near(double a, double b, double tolerance)
 static bool At(int bone, double x, double y, double z)
 {
     maniTransform t = Model(bone);
-    return Near(t.translation.x, x, 1e-5) && Near(t.translation.y, y, 1e-5) &&
-           Near(t.translation.z, z, 1e-5);
+    return Near((double)t.translation.x, x, 1e-5) && Near((double)t.translation.y, y, 1e-5) &&
+           Near((double)t.translation.z, z, 1e-5);
 }
 
 // The turn about z by angle, w positive.
@@ -95,8 +95,9 @@ static bool TurnedAboutZ(int bone, double angle)
 {
     maniQuat q = Model(bone).rotation;
     double sign = q.w < 0.0f ? -1.0 : 1.0;
-    return Near(sign * q.x, 0.0, 1e-6) && Near(sign * q.y, 0.0, 1e-6) &&
-           Near(sign * q.z, sin(0.5 * angle), 1e-6) && Near(sign * q.w, cos(0.5 * angle), 1e-6);
+    return Near(sign * (double)q.x, 0.0, 1e-6) && Near(sign * (double)q.y, 0.0, 1e-6) &&
+           Near(sign * (double)q.z, sin(0.5 * angle), 1e-6) &&
+           Near(sign * (double)q.w, cos(0.5 * angle), 1e-6);
 }
 
 static maniFootSolve s_feet[2];
