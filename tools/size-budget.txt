@@ -24,7 +24,7 @@
 
 core: base clip clip_tracks clip_cursor clip_compressed clip_compressed_open clip_expand blend additive mask pose skeleton fpenv hash cpu
 skinning: skin skinning influences
-graph: graph graph_bind graph_body graph_chain graph_clip_step graph_dead_blend graph_emit graph_evaluate graph_evaluate_ik graph_inertia graph_inertia_apply graph_inspect graph_instance graph_learned graph_learned_step graph_machine graph_machine_file graph_machine_listen graph_machine_step graph_match graph_match_step graph_nodes graph_shot graph_shot_step graph_space graph_spring graph_subset graph_turn graph_update graph_values
+graph: graph graph_bind graph_body graph_chain graph_clip_step graph_curves graph_dead_blend graph_emit graph_evaluate graph_evaluate_ik graph_inertia graph_inertia_apply graph_inspect graph_instance graph_learned graph_learned_step graph_machine graph_machine_file graph_machine_listen graph_machine_step graph_match graph_match_step graph_nodes graph_shot graph_shot_step graph_space graph_spring graph_subset graph_turn graph_update graph_values
 ik: ik ik_aim ik_ccd ik_chain ik_fabrik ik_frame ik_limit
 ikbatch: ik_aim_batch ik_batch ik_soa
 bodyik: body_ik body_sdls body_xpbd jacobi_svd
@@ -39,7 +39,7 @@ elementary: elementary_float
 
 ceiling core       O2 74250
 ceiling skinning   O2 14000
-ceiling graph      O2 125000
+ceiling graph      O2 130000
 ceiling ik         O2 41000
 ceiling ikbatch    O2 44000
 ceiling bodyik     O2 28000
@@ -53,7 +53,7 @@ ceiling morph      O2 9000
 ceiling elementary O2 7000
 ceiling core       O3 97250
 ceiling skinning   O3 17000
-ceiling graph      O3 146000
+ceiling graph      O3 153000
 ceiling ik         O3 44000
 ceiling ikbatch    O3 51000
 ceiling bodyik     O3 34000
@@ -68,7 +68,7 @@ ceiling elementary O3 8000
 
 ceiling core       O2-avx2 75750
 ceiling skinning   O2-avx2 14000
-ceiling graph      O2-avx2 126000
+ceiling graph      O2-avx2 132000
 ceiling ik         O2-avx2 40000
 ceiling ikbatch    O2-avx2 29000
 ceiling bodyik     O2-avx2 27000
@@ -82,7 +82,7 @@ ceiling morph      O2-avx2 9000
 ceiling elementary O2-avx2 6000
 ceiling core       O3-avx2 91250
 ceiling skinning   O3-avx2 16000
-ceiling graph      O3-avx2 151000
+ceiling graph      O3-avx2 159000
 ceiling ik         O3-avx2 43000
 ceiling ikbatch    O3-avx2 42000
 ceiling bodyik     O3-avx2 36000
