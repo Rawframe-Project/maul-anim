@@ -115,6 +115,50 @@ static uint32_t Zeros(const maniGraph* g, uint32_t at, uint32_t count)
     return UINT32_MAX;
 }
 
+// The first wrong word of a used modifier at m, or UINT32_MAX.
+static uint32_t ModifierValid(const maniGraph* g, uint32_t m)
+{
+    uint32_t used = MemberWords(maniGraphWord(g, m));
+    if (used == 0)
+    {
+        return m;
+    }
+    if (!WeightValid(g, m + maniGraphModifierWeight))
+    {
+        return m + maniGraphModifierWeight;
+    }
+    uint32_t a = m + maniGraphModifierMembers;
+    uint32_t wrong =
+        Zeros(g, a + used, MANI_GRAPH_MODIFIER_WORDS - maniGraphModifierMembers - used);
+    if (wrong != UINT32_MAX)
+    {
+        return wrong;
+    }
+    maniModifier modifier;
+    maniGraphHeldTwist held;
+    bool flagsOk = true;
+    maniGraphModifierRead(g, m, 1.0f, &modifier, &held, &flagsOk);
+    uint32_t index = 0;
+    if (!flagsOk || maniModifiersCheck(g->skeletonBoneCount, &modifier, 1, &index) != mani_success)
+    {
+        return m;
+    }
+    if (modifier.kind == maniModifierLimit)
+    {
+        return maniGraphLimitValid(g, a + 4);
+    }
+    if (modifier.kind != maniModifierTwist)
+    {
+        return UINT32_MAX;
+    }
+    // The bones and shares past the count 0.
+    uint32_t n = modifier.twist.count;
+    wrong = Zeros(g, a + 5 + n, MANI_MAX_TWIST_BONES - n);
+    return wrong != UINT32_MAX
+               ? wrong
+               : Zeros(g, a + 5 + MANI_MAX_TWIST_BONES + n, MANI_MAX_TWIST_BONES - n);
+}
+
 uint32_t maniGraphModifyValid(const maniGraph* g, uint32_t d)
 {
     uint32_t count = maniGraphWord(g, d);
@@ -125,58 +169,10 @@ uint32_t maniGraphModifyValid(const maniGraph* g, uint32_t d)
     for (uint32_t k = 0; k < MANI_MAX_GRAPH_MODIFIERS; ++k)
     {
         uint32_t m = d + 1 + k * MANI_GRAPH_MODIFIER_WORDS;
-        if (k >= count)
-        {
-            uint32_t wrong = Zeros(g, m, MANI_GRAPH_MODIFIER_WORDS);
-            if (wrong != UINT32_MAX)
-            {
-                return wrong;
-            }
-            continue;
-        }
-        uint32_t used = MemberWords(maniGraphWord(g, m));
-        if (used == 0)
-        {
-            return m;
-        }
-        if (!WeightValid(g, m + maniGraphModifierWeight))
-        {
-            return m + maniGraphModifierWeight;
-        }
-        uint32_t a = m + maniGraphModifierMembers;
-        uint32_t wrong =
-            Zeros(g, a + used, MANI_GRAPH_MODIFIER_WORDS - maniGraphModifierMembers - used);
+        uint32_t wrong = k < count ? ModifierValid(g, m) : Zeros(g, m, MANI_GRAPH_MODIFIER_WORDS);
         if (wrong != UINT32_MAX)
         {
             return wrong;
-        }
-        maniModifier modifier;
-        maniGraphHeldTwist held;
-        bool flagsOk = true;
-        maniGraphModifierRead(g, m, 1.0f, &modifier, &held, &flagsOk);
-        uint32_t index = 0;
-        if (!flagsOk ||
-            maniModifiersCheck(g->skeletonBoneCount, &modifier, 1, &index) != mani_success)
-        {
-            return m;
-        }
-        wrong = modifier.kind == maniModifierLimit ? maniGraphLimitValid(g, a + 4) : UINT32_MAX;
-        if (wrong != UINT32_MAX)
-        {
-            return wrong;
-        }
-        if (modifier.kind == maniModifierTwist)
-        {
-            // The bones and shares past the count 0.
-            uint32_t n = modifier.twist.count;
-            wrong = Zeros(g, a + 5 + n, MANI_MAX_TWIST_BONES - n);
-            wrong = wrong != UINT32_MAX
-                        ? wrong
-                        : Zeros(g, a + 5 + MANI_MAX_TWIST_BONES + n, MANI_MAX_TWIST_BONES - n);
-            if (wrong != UINT32_MAX)
-            {
-                return wrong;
-            }
         }
     }
     return UINT32_MAX;
