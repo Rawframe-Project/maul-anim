@@ -375,7 +375,10 @@ extern "C"
     /// leg does not turn the foot), turned about its origin, in model
     /// space, by its weight times the angle from u to the foot's normal,
     /// that angle at most the tilt, about the axis cross(u, normal) (no
-    /// turn for a normal along u or against it).
+    /// turn for a normal along u or against it). A foot of weight 0 stays
+    /// where the pose had it: with the pelvis kept, its leg and ankle are
+    /// not written and it counts as reached; with the pelvis dropped, its
+    /// leg is bent without soften.
     ///
     /// No foot's hip, knee or ankle may be another foot's hip or an
     /// ancestor of it, so each step of a foot changes no other foot's
