@@ -147,8 +147,8 @@ static void Setup(void)
 {
     const maniTransform one = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
     maniBoneSource bones[kBones] = {
-        {"root", 4, -1, one},   {"upper", 5, 0, one}, {"lower", 5, 1, one}, {"twistA", 6, 2, one},
-        {"twistB", 6, 2, one},  {"hand", 4, 2, one},  {"holder", 6, 0, one}, {"prop", 4, 6, one},
+        {"root", 4, -1, one},  {"upper", 5, 0, one}, {"lower", 5, 1, one},  {"twistA", 6, 2, one},
+        {"twistB", 6, 2, one}, {"hand", 4, 2, one},  {"holder", 6, 0, one}, {"prop", 4, 6, one},
     };
     bones[kUpper].rest.translation = (maniVec3){0.0f, 1.0f, 0.0f};
     bones[kUpper].rest.rotation = ToQuat(Turn(0.0, 1.0, 0.0, 0.3));
@@ -156,8 +156,8 @@ static void Setup(void)
     bones[kTwistA].rest.translation = (maniVec3){0.1f, 0.0f, 0.0f};
     bones[kTwistB].rest.translation = (maniVec3){0.2f, 0.0f, 0.0f};
     bones[kHand].rest.translation = (maniVec3){0.3f, 0.0f, 0.0f};
-    bones[kHolder].rest = (maniTransform){
-        {1.0f, 0.0f, 0.0f}, ToQuat(Turn(0.0, 0.0, 1.0, 0.5)), {2.0f, 2.0f, 2.0f}};
+    bones[kHolder].rest =
+        (maniTransform){{1.0f, 0.0f, 0.0f}, ToQuat(Turn(0.0, 0.0, 1.0, 0.5)), {2.0f, 2.0f, 2.0f}};
     bones[kProp].rest.translation = (maniVec3){0.0f, 0.2f, 0.0f};
     maniBuilderDef def = maniDefaultBuilderDef();
     maniBuilder* builder = NULL;
@@ -172,8 +172,8 @@ static void Setup(void)
     maniDestroyBuilder(builder);
     for (int b = 0; b < kBones; ++b)
     {
-        s_bone[b] = maniSkeleton_FindBone(&s_skeleton, bones[b].name,
-                                          (uint32_t)bones[b].nameLength);
+        s_bone[b] =
+            maniSkeleton_FindBone(&s_skeleton, bones[b].name, (uint32_t)bones[b].nameLength);
     }
     CHECK(maniInitPose(&s_skeleton, s_memory[0], sizeof s_memory[0], &s_pose) == mani_success &&
               maniInitPose(&s_skeleton, s_memory[1], sizeof s_memory[1], &s_other) == mani_success,
@@ -209,14 +209,15 @@ static maniResult Apply(maniPose* pose, const maniModifier* m, uint32_t count)
 static void TestCopyLocal(void)
 {
     Posed(s_pose);
-    maniTransform upper = {{0.1f, 1.0f, 0.2f}, ToQuat(Turn(0.0, 0.0, 1.0, 0.6)), {1.0f, 1.5f, 1.0f}};
+    maniTransform upper = {
+        {0.1f, 1.0f, 0.2f}, ToQuat(Turn(0.0, 0.0, 1.0, 0.6)), {1.0f, 1.5f, 1.0f}};
     maniPose_SetLocal(s_pose, s_bone[kUpper], upper);
     maniTransform offset = {
         {0.05f, 0.0f, 0.0f}, ToQuat(Turn(1.0, 0.0, 0.0, 0.4)), {2.0f, 1.0f, 1.0f}};
     maniModifier m = {.kind = maniModifierCopy, .weight = 1.0f};
     m.copy = (maniCopyModifier){s_bone[kUpper], s_bone[kProp],
-                                MANI_COPY_ROTATION | MANI_COPY_TRANSLATION | MANI_COPY_SCALE,
-                                false, offset};
+                                MANI_COPY_ROTATION | MANI_COPY_TRANSLATION | MANI_COPY_SCALE, false,
+                                offset};
     CHECK(Apply(s_pose, &m, 1) == mani_success, "a local copy");
     maniTransform got = Local(s_pose, kProp);
     Q rotation = Normalized(Mul(FromQuat(upper.rotation), FromQuat(offset.rotation)));
@@ -294,10 +295,9 @@ static void TestTwist(void)
     maniModifier m = {.kind = maniModifierTwist, .weight = 0.8f};
     m.twist = (maniTwistModifier){s_bone[kLower], {1.0f, 0.0f, 0.0f}, bones, shares, 3};
     CHECK(Apply(s_pose, &m, 1) == mani_success, "a twist spread");
-    CHECK(NearQ(Local(s_pose, kLower).rotation,
-                Mul(forearm, Turn(1.0, 0.0, 0.0, -0.9 * 0.5 * 0.8)), 2e-6) &&
-              NearQ(Local(s_pose, kTwistA).rotation, Turn(1.0, 0.0, 0.0, 0.9 * 0.25 * 0.8),
-                    2e-6) &&
+    CHECK(NearQ(Local(s_pose, kLower).rotation, Mul(forearm, Turn(1.0, 0.0, 0.0, -0.9 * 0.5 * 0.8)),
+                2e-6) &&
+              NearQ(Local(s_pose, kTwistA).rotation, Turn(1.0, 0.0, 0.0, 0.9 * 0.25 * 0.8), 2e-6) &&
               NearQ(Local(s_pose, kTwistB).rotation,
                     Mul(Turn(0.0, 1.0, 0.0, 0.1), Turn(1.0, 0.0, 0.0, 0.9 * 0.5 * 0.8)), 2e-6),
           "each bone turned by its share of the twist measured before any turned");
@@ -316,8 +316,8 @@ static void TestTwist(void)
 static maniModifier Limited(int bone, maniJointLimit limit)
 {
     maniModifier m = {.kind = maniModifierLimit, .weight = 1.0f};
-    m.limit = (maniLimitModifier){s_bone[bone], {1.0f, 0.0f, 0.0f}, limit, false,
-                                  {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    m.limit = (maniLimitModifier){s_bone[bone], {1.0f, 0.0f, 0.0f}, limit,
+                                  false,        {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     return m;
 }
 
@@ -325,7 +325,7 @@ static void TestLimit(void)
 {
     const double pi = 3.14159265358979323846;
     const maniJointLimit hinge = {maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f,
-                                  -(float)pi, (float)pi};
+                                  -(float)pi,          (float)pi};
     Posed(s_pose);
     SetRotation(s_pose, kLower, Turn(0.0, 0.0, 1.0, 0.9));
     maniModifier m = Limited(kLower, hinge);
@@ -334,8 +334,8 @@ static void TestLimit(void)
           "a hinge held at its high end");
 
     Q rest = Turn(0.0, 1.0, 0.0, 0.3);
-    maniJointLimit cone = {maniJointLimitCone, {0.0f, 0.0f, 0.0f}, 0.4f, 0.0f, 0.0f, -(float)pi,
-                           (float)pi};
+    maniJointLimit cone = {maniJointLimitCone, {0.0f, 0.0f, 0.0f}, 0.4f, 0.0f, 0.0f,
+                           -(float)pi,         (float)pi};
     Posed(s_pose);
     SetRotation(s_pose, kUpper, Mul(rest, Turn(0.0, 0.0, 1.0, 1.0)));
     m = Limited(kUpper, cone);
@@ -343,8 +343,8 @@ static void TestLimit(void)
               NearQ(Local(s_pose, kUpper).rotation, Mul(rest, Turn(0.0, 0.0, 1.0, 0.4)), 2e-6),
           "a swing held at the cone's edge, relative to the rest");
 
-    cone = (maniJointLimit){maniJointLimitCone, {0.0f, 0.0f, 0.0f}, (float)pi, 0.0f, 0.0f, -0.3f,
-                            0.3f};
+    cone = (maniJointLimit){
+        maniJointLimitCone, {0.0f, 0.0f, 0.0f}, (float)pi, 0.0f, 0.0f, -0.3f, 0.3f};
     Posed(s_pose);
     SetRotation(s_pose, kUpper, Mul(rest, Turn(1.0, 0.0, 0.0, 1.2)));
     m = Limited(kUpper, cone);
@@ -363,26 +363,31 @@ static void TestLimit(void)
     m.limit.high = (maniVec3){0.125f, 0.125f, 0.125f};
     CHECK(Apply(s_pose, &m, 1) == mani_success, "a box");
     maniTransform got = Local(s_pose, kProp);
-    CHECK(NearV(got.translation, (V){0.5 + 0.5 * (0.125 - 0.5), -0.2 + 0.5 * (-0.125 + 0.2), 0.0625},
-                1e-7) &&
+    CHECK(NearV(got.translation,
+                (V){0.5 + 0.5 * (0.125 - 0.5), -0.2 + 0.5 * (-0.125 + 0.2), 0.0625}, 1e-7) &&
               memcmp(&got.rotation, &t.rotation, sizeof t.rotation) == 0,
           "the translation half way into the box, the rotation kept");
 }
 
 static void TestOrder(void)
 {
-    const maniJointLimit hinge = {maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f,
-                                  -3.0f, 3.0f};
+    const maniJointLimit hinge = {
+        maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f, -3.0f, 3.0f};
     maniModifier m[2] = {{.kind = maniModifierCopy, .weight = 0.75f}, Limited(kLower, hinge)};
-    m[0].copy = (maniCopyModifier){s_bone[kUpper], s_bone[kLower], MANI_COPY_ROTATION, false,
-                                   {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}}};
+    m[0].copy =
+        (maniCopyModifier){s_bone[kUpper],
+                           s_bone[kLower],
+                           MANI_COPY_ROTATION,
+                           false,
+                           {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}}};
     m[1].weight = 0.5f;
     Posed(s_pose);
     Posed(s_other);
     CHECK(Apply(s_pose, m, 2) == mani_success && Apply(s_other, &m[0], 1) == mani_success &&
               Apply(s_other, &m[1], 1) == mani_success,
           "in order");
-    CHECK(SamePoses(), "each modifier sees the pose the one before left, as calls one after another");
+    CHECK(SamePoses(),
+          "each modifier sees the pose the one before left, as calls one after another");
     maniModifier reversed[2] = {m[1], m[0]};
     Posed(s_other);
     CHECK(Apply(s_other, reversed, 2) == mani_success && !SamePoses(),
@@ -405,8 +410,8 @@ static void TestRefusals(void)
     const maniTransform one = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
     const maniCopyModifier copy = {s_bone[kUpper], s_bone[kProp], MANI_COPY_ROTATION, false, one};
     const maniTwistModifier twist = {s_bone[kLower], {1.0f, 0.0f, 0.0f}, bones, shares, 1};
-    const maniJointLimit hinge = {maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f,
-                                  -3.0f, 3.0f};
+    const maniJointLimit hinge = {
+        maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f, -3.0f, 3.0f};
     maniModifier good = {.kind = maniModifierCopy, .weight = 1.0f, .copy = copy};
     maniModifier bad[26];
     for (int k = 0; k < 26; ++k)

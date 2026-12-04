@@ -60,15 +60,14 @@ static maniResult CheckTwist(uint32_t n, const maniTwistModifier* t)
     {
         return mani_errorLimit;
     }
-    if (t->source >= n || t->count == 0 || t->bones == NULL ||
-        t->shares == NULL || !UnitVec(t->axis))
+    if (t->source >= n || t->count == 0 || t->bones == NULL || t->shares == NULL ||
+        !UnitVec(t->axis))
     {
         return mani_errorInvalid;
     }
     for (uint32_t k = 0; k < t->count; ++k)
     {
-        if (t->bones[k] >= n || !(t->shares[k] >= -1.0f) ||
-            !(t->shares[k] <= 1.0f))
+        if (t->bones[k] >= n || !(t->shares[k] >= -1.0f) || !(t->shares[k] <= 1.0f))
         {
             return mani_errorInvalid;
         }
@@ -99,10 +98,10 @@ maniResult maniModifiersCheck(uint32_t boneCount, const maniModifier* modifiers,
     {
         const maniModifier* m = &modifiers[k];
         maniResult r = !(m->weight >= 0.0f) || !(m->weight <= 1.0f) ? mani_errorInvalid
-                       : m->kind == maniModifierCopy    ? CheckCopy(boneCount, &m->copy)
-                       : m->kind == maniModifierTwist   ? CheckTwist(boneCount, &m->twist)
-                       : m->kind == maniModifierLimit   ? CheckLimit(boneCount, &m->limit)
-                                                        : mani_errorInvalid;
+                       : m->kind == maniModifierCopy                ? CheckCopy(boneCount, &m->copy)
+                       : m->kind == maniModifierTwist ? CheckTwist(boneCount, &m->twist)
+                       : m->kind == maniModifierLimit ? CheckLimit(boneCount, &m->limit)
+                                                      : mani_errorInvalid;
         if (r != mani_success)
         {
             *wrongOut = k;
@@ -156,8 +155,7 @@ MANI_NODISCARD static bool PointIn(const maniIkFrame* frame, maniVec3 p, maniVec
 {
     if (!frame->scaled)
     {
-        *out = maniQuatRotate(maniQuatConjugate(frame->rotation),
-                              maniVec3Sub(p, frame->origin));
+        *out = maniQuatRotate(maniQuatConjugate(frame->rotation), maniVec3Sub(p, frame->origin));
         return true;
     }
     maniAffine inverse;
@@ -179,9 +177,9 @@ static void Copy(maniPose* pose, const maniSkeleton* skeleton, const maniCopyMod
     {
         wanted.rotation = maniQuatNormalize(maniQuatMul(source.rotation, c->offset.rotation));
         wanted.translation = maniVec3Add(source.translation, c->offset.translation);
-        wanted.scale = maniVec3Make(source.scale.x * c->offset.scale.x,
-                                    source.scale.y * c->offset.scale.y,
-                                    source.scale.z * c->offset.scale.z);
+        wanted.scale =
+            maniVec3Make(source.scale.x * c->offset.scale.x, source.scale.y * c->offset.scale.y,
+                         source.scale.z * c->offset.scale.z);
         Write(pose, c->target, wanted, channels, weight);
         return;
     }
@@ -196,7 +194,8 @@ static void Copy(maniPose* pose, const maniSkeleton* skeleton, const maniCopyMod
         // The model turn from the target's rotation to the wanted one,
         // as a correction of its local.
         maniQuat goal = maniQuatMul(maniIkRotation(&from), c->offset.rotation);
-        maniQuat turn = maniQuatNormalize(maniQuatMul(goal, maniQuatConjugate(maniIkRotation(&to))));
+        maniQuat turn =
+            maniQuatNormalize(maniQuatMul(goal, maniQuatConjugate(maniIkRotation(&to))));
         maniQuat correction = maniIkInParent(turn, &parent);
         wanted.rotation = maniQuatNormalize(maniQuatMul(correction, wanted.rotation));
     }
@@ -272,8 +271,8 @@ static void Limit(maniPose* pose, const maniSkeleton* skeleton, const maniLimitM
     Write(pose, l->bone, t, channels, weight);
 }
 
-void maniModifiersApply(maniPose* pose, const maniSkeleton* skeleton,
-                        const maniModifier* modifiers, uint32_t count)
+void maniModifiersApply(maniPose* pose, const maniSkeleton* skeleton, const maniModifier* modifiers,
+                        uint32_t count)
 {
     for (uint32_t k = 0; k < count; ++k)
     {
