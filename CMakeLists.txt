@@ -93,6 +93,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/graph.c
     src/graph_inspect.c
     src/graph_subset.c
+    src/graph_curves.c
     src/graph_bind.c
     src/graph_instance.c
     src/graph_nodes.c
@@ -319,6 +320,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(graph_inspect)
         maul_add_test(guide)
         maul_add_test(graph_subset WHITEBOX)
+        maul_add_test(graph_curves)
         maul_add_test(match_mirror WHITEBOX)
         maul_add_test(mirror_map WHITEBOX)
         maul_add_test(mirror_pose)
