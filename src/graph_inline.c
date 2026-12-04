@@ -586,10 +586,10 @@ static void RemapModify(const Scope* s, Flat* f, maniGraphModifyNodeSource* n, u
 // A blend space's position as the root reads it.
 static void RemapPosition(const Scope* s, maniGraphNodeSource* node)
 {
-    maniGraphPosition* p =
-        node->kind == maniGraphNodeBlendSpace1D      ? &node->blendSpace1D.position
-        : node->kind == maniGraphNodeBlendSpaceBands ? &node->bands.position
-                                                     : &node->triangulated.position;
+    maniGraphPosition* p = node->kind == maniGraphNodeBlendSpace1D ? &node->blendSpace1D.position
+                           : node->kind == maniGraphNodeBlendSpaceBands
+                               ? &node->bands.position
+                               : &node->triangulated.position;
     p->vector = Resolve(s, p->vector);
     p->x = Scalar(s, p->x);
     p->y = Scalar(s, p->y);
@@ -793,8 +793,7 @@ MANI_NODISCARD static bool TotalsFit(const Totals* t)
            t->transitions <= UINT32_MAX && t->conditions <= UINT32_MAX &&
            t->databases <= MANI_MAX_GRAPH_DATABASES && t->queries <= UINT32_MAX &&
            t->models <= MANI_MAX_GRAPH_MODELS && t->springSets <= MANI_MAX_GRAPH_SPRING_SETS &&
-           t->effectors <= UINT32_MAX && t->feet <= UINT32_MAX &&
-           t->modifiers <= UINT32_MAX;
+           t->effectors <= UINT32_MAX && t->feet <= UINT32_MAX && t->modifiers <= UINT32_MAX;
 }
 
 // The root's slots and sync groups first, as it lists them.

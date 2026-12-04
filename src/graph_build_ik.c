@@ -61,8 +61,8 @@ static uint32_t PutFeet(uint8_t* d, uint32_t at, const maniGraphFeetNodeSource* 
     const uint32_t head[2] = {s->count, s->pelvis};
     const float up[3] = {s->up.x, s->up.y, s->up.z};
     at = maniGraphPutFloats(d, maniGraphPutWords(d, at, head, 2), up, 3);
-    at = maniGraphPutScalar(
-        d, maniGraphPutScalar(d, maniGraphPutScalar(d, at, s->drop), s->tilt), s->soften);
+    at = maniGraphPutScalar(d, maniGraphPutScalar(d, maniGraphPutScalar(d, at, s->drop), s->tilt),
+                            s->soften);
     for (uint32_t k = 0; k < MANI_MAX_FEET; ++k)
     {
         const maniGraphFootSource none = {0, 0, 0, 0, 0, 0, {0.0f, 0.0f, 0.0f}, {0, 0.0f}};
@@ -105,10 +105,9 @@ static uint32_t PutModify(uint8_t* d, uint32_t at, const maniGraphModifyNodeSour
             const maniCopyModifier* c = &m->copy;
             const uint32_t words[4] = {c->source, c->target, c->channels, c->model ? 1u : 0u};
             const maniTransform* o = &c->offset;
-            const float offset[10] = {o->translation.x, o->translation.y, o->translation.z,
-                                      o->rotation.x,    o->rotation.y,    o->rotation.z,
-                                      o->rotation.w,    o->scale.x,       o->scale.y,
-                                      o->scale.z};
+            const float offset[10] = {
+                o->translation.x, o->translation.y, o->translation.z, o->rotation.x, o->rotation.y,
+                o->rotation.z,    o->rotation.w,    o->scale.x,       o->scale.y,    o->scale.z};
             at = maniGraphPutFloats(d, maniGraphPutWords(d, at, words, 4), offset, 10);
         }
         else if (m->kind == maniModifierTwist)

@@ -146,8 +146,8 @@ static void Setup(void)
     for (int k = 0; k < 3; ++k)
     {
         maniPose** pose = k == 0 ? &s_input : k == 1 ? &s_pose : &s_out;
-        posed = posed && maniInitPose(&s_skeleton, s_poseMemory[k], sizeof s_poseMemory[k],
-                                      pose) == mani_success;
+        posed = posed && maniInitPose(&s_skeleton, s_poseMemory[k], sizeof s_poseMemory[k], pose) ==
+                             mani_success;
     }
     CHECK(posed, "poses");
     // The input: the upper arm and the forearm turned, the forearm
@@ -164,14 +164,12 @@ static void Setup(void)
 static maniGraphParameterSource Parameter(const char* name, maniGraphParameterType type,
                                           maniGraphValue value)
 {
-    return (maniGraphParameterSource){.name = name,
-                                      .nameLength = strlen(name),
-                                      .type = type,
-                                      .defaultValue = value};
+    return (maniGraphParameterSource){
+        .name = name, .nameLength = strlen(name), .type = type, .defaultValue = value};
 }
 
-static const maniJointLimit kHinge = {maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f,
-                                      0.0f, 0.0f};
+static const maniJointLimit kHinge = {
+    maniJointLimitHinge, {0.0f, 0.0f, 1.0f}, 0.0f, -0.5f, 0.5f, 0.0f, 0.0f};
 
 // The modifiers: the hand's model rotation and origin copied onto the
 // prop, by the weight parameter; the forearm's twist spread onto its
@@ -188,11 +186,11 @@ static maniGraphModifyNodeSource Modify(void)
                            true,
                            {{0.0f, 0.1f, 0.0f}, Turn(0.0f, 1.0f, 0.0f, 0.2f), {1.0f, 1.0f, 1.0f}}};
     s_modifiers[1] = (maniGraphModifierSource){.kind = maniModifierTwist, .weight = LITERAL(1.0f)};
-    s_modifiers[1].twist = (maniGraphTwistSource){
-        kLower, {1.0f, 0.0f, 0.0f}, {kTwistA, kLower}, {0.5f, -0.5f}, 2};
+    s_modifiers[1].twist =
+        (maniGraphTwistSource){kLower, {1.0f, 0.0f, 0.0f}, {kTwistA, kLower}, {0.5f, -0.5f}, 2};
     s_modifiers[2] = (maniGraphModifierSource){.kind = maniModifierLimit, .weight = LITERAL(0.5f)};
-    s_modifiers[2].limit = (maniLimitModifier){
-        kLower, {1.0f, 0.0f, 0.0f}, kHinge, false, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    s_modifiers[2].limit = (maniLimitModifier){kLower, {1.0f, 0.0f, 0.0f}, kHinge,
+                                               false,  {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     return (maniGraphModifyNodeSource){s_modifiers, 3};
 }
 
@@ -404,12 +402,12 @@ static void TestJson(void)
     s_modifiers[2].limit.low = (maniVec3){-1.0f, -2.0f, -3.0f};
     s_modifiers[2].limit.high = (maniVec3){1.0f, 2.0f, 3.0f};
     s_modifiers[3] = (maniGraphModifierSource){.kind = maniModifierCopy, .weight = LITERAL(1.0f)};
-    s_modifiers[3].copy = (maniCopyModifier){
-        kUpper,
-        kOther,
-        MANI_COPY_SCALE | MANI_COPY_ROTATION,
-        false,
-        {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.0f, 1.0f, 1.0f}}};
+    s_modifiers[3].copy =
+        (maniCopyModifier){kUpper,
+                           kOther,
+                           MANI_COPY_SCALE | MANI_COPY_ROTATION,
+                           false,
+                           {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.0f, 1.0f, 1.0f}}};
     modify.count = 4;
     maniGraphSource source = Source(nodes, modify);
     size_t size = BuildFile(&source);

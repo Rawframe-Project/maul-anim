@@ -66,7 +66,8 @@ static void Setup(void)
     maniDestroyBuilder(builder);
     for (int b = 0; b < kBones; ++b)
     {
-        s_bone[b] = maniSkeleton_FindBone(&s_skeleton, bones[b].name, (uint32_t)bones[b].nameLength);
+        s_bone[b] =
+            maniSkeleton_FindBone(&s_skeleton, bones[b].name, (uint32_t)bones[b].nameLength);
     }
     CHECK(maniInitPose(&s_skeleton, s_memory, sizeof s_memory, &s_pose) == mani_success,
           "the pose");
@@ -109,14 +110,10 @@ static maniFeetSolve Flat(void)
     static const int kLegs[2][3] = {{kHipL, kKneeL, kAnkleL}, {kHipR, kKneeR, kAnkleR}};
     for (int i = 0; i < 2; ++i)
     {
-        s_feet[i] = (maniFootSolve){s_bone[kLegs[i][0]],
-                                    s_bone[kLegs[i][1]],
-                                    s_bone[kLegs[i][2]],
-                                    {i == 0 ? -0.1f : 0.1f, 0.0f, 0.0f},
-                                    {0.0f, 1.0f, 0.0f},
-                                    {0.0f, 0.0f, 0.0f},
-                                    {0.0f, 0.0f, 0.0f},
-                                    1.0f};
+        s_feet[i] = (maniFootSolve){s_bone[kLegs[i][0]], s_bone[kLegs[i][1]],
+                                    s_bone[kLegs[i][2]], {i == 0 ? -0.1f : 0.1f, 0.0f, 0.0f},
+                                    {0.0f, 1.0f, 0.0f},  {0.0f, 0.0f, 0.0f},
+                                    {0.0f, 0.0f, 0.0f},  1.0f};
     }
     CHECK(maniPose_SetRest(s_pose, &s_skeleton) == mani_success, "rest");
     return (maniFeetSolve){s_bone[kPelvis], {0.0f, 1.0f, 0.0f}, s_feet, 2, 0.3f, 0.5f, 1.0f};
@@ -254,7 +251,7 @@ static void TestRefusals(void)
         int field;
         float value;
         const char* what;
-    } kSolve[] = {{0, 0.0f, "up of length 0"}, {0, NAN, "up not finite"},
+    } kSolve[] = {{0, 0.0f, "up of length 0"},  {0, NAN, "up not finite"},
                   {1, -0.1f, "a drop below 0"}, {1, INFINITY, "an endless drop"},
                   {2, -0.1f, "a tilt below 0"}, {2, 3.2f, "a tilt past pi"},
                   {3, 1.5f, "a soften past 1"}, {3, NAN, "a soften not a number"}};
@@ -271,7 +268,7 @@ static void TestRefusals(void)
         int field;
         float value;
         const char* what;
-    } kFoot[] = {{0, NAN, "a ground not finite"},  {1, 0.0f, "a normal of length 0"},
+    } kFoot[] = {{0, NAN, "a ground not finite"},    {1, 0.0f, "a normal of length 0"},
                  {2, INFINITY, "a pole not finite"}, {3, NAN, "a hinge not finite"},
                  {4, -0.5f, "a weight below 0"},     {4, 1.5f, "a weight past 1"}};
     for (size_t k = 0; k < sizeof kFoot / sizeof kFoot[0]; ++k)
