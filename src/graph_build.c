@@ -18,6 +18,7 @@
 #include "graph_inertia.h"
 #include "graph_inline.h"
 #include "graph_learned.h"
+#include "graph_lock.h"
 #include "graph_machine_check.h"
 #include "graph_match.h"
 #include "graph_match_check.h"
@@ -148,7 +149,7 @@ static maniBuildResult Kind(const maniGraphSource* source, uint32_t v, Work* w)
     bool additive = node->kind == maniGraphNodeAdditive;
     bool posesOnly = node->kind == maniGraphNodeSpring || node->kind == maniGraphNodeMirror ||
                      node->kind == maniGraphNodeTurnLimit || node->kind == maniGraphNodeFeet ||
-                     node->kind == maniGraphNodeModify ||
+                     node->kind == maniGraphNodeModify || node->kind == maniGraphNodeFootLock ||
                      ((uint32_t)node->kind >= maniGraphNodeTwoBone &&
                       (uint32_t)node->kind <= maniGraphNodeBodySdls);
     // Every kind but the four above takes an input.
@@ -579,13 +580,15 @@ static void PutData(const maniGraphSource* source, const maniGraphNodeSource* no
     {
         at = PutTurn(source, d, at, &node->turnLimit, lay);
     }
-    else if (node->kind == maniGraphNodeSelect)
+    else if (node->kind == maniGraphNodeFootLock)
     {
-        at = maniGraphPutWords(d, at, &node->select.parameter, 1);
+        at = maniGraphPutFootLock(d, at, &node->footLock, lay->blockAt);
+        lay->blockAt += MANI_GRAPH_LOCK_BLOCK_WORDS;
     }
-    else if (node->kind == maniGraphNodePose)
+    else if (node->kind == maniGraphNodeSelect || node->kind == maniGraphNodePose)
     {
-        at = maniGraphPutWords(d, at, &node->pose.parameter, 1);
+        bool select = node->kind == maniGraphNodeSelect;
+        at = maniGraphPutWords(d, at, select ? &node->select.parameter : &node->pose.parameter, 1);
     }
     else if (((uint32_t)node->kind >= maniGraphNodeTwoBone &&
               (uint32_t)node->kind <= maniGraphNodeBodySdls) ||

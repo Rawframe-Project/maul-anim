@@ -13,7 +13,9 @@
 #include "graph_chain.h"
 #include "graph_file.h"
 #include "graph_instance.h"
+#include "graph_lock.h"
 #include "graph_modify.h"
+#include "graph_subset.h"
 #include "ik_chain.h"
 #include "modify.h"
 #include "pose_memory.h"
@@ -339,4 +341,74 @@ void maniGraphEvaluateModify(const maniGraphEvaluation* e, const uint8_t* record
     {
         maniModifiersApply(out, skeleton, modifiers, count);
     }
+}
+
+// Whether a bone is the plan's (every bone without one); the plan's
+// list increases.
+MANI_NODISCARD static bool Planned(const maniGraphEvaluation* e, uint32_t bone)
+{
+    if (e->plan == NULL)
+    {
+        return true;
+    }
+    const uint32_t* list = maniGraphSubsetList(e->plan);
+    for (uint32_t k = 0; k < e->plan->count && list[k] <= bone; ++k)
+    {
+        if (list[k] == bone)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A foot lock node: its input with its feet held; the input as it is
+// without a block that fits. A foot whose bones lie past the skeleton
+// (the bytes changed since the open), or under a subset whose ankle is
+// not planned, is left as its input has it, its hold kept.
+void maniGraphEvaluateFootLock(const maniGraphEvaluation* e, uint32_t p, const uint8_t* record,
+                               maniPose* out)
+{
+    uint32_t d = maniLoadU32(record + 12);
+    const maniPose* input = maniGraphEvalInput(e, record, 0);
+    if (input == NULL)
+    {
+        maniGraphEvalNeutral(e, out, false);
+        return;
+    }
+    maniPoseCopy(out, input);
+    uint32_t* block = maniGraphNodeBlock(e->instance, p);
+    if (block == NULL)
+    {
+        return;
+    }
+    const maniSkeleton* skeleton = e->binding->skeleton;
+    uint32_t bones = maniSkeleton_GetBoneCount(skeleton);
+    uint32_t count = maniGraphEvalWord(e, d);
+    count = count < MANI_MAX_FEET ? count : MANI_MAX_FEET;
+    maniGraphLockFoot feet[MANI_MAX_FEET];
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        uint32_t f = d + maniGraphLockFeet + k * MANI_GRAPH_LOCKED_FOOT_WORDS;
+        const maniGraphValue* planted =
+            maniGraphEvalValue(e, maniGraphEvalWord(e, f + maniGraphLockedPlanted));
+        uint32_t leg[3] = {maniGraphEvalWord(e, f), maniGraphEvalWord(e, f + 1),
+                           maniGraphEvalWord(e, f + 2)};
+        bool inside = leg[0] < bones && leg[1] < bones && leg[2] < bones;
+        feet[k] = (maniGraphLockFoot){leg[0],
+                                      leg[1],
+                                      leg[2],
+                                      planted != NULL && planted->f[0] >= 0.5f,
+                                      inside && Planned(e, leg[2]),
+                                      Vector(e, maniGraphEvalWord(e, f + maniGraphLockedPole)),
+                                      Axis(e, f + maniGraphLockedHinge)};
+    }
+    maniVec3 position = Vector(e, maniGraphEvalWord(e, d + maniGraphLockPosition));
+    const maniGraphValue* rotation =
+        maniGraphEvalValue(e, maniGraphEvalWord(e, d + maniGraphLockRotation));
+    maniQuat turn = rotation != NULL ? maniQuatNormalize((maniQuat){rotation->f[0], rotation->f[1],
+                                                                    rotation->f[2], rotation->f[3]})
+                                     : (maniQuat){0.0f, 0.0f, 0.0f, 1.0f};
+    maniGraphLockPose(block, feet, count, maniGraphEvalScalar(e, d + maniGraphLockRelease),
+                      position, turn, skeleton, out);
 }

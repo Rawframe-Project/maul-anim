@@ -18,6 +18,17 @@
 // it reads is bounded (maniGraphWord).
 uint64_t maniGraphBlockWords(const maniGraph* g, uint32_t kind, uint32_t count, uint32_t data);
 
+// Node p's block's first word in an instance's machine words when its
+// block, as its kind and data size it now, fits in them; UINT32_MAX for
+// a kind without a block or a block that does not fit (the bytes changed
+// since the open). p is below the node count.
+uint32_t maniGraphFittingBlock(const maniGraph* g, uint32_t p);
+
+// Node p's block made over as its kind starts it: a machine's, a one-shot's,
+// an inertialization's, a motion matching, learned, spring, turn limit or
+// foot lock node's. block is the one maniGraphFittingBlock places.
+void maniGraphResetNodeBlock(const maniGraph* g, uint32_t p, uint32_t* block);
+
 // Checks the nodes, inputs and data of a graph whose other sections are
 // checked; the offsets are the sections' in the file. Gives the words of
 // every state machine's block in an instance.

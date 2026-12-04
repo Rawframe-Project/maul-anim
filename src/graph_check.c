@@ -13,6 +13,7 @@
 #include "graph_inertia.h"
 #include "graph_learned.h"
 #include "graph_learned_check.h"
+#include "graph_lock.h"
 #include "graph_machine_check.h"
 #include "graph_match.h"
 #include "graph_match_check.h"
@@ -488,8 +489,7 @@ static maniBuildResult CheckShotNode(const maniGraphSource* source, const maniGr
     return s->mask != NULL ? CheckMask(source, s->mask, node) : Outcome(mani_success);
 }
 
-// An inertialize node: an optional trigger, a known method, half-lives
-// as it wants them, a duration in seconds.
+// An inertialize node: an optional trigger, a known method, its half-lives and duration.
 static maniBuildResult CheckInertialize(const maniGraphSource* source, const maniGraphNodeSource* n,
                                         uint32_t node)
 {
@@ -632,8 +632,7 @@ static maniBuildResult CheckAim(const maniGraphSource* source, const maniGraphNo
               : maniGraphRefuse(maniBuildReasonNode, node, 0);
 }
 
-// The words of a chain node's limits: one limit per turning bone, or
-// none.
+// The words of a chain node's limits: one per turning bone, or none.
 static uint32_t ChainLimitWords(const maniGraphSource* source, const maniGraphNodeSource* n)
 {
     uint32_t bones[MANI_MAX_IK_CHAIN_BONES];
@@ -725,6 +724,7 @@ static maniBuildResult CheckFields(const maniGraphSource* source, const maniGrap
         return CheckChain(source, n, node);
     case maniGraphNodeFeet:
     case maniGraphNodeModify:
+    case maniGraphNodeFootLock:
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
         return maniCheckGraphBody(source, n, node);
@@ -796,7 +796,7 @@ static uint32_t BlockWords(const maniGraphSource* source, const maniGraphNodeSou
     case maniGraphNodeTurnLimit:
         return maniGraphTurnBlockWords(maniSkeleton_GetBoneCount(source->skeleton));
     default:
-        return 0;
+        return n->kind == maniGraphNodeFootLock ? MANI_GRAPH_LOCK_BLOCK_WORDS : 0u;
     }
 }
 

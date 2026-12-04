@@ -666,6 +666,9 @@ static void PutFields(Writer* w, const maniGraphSource* source, const maniGraphN
     case maniGraphNodeModify:
         maniGraphJsonPutModify(w, source, &n->modify);
         return;
+    case maniGraphNodeFootLock:
+        maniGraphJsonPutFootLock(w, source, &n->footLock);
+        return;
     case maniGraphNodeSelect:
     case maniGraphNodePose:
         maniGraphJsonPutText(w, ", ");
@@ -728,7 +731,8 @@ static const char* KindName(maniGraphNodeKind kind)
                                          "mirror",
                                          "turnLimit",
                                          "footPlacement",
-                                         "modify"};
+                                         "modify",
+                                         "footLock"};
     // The build refused any other kind.
     MANI_ASSERT(kind == maniGraphNodeSubgraph ||
                 (uint32_t)(kind - maniGraphNodeClip) < sizeof kKinds / sizeof kKinds[0]);

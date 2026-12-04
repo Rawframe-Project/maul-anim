@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// Aim solves of one pose, four at a time. Each solve's parent frame
-// comes from the root path shared with the solve before it as far as
-// their paths agree. A solve that aims one bone, without a cone, under
-// frames without a scale (a head's look-at, an eye) takes its turn and
+// Aim solves of one pose, four at a time. A group's parent frames are
+// composed on four lanes below the root path its solves share, each
+// product the scalar's (a scaled frame leaves the group to the walk
+// shared with the solve before it as far as their paths agree). A
+// solve that aims one bone, without a cone, under frames without a
+// scale (a head's look-at, an eye) takes its turn and
 // its correction on four lanes, one solve per lane, every operation the
 // scalar's in its order (src/ik_soa.h), so it gets the single solve's
 // bits. The binary64 shortest arc and the twist are taken by the scalar
@@ -374,6 +376,176 @@ MANI_NODISCARD static maniResult Valid(const maniSkeleton* skeleton, const maniA
     return mani_success;
 }
 
+// The path from the root to bone's parent, bottom first, into up; its
+// depth, or 0 for a root or a path deeper than MANI_IK_PATH_DEPTH.
+static uint32_t PathUp(const maniSkeleton* skeleton, uint32_t bone, uint32_t* up)
+{
+    uint32_t depth = 0;
+    for (uint32_t b = maniSkeletonParentInline(skeleton, bone); b != MANI_NO_BONE;
+         b = maniSkeletonParentInline(skeleton, b))
+    {
+        if (depth == MANI_IK_PATH_DEPTH)
+        {
+            return 0;
+        }
+        up[depth++] = b;
+    }
+    return depth;
+}
+
+// A group's paths: lane k's ith bone from the root is
+// up[k][depth[k] - 1 - i]; shared bones from the root are every lane's.
+typedef struct Paths
+{
+    uint32_t up[LANES][MANI_IK_PATH_DEPTH];
+    uint32_t depth[LANES];
+    uint32_t shared;
+    uint32_t deepest;
+} Paths;
+
+static uint32_t PathBone(const Paths* p, int k, uint32_t i)
+{
+    return p->up[k][p->depth[k] - 1 - i];
+}
+
+// Each lane's path read; false when one is a root's or too deep.
+MANI_NODISCARD static bool ReadPaths(const maniSkeleton* skeleton, const Group* g, Paths* p)
+{
+    p->deepest = 0;
+    p->shared = MANI_IK_PATH_DEPTH;
+    for (int k = 0; k < g->count; ++k)
+    {
+        p->depth[k] = PathUp(skeleton, g->solves[k]->bones[0], p->up[k]);
+        if (p->depth[k] == 0)
+        {
+            return false;
+        }
+        p->deepest = p->depth[k] > p->deepest ? p->depth[k] : p->deepest;
+        uint32_t i = 0;
+        while (i < p->shared && i < p->depth[k] && PathBone(p, k, i) == PathBone(p, 0, i))
+        {
+            ++i;
+        }
+        p->shared = i;
+    }
+    return true;
+}
+
+// The lanes' frames after i path bones, put as their parents' for the
+// lanes whose paths end there.
+static void EndPaths(Group* g, const Paths* p, uint32_t i, maniIkQ4 q, maniIkV4 o)
+{
+    float rotation[4][LANES];
+    float origin[3][LANES];
+    bool stored = false;
+    for (int k = 0; k < g->count; ++k)
+    {
+        if (p->depth[k] != i)
+        {
+            continue;
+        }
+        if (!stored)
+        {
+            maniIkStoreQuat(rotation, q);
+            maniIkStoreVec(origin, o);
+            stored = true;
+        }
+        g->parents[k] =
+            (maniIkFrame){.rotation = maniIkQuatAt(rotation, k), .origin = maniIkVecAt(origin, k)};
+    }
+}
+
+// Lane k's local at the ith bone of its path into the lanes' inputs, the
+// identity past its path's end; false when it has a scale.
+MANI_NODISCARD static bool PutPathLocal(const float* locals, const Group* g, const Paths* p, int k,
+                                        uint32_t i, float rotation[4][LANES],
+                                        float origin[3][LANES])
+{
+    maniIkFrame local = {.rotation = {0.0f, 0.0f, 0.0f, 1.0f}};
+    if (k < g->count && i < p->depth[k])
+    {
+        local = maniIkLocalAt(locals, PathBone(p, k, i));
+    }
+    maniIkPutQuat(rotation, k, local.rotation);
+    maniIkPutVec(origin, k, local.origin);
+    return !local.scaled;
+}
+
+// The lanes' parent frames: the paths' shared top composed once, then
+// every lane's path below it at once, each product maniIkMul's of
+// unscaled frames in its order, so each frame has the bits
+// maniIkParentModelShared gives it. False, the frames unset, when a
+// frame has a scale.
+MANI_NODISCARD static bool LaneParents(const float* locals, Group* g, const Paths* p)
+{
+    float rotation[4][LANES];
+    float origin[3][LANES];
+    uint32_t i = p->shared > 0 ? p->shared : 1;
+    bool unscaled = true;
+    if (p->shared > 0)
+    {
+        maniIkFrame top = maniIkLocalAt(locals, PathBone(p, 0, 0));
+        for (uint32_t j = 1; j < p->shared; ++j)
+        {
+            maniIkFrame local = maniIkLocalAt(locals, PathBone(p, 0, j));
+            top = maniIkMul(&top, &local);
+        }
+        unscaled = !top.scaled;
+        for (int k = 0; k < LANES; ++k)
+        {
+            maniIkPutQuat(rotation, k, top.rotation);
+            maniIkPutVec(origin, k, top.origin);
+        }
+    }
+    else
+    {
+        // Paths from different roots each start at their own.
+        for (int k = 0; k < LANES; ++k)
+        {
+            unscaled = PutPathLocal(locals, g, p, k, 0, rotation, origin) && unscaled;
+        }
+    }
+    maniIkQ4 q = maniIkLoadQuat(rotation);
+    maniIkV4 o = maniIkLoadVec(origin);
+    for (; unscaled; ++i)
+    {
+        EndPaths(g, p, i, q, o);
+        if (i == p->deepest)
+        {
+            return true;
+        }
+        for (int k = 0; k < LANES; ++k)
+        {
+            unscaled = PutPathLocal(locals, g, p, k, i, rotation, origin) && unscaled;
+        }
+        // maniIkMul: the origin under the frame so far, then the turn.
+        o = maniIkV4Add(o, maniIkQ4Rotate(q, maniIkLoadVec(origin)));
+        q = maniIkQ4Mul(q, maniIkLoadQuat(rotation));
+    }
+    return false;
+}
+
+// A group's parent frames: on the lanes when two or more solves have
+// paths without a scale, else walked solve by solve, sharing the cache.
+static void Parents(const maniPose* pose, const maniSkeleton* skeleton, Group* g,
+                    maniIkPathCache* cache)
+{
+    Paths paths;
+    if (g->count > 1 && ReadPaths(skeleton, g, &paths) &&
+        LaneParents(maniPoseLocalsRead(pose), g, &paths))
+    {
+        return;
+    }
+    for (int k = 0; k < g->count; ++k)
+    {
+        uint32_t bone = g->solves[k]->bones[0];
+        const maniIkFrame* cached =
+            maniIkPathCacheFind(cache, maniSkeletonParentInline(skeleton, bone));
+        g->parents[k] =
+            cached != NULL ? *cached : maniIkParentModelShared(pose, skeleton, bone, cache);
+    }
+}
+
 static MANI_NOINLINE maniResult SolveAimsWork(maniPose* pose, const maniSkeleton* skeleton,
                                               const maniAimSolve* solves, uint32_t count,
                                               bool* reachedOut)
@@ -398,12 +570,8 @@ static MANI_NOINLINE maniResult SolveAimsWork(maniPose* pose, const maniSkeleton
         for (int k = 0; k < g.count; ++k)
         {
             g.solves[k] = &solves[first + (uint32_t)k];
-            uint32_t bone = g.solves[k]->bones[0];
-            const maniIkFrame* cached =
-                maniIkPathCacheFind(&cache, maniSkeletonParentInline(skeleton, bone));
-            g.parents[k] =
-                cached != NULL ? *cached : maniIkParentModelShared(pose, skeleton, bone, &cache);
         }
+        Parents(pose, skeleton, &g, &cache);
         g.first = Gather(pose, &g);
         Solve(pose, skeleton, &g, reachedOut != NULL ? &reachedOut[first] : NULL);
     }

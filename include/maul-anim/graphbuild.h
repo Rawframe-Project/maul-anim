@@ -696,6 +696,44 @@ extern "C"
         uint32_t count;
     } maniGraphModifyNodeSource;
 
+    // A foot of a foot lock node: its leg (hip, knee and ankle, each an
+    // ancestor of the next); its planted parameter (a float, the foot
+    // planted while it is at least 0.5, which the host may feed from a
+    // clip's curve through maniGraphInstance_EvaluateCurves); its pole (a
+    // vec3 parameter, MANI_NO_PARAMETER for none) and hinge (finite) as
+    // a two-bone node's.
+    typedef struct maniGraphLockedFootSource
+    {
+        uint32_t hip;
+        uint32_t knee;
+        uint32_t ankle;
+        uint32_t planted;
+        uint32_t pole;
+        maniVec3 hinge;
+    } maniGraphLockedFootSource;
+
+    // A foot lock node: one input, a pose of the skeleton (not
+    // differences), given with its feet (1 to MANI_MAX_FEET) held. As a
+    // foot is planted its ankle's model origin and rotation are kept in
+    // the world, through the character's placement (position, a vec3
+    // parameter, and rotation, a quat parameter, the model's place in the
+    // world; MANI_NO_PARAMETER for the model's origin and no turn), and
+    // its leg solved onto them while it stays planted; when it lifts the
+    // hold fades over release seconds (a number at least 0, or a float
+    // parameter, below 0 read as 0), and a foot planted again while
+    // fading is held where the fade had it. The reset trigger
+    // (MANI_NO_PARAMETER for none), a seek above the node and an update
+    // that does not reach it drop every hold.
+    typedef struct maniGraphFootLockNodeSource
+    {
+        const maniGraphLockedFootSource* feet;
+        uint32_t count;
+        maniGraphScalar release;
+        uint32_t reset;
+        uint32_t position;
+        uint32_t rotation;
+    } maniGraphFootLockNodeSource;
+
     typedef struct maniGraphSource maniGraphSource;
 
     // Where a blend space reads its position: a vec2 parameter, or when
@@ -788,6 +826,7 @@ extern "C"
             maniGraphSubgraphNodeSource subgraph;
             maniGraphFeetNodeSource feet;
             maniGraphModifyNodeSource modify;
+            maniGraphFootLockNodeSource footLock;
         };
     } maniGraphNodeSource;
 

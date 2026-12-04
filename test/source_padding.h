@@ -467,6 +467,13 @@ static const TestField kFieldsGraphFootSource[] = {
     TEST_FIELD(maniGraphFootSource, weight.value),
 };
 
+static const TestField kFieldsGraphLockedFootSource[] = {
+    TEST_FIELD(maniGraphLockedFootSource, hip),     TEST_FIELD(maniGraphLockedFootSource, knee),
+    TEST_FIELD(maniGraphLockedFootSource, ankle),   TEST_FIELD(maniGraphLockedFootSource, planted),
+    TEST_FIELD(maniGraphLockedFootSource, pole),    TEST_FIELD(maniGraphLockedFootSource, hinge.x),
+    TEST_FIELD(maniGraphLockedFootSource, hinge.y), TEST_FIELD(maniGraphLockedFootSource, hinge.z),
+};
+
 static const TestField kFieldsGraphModifierSource_copy[] = {
     TEST_FIELD(maniGraphModifierSource, kind),
     TEST_FIELD(maniGraphModifierSource, weight.parameter),
@@ -737,6 +744,19 @@ static const TestField kFieldsGraphNodeSource_modify[] = {
     TEST_FIELD(maniGraphNodeSource, inputs),
     TEST_FIELD(maniGraphNodeSource, modify.modifiers),
     TEST_FIELD(maniGraphNodeSource, modify.count),
+};
+
+static const TestField kFieldsGraphNodeSource_footLock[] = {
+    TEST_FIELD(maniGraphNodeSource, kind),
+    TEST_FIELD(maniGraphNodeSource, inputCount),
+    TEST_FIELD(maniGraphNodeSource, inputs),
+    TEST_FIELD(maniGraphNodeSource, footLock.feet),
+    TEST_FIELD(maniGraphNodeSource, footLock.count),
+    TEST_FIELD(maniGraphNodeSource, footLock.release.parameter),
+    TEST_FIELD(maniGraphNodeSource, footLock.release.value),
+    TEST_FIELD(maniGraphNodeSource, footLock.reset),
+    TEST_FIELD(maniGraphNodeSource, footLock.position),
+    TEST_FIELD(maniGraphNodeSource, footLock.rotation),
 };
 
 static const TestField kFieldsGraphNodeSource_inertialize[] = {

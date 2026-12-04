@@ -24,7 +24,8 @@
 // node as its source's comment says, its scalars refused by place: foot
 // k's weight k, then its drop, tilt and soften. A modify node as its
 // source's comment says, a modifier refused with its index in other,
-// its weights by place.
+// its weights by place. A foot lock node likewise, a foot refused with
+// its index, its release as scalar 0.
 maniBuildResult maniCheckGraphBody(const maniGraphSource* source, const maniGraphNodeSource* n,
                                    uint32_t node);
 
