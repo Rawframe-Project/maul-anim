@@ -80,6 +80,7 @@ ik_two_bone: ik_frame
 ik_batch: fpenv ik_frame ik_lanes ik_soa ik_two_bone pose_memory simd skeleton_view vecmath
 ik_soa: simd
 ik_frame: decompose ik_lanes pose_memory skeleton_view vecmath
+ik_feet: fpenv ik_frame ik_two_bone scalar skeleton_view vecmath
 ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath
 ik_limit: scalar vecmath
 ik_chain: ik_frame ik_limit skeleton_view vecmath
@@ -171,7 +172,7 @@ root_motion_build: allocator bytes clip_file quat64
 clip_build: allocator builder bytes clip_file container fpenv invariant quat64 root_motion root_motion_build skeleton_view
 graph_check: allocator container graph_body_check graph_file graph_inertia graph_learned graph_learned_check graph_machine_check graph_match graph_match_check graph_space_check graph_spring graph_turn ik_chain ik_frame invariant mirror_view retarget_view sort text vecmath
 graph_space_check: exact graph_file
-graph_body_check: body_ik graph_file
+graph_body_check: body_ik graph_file ik_feet
 graph_machine_check: bytes graph_file sort text
 graph_match_check: graph_match
 exact:

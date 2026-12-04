@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// The IK nodes' JSON form, read and written: bones by name,
+// The IK and foot placement nodes' JSON form, read and written: bones
+// by name,
 // goal and pole parameters by name, axes as [x, y, z], twist, soften,
 // cone and weight as numbers or {"parameter": name}. Offline.
 
@@ -33,8 +34,17 @@ MANI_NODISCARD bool maniGraphJsonTwoBone(maniGraphReader* r, const maniGraphScop
 MANI_NODISCARD bool maniGraphJsonAim(maniGraphReader* r, const maniGraphScope* scope,
                                      const uint32_t* members, maniGraphAimNodeSource* s);
 
-// A two-bone or aim node's members after its inputs: the shares and the
-// pole when it has them, every other member always.
+// A foot placement node's members (in the order kind, inputs, pelvis,
+// feet, up, drop, tilt, soften) into s: up [0, 1, 0], drop and tilt 0,
+// soften 1 when left out. Feet are a list of 1 to MANI_MAX_FEET objects
+// of members hip, knee, ankle and ground, and normal, pole, hinge and
+// weight (none, none, zero and 1 when left out).
+MANI_NODISCARD bool maniGraphJsonFeet(maniGraphReader* r, const maniGraphScope* scope,
+                                      const uint32_t* members, maniGraphFeetNodeSource* s);
+
+// A two-bone, aim or foot placement node's members after its inputs:
+// the shares, poles and normals when it has them, a hinge unless zero,
+// every other member always.
 void maniGraphJsonPutIk(maniGraphWriter* w, const maniGraphSource* source,
                         const maniGraphNodeSource* n);
 

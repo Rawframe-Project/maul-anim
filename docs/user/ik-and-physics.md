@@ -24,6 +24,7 @@ maniResult solved = maniPose_SolveTwoBone(pose, &skeleton, &reach, &reached);
 |---|---|
 | `maniPose_SolveTwoBone` | legs and arms: a two-bone chain bent toward a goal, its knee or elbow toward a pole |
 | `maniPose_SolveTwoBones` | a character's limbs at once: several two-bone chains of one pose, each with the single solve's result, in fewer instructions a chain; no chain may turn a bone on another's root path |
+| `maniPose_PlaceFeet` | slopes, steps and stairs: each foot raised or lowered by the ground's height below it (from the program's rays), the pelvis dropped so the lowest foot reaches, the legs solved, each foot keeping the rotation the animation gave it and turned toward the ground's normal within a tilt |
 | `maniPose_SolveAim` | heads, eyes, weapons: a bone, or a chain of up to `MANI_MAX_AIM_BONES` sharing the turn, aimed at a goal, within an optional cone |
 | `maniPose_SolveCcd`, `maniPose_SolveFabrik` | tails, spines, tentacles: chains of up to 32 bones, with cone, twist and hinge limits per bone |
 | `maniPose_SolveBodyXpbd` | a whole body: several effectors with goals at once, bones with stiffness and limits, the top pinned or free; fast enough for every frame |
@@ -34,6 +35,8 @@ A pole never makes the chain flip as it crosses the goal line, and a solve on it
 Full-body solves take a description (`maniBodySolve`: a top bone, effectors with goals, weights and strengths, per-bone settings) and scratch memory of `maniSkeleton_GetBodyIkScratchSize` bytes. A 22-bone humanoid with hands, feet and head as effectors takes about 36 microseconds at 8 XPBD iterations on a desktop core; the same with SDLS takes over a millisecond.
 
 The graph's IK nodes read their goals from vec3 and quat parameters the program sets from its world each frame. A turn limit node above them bounds how fast bones may turn, which hides the snap when a pole or goal jumps.
+
+A foot placement node (`footPlacement`) does what `maniPose_PlaceFeet` does on its input: each foot's ground point and normal are vec3 parameters the program fills from a ray down from the foot, a normal left unset or of length 0 reads as flat ground, and its drop, tilt, soften and each foot's weight are numbers or float parameters, clamped to their ranges. Fading a foot's weight to 0 as it lifts keeps a swinging foot where the animation has it.
 
 ## Bone modifiers
 

@@ -659,6 +659,7 @@ static void PutFields(Writer* w, const maniGraphSource* source, const maniGraphN
     case maniGraphNodeFabrik:
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
+    case maniGraphNodeFeet:
         PutIkNode(w, source, n);
         return;
     case maniGraphNodeSelect:
@@ -721,7 +722,8 @@ static const char* KindName(maniGraphNodeKind kind)
                                          "bodyXpbd",
                                          "bodySdls",
                                          "mirror",
-                                         "turnLimit"};
+                                         "turnLimit",
+                                         "footPlacement"};
     // The build refused any other kind.
     MANI_ASSERT(kind == maniGraphNodeSubgraph ||
                 (uint32_t)(kind - maniGraphNodeClip) < sizeof kKinds / sizeof kKinds[0]);

@@ -176,6 +176,10 @@ extern "C"
         // rotation turned from the node's last output toward the input's
         // by no more than a speed allows.
         maniGraphNodeTurnLimit = 25,
+        // A foot placement node: its input with its feet placed on the
+        // ground its parameters give, the pelvis lowered so the lowest
+        // foot reaches and each foot turned toward its ground's normal.
+        maniGraphNodeFeet = 26,
     };
 
 // The most steps of its model a learned node takes in one update: a

@@ -53,6 +53,28 @@ static uint32_t PutAim(uint8_t* d, uint32_t at, const maniGraphAimNodeSource* s)
         d, maniGraphPutScalar(d, maniGraphPutScalar(d, at, s->twist), s->cone), s->weight);
 }
 
+// A foot placement node's words: its count, pelvis, up and scalars,
+// then each foot's bones, parameters, hinge and weight, with zeros for
+// the feet past the count.
+static uint32_t PutFeet(uint8_t* d, uint32_t at, const maniGraphFeetNodeSource* s)
+{
+    const uint32_t head[2] = {s->count, s->pelvis};
+    const float up[3] = {s->up.x, s->up.y, s->up.z};
+    at = maniGraphPutFloats(d, maniGraphPutWords(d, at, head, 2), up, 3);
+    at = maniGraphPutScalar(d, maniGraphPutScalar(d, maniGraphPutScalar(d, at, s->drop), s->tilt),
+                            s->soften);
+    for (uint32_t k = 0; k < MANI_MAX_FEET; ++k)
+    {
+        const maniGraphFootSource none = {0, 0, 0, 0, 0, 0, {0.0f, 0.0f, 0.0f}, {0, 0.0f}};
+        const maniGraphFootSource* f = k < s->count ? &s->feet[k] : &none;
+        const uint32_t words[6] = {f->hip, f->knee, f->ankle, f->ground, f->normal, f->pole};
+        const float hinge[3] = {f->hinge.x, f->hinge.y, f->hinge.z};
+        at = maniGraphPutFloats(d, maniGraphPutWords(d, at, words, 6), hinge, 3);
+        at = maniGraphPutScalar(d, at, f->weight);
+    }
+    return at;
+}
+
 // A limit's kind and numbers, the words its kind leaves unused 0.
 static uint32_t PutLimit(uint8_t* d, uint32_t at, const maniJointLimit* l)
 {
@@ -117,7 +139,8 @@ static uint32_t PutBody(uint8_t* d, uint32_t at, const maniGraphBodyNodeSource* 
     return at;
 }
 
-// An IK node's words (kinds two-bone to full-body SDLS), by its kind.
+// An IK node's words (kinds two-bone to full-body SDLS, and foot
+// placement), by its kind.
 uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* d, uint32_t at,
                         const maniGraphNodeSource* node)
 {
@@ -127,6 +150,8 @@ uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* d, uint32_t at,
         return PutTwoBone(d, at, &node->twoBone);
     case maniGraphNodeAim:
         return PutAim(d, at, &node->aim);
+    case maniGraphNodeFeet:
+        return PutFeet(d, at, &node->feet);
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
         return PutBody(d, at, &node->body);
