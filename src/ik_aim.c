@@ -12,6 +12,8 @@
 // bones above it turned; the last turns what is left, so it ends aimed.
 // A cone bends the goal onto its edge first.
 
+#include "ik_aim.h"
+
 #include "fpenv.h"
 #include "ik_frame.h"
 #include "ik_lanes.h"
@@ -121,17 +123,13 @@ static maniVec3 Coned(const maniAimSolve* s, const maniIkFrame* aiming, bool* in
     return maniVec3Add(o, maniVec3Scale(d, maniIkLength(t)));
 }
 
-static maniResult Check(const maniPose* pose, const maniSkeleton* skeleton, const maniAimSolve* s)
+maniResult maniAimCheck(const maniSkeleton* skeleton, const maniAimSolve* s)
 {
-    if (pose == NULL || !maniSkeletonValid(skeleton) || s == NULL)
-    {
-        return mani_errorInvalid;
-    }
     if (s->count > MANI_MAX_AIM_BONES)
     {
         return mani_errorLimit;
     }
-    if (!maniIkPoseUsable(pose, skeleton) || s->count == 0)
+    if (s->count == 0)
     {
         return mani_errorInvalid;
     }
@@ -155,16 +153,11 @@ static maniResult Check(const maniPose* pose, const maniSkeleton* skeleton, cons
     return valid ? mani_success : mani_errorInvalid;
 }
 
-static MANI_NOINLINE maniResult SolveAimWork(maniPose* pose, const maniSkeleton* skeleton,
-                                             const maniAimSolve* solve, bool* reachedOut)
+void maniAimSolveUnder(maniPose* pose, const maniSkeleton* skeleton, const maniAimSolve* solve,
+                       const maniIkFrame* given, bool* reachedOut)
 {
-    maniResult checked = Check(pose, skeleton, solve);
-    if (checked != mani_success)
-    {
-        return checked;
-    }
     uint32_t last = solve->bones[solve->count - 1];
-    maniIkFrame parent = maniIkParentModel(pose, skeleton, solve->bones[0]);
+    maniIkFrame parent = *given;
     maniIkFrame local = maniIkLocal(pose, solve->bones[0]);
     maniIkFrame frame = maniIkMul(&parent, &local);
     maniIkFrame below = maniIkBelow(pose, skeleton, solve->bones[0], last);
@@ -220,6 +213,30 @@ static MANI_NOINLINE maniResult SolveAimWork(maniPose* pose, const maniSkeleton*
     {
         *reachedOut = aimed && inside && solve->weight >= 1.0f;
     }
+}
+
+static MANI_NOINLINE maniResult SolveAimWork(maniPose* pose, const maniSkeleton* skeleton,
+                                             const maniAimSolve* solve, bool* reachedOut)
+{
+    if (pose == NULL || !maniSkeletonValid(skeleton) || solve == NULL)
+    {
+        return mani_errorInvalid;
+    }
+    if (solve->count > MANI_MAX_AIM_BONES)
+    {
+        return mani_errorLimit;
+    }
+    if (!maniIkPoseUsable(pose, skeleton))
+    {
+        return mani_errorInvalid;
+    }
+    maniResult checked = maniAimCheck(skeleton, solve);
+    if (checked != mani_success)
+    {
+        return checked;
+    }
+    maniIkFrame parent = maniIkParentModel(pose, skeleton, solve->bones[0]);
+    maniAimSolveUnder(pose, skeleton, solve, &parent, reachedOut);
     return mani_success;
 }
 
