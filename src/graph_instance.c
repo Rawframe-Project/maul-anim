@@ -807,17 +807,30 @@ static uint32_t SavedBlockValid(const maniGraphBinding* binding, uint32_t p,
                                 const maniGraphMachine* m, const uint8_t* b, const uint8_t* block)
 {
     const maniGraph* graph = &binding->graph;
-    maniGraphInertia node = InertiaAt(graph, p);
-    uint32_t kind = Kind(graph, p);
-    return m->states > 0                      ? maniGraphSavedBlockValid(m, block)
-           : kind == maniGraphNodeInertialize ? maniGraphSavedInertiaValid(block, &node)
-           : kind == maniGraphNodeMatch       ? SavedMatchValid(binding, p, b, block)
-           : kind == maniGraphNodeSpring      ? SavedSpringValid(binding, p, block)
-           : kind == maniGraphNodeTurnLimit
-               ? maniGraphSavedTurnValid(block, graph->skeletonBoneCount)
-           : kind == maniGraphNodeFootLock ? maniGraphSavedLockValid(block)
-           : kind == maniGraphNodeLearned  ? SavedLearnedValid(binding, p, block)
-                                           : maniGraphSavedShotValid(block);
+    if (m->states > 0)
+    {
+        return maniGraphSavedBlockValid(m, block);
+    }
+    switch (Kind(graph, p))
+    {
+    case maniGraphNodeInertialize:
+    {
+        maniGraphInertia node = InertiaAt(graph, p);
+        return maniGraphSavedInertiaValid(block, &node);
+    }
+    case maniGraphNodeMatch:
+        return SavedMatchValid(binding, p, b, block);
+    case maniGraphNodeSpring:
+        return SavedSpringValid(binding, p, block);
+    case maniGraphNodeTurnLimit:
+        return maniGraphSavedTurnValid(block, graph->skeletonBoneCount);
+    case maniGraphNodeFootLock:
+        return maniGraphSavedLockValid(block);
+    case maniGraphNodeLearned:
+        return SavedLearnedValid(binding, p, block);
+    default:
+        return maniGraphSavedShotValid(block);
+    }
 }
 
 // Every node's block in a saved state, the blocks starting at at.
