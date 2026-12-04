@@ -368,7 +368,7 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
     float* models = Models(pose);
     const uint8_t* parents = maniSkeletonSection(skeleton, maniSkeletonParents);
     float local[kModelFloats][4];
-    manif4 held[4];
+    manif4 held[4] = {maniF4Zero(), maniF4Zero(), maniF4Zero(), maniF4Zero()};
     uint32_t heldBone = MANI_NO_BONE;
     for (uint32_t bone = 0; bone < pose->boneCount; ++bone)
     {
