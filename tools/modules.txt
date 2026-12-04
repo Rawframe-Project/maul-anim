@@ -101,6 +101,7 @@ retarget_view: retarget_file view
 retarget: bytes container fpenv retarget_file retarget_view view
 retarget_pose: bytes fpenv pose_memory retarget_file retarget_view skeleton_view vecmath
 retarget_motion: bytes retarget_file retarget_view vecmath
+retarget_roles: fpenv skeleton_view
 retarget_build: allocator builder bytes container fpenv ik_chain retarget_file skeleton_view vecmath
 clip_bake: allocator builder bytes clip_build clip_file clip_view root_motion_build vecmath
 retarget_bake: clip_bake clip_view fpenv retarget_file retarget_motion retarget_view skeleton_view vecmath
