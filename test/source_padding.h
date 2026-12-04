@@ -438,6 +438,35 @@ static const TestField kFieldsGraphEffectorSource[] = {
     TEST_FIELD(maniGraphEffectorSource, pullChain),
 };
 
+static const TestField kFieldsGraphFeetNodeSource[] = {
+    TEST_FIELD(maniGraphFeetNodeSource, pelvis),
+    TEST_FIELD(maniGraphFeetNodeSource, up.x),
+    TEST_FIELD(maniGraphFeetNodeSource, up.y),
+    TEST_FIELD(maniGraphFeetNodeSource, up.z),
+    TEST_FIELD(maniGraphFeetNodeSource, feet),
+    TEST_FIELD(maniGraphFeetNodeSource, count),
+    TEST_FIELD(maniGraphFeetNodeSource, drop.parameter),
+    TEST_FIELD(maniGraphFeetNodeSource, drop.value),
+    TEST_FIELD(maniGraphFeetNodeSource, tilt.parameter),
+    TEST_FIELD(maniGraphFeetNodeSource, tilt.value),
+    TEST_FIELD(maniGraphFeetNodeSource, soften.parameter),
+    TEST_FIELD(maniGraphFeetNodeSource, soften.value),
+};
+
+static const TestField kFieldsGraphFootSource[] = {
+    TEST_FIELD(maniGraphFootSource, hip),
+    TEST_FIELD(maniGraphFootSource, knee),
+    TEST_FIELD(maniGraphFootSource, ankle),
+    TEST_FIELD(maniGraphFootSource, ground),
+    TEST_FIELD(maniGraphFootSource, normal),
+    TEST_FIELD(maniGraphFootSource, pole),
+    TEST_FIELD(maniGraphFootSource, hinge.x),
+    TEST_FIELD(maniGraphFootSource, hinge.y),
+    TEST_FIELD(maniGraphFootSource, hinge.z),
+    TEST_FIELD(maniGraphFootSource, weight.parameter),
+    TEST_FIELD(maniGraphFootSource, weight.value),
+};
+
 static const TestField kFieldsGraphInertializeNodeSource[] = {
     TEST_FIELD(maniGraphInertializeNodeSource, trigger),
     TEST_FIELD(maniGraphInertializeNodeSource, method),
@@ -623,6 +652,24 @@ static const TestField kFieldsGraphNodeSource_clip[] = {
     TEST_FIELD(maniGraphNodeSource, clip.speed.value),
     TEST_FIELD(maniGraphNodeSource, clip.loop),
     TEST_FIELD(maniGraphNodeSource, clip.flags),
+};
+
+static const TestField kFieldsGraphNodeSource_feet[] = {
+    TEST_FIELD(maniGraphNodeSource, kind),
+    TEST_FIELD(maniGraphNodeSource, inputCount),
+    TEST_FIELD(maniGraphNodeSource, inputs),
+    TEST_FIELD(maniGraphNodeSource, feet.pelvis),
+    TEST_FIELD(maniGraphNodeSource, feet.up.x),
+    TEST_FIELD(maniGraphNodeSource, feet.up.y),
+    TEST_FIELD(maniGraphNodeSource, feet.up.z),
+    TEST_FIELD(maniGraphNodeSource, feet.feet),
+    TEST_FIELD(maniGraphNodeSource, feet.count),
+    TEST_FIELD(maniGraphNodeSource, feet.drop.parameter),
+    TEST_FIELD(maniGraphNodeSource, feet.drop.value),
+    TEST_FIELD(maniGraphNodeSource, feet.tilt.parameter),
+    TEST_FIELD(maniGraphNodeSource, feet.tilt.value),
+    TEST_FIELD(maniGraphNodeSource, feet.soften.parameter),
+    TEST_FIELD(maniGraphNodeSource, feet.soften.value),
 };
 
 static const TestField kFieldsGraphNodeSource_inertialize[] = {

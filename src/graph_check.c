@@ -724,6 +724,7 @@ static maniBuildResult CheckFields(const maniGraphSource* source, const maniGrap
     case maniGraphNodeCcd:
     case maniGraphNodeFabrik:
         return CheckChain(source, n, node);
+    case maniGraphNodeFeet:
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
         return maniCheckGraphBody(source, n, node);

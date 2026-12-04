@@ -1,0 +1,18 @@
+{
+  "format": "maul-anim graph",
+  "version": 1,
+  "parameters": [
+    {"name": "body", "type": "pose"},
+    {"name": "groundL", "type": "vec3", "default": [-0.1, 0, 0]},
+    {"name": "groundR", "type": "vec3", "default": [0.1, 0, 0]},
+    {"name": "normalL", "type": "vec3"},
+    {"name": "drop", "type": "float", "default": 0.3},
+    {"name": "weightL", "type": "float", "default": 1},
+    {"name": "lean", "type": "bool"}
+  ],
+  "nodes": [
+    {"kind": "pose", "parameter": "body"},
+    {"kind": "footPlacement", "inputs": [0], "pelvis": "pelvis", "feet": [{"hip": "hipL", "knee": "kneeL", "ankle": "ankleL", "ground": "groundL", "normal": "normalL", "weight": {"parameter": "weightL"}}, {"hip": "hipR", "knee": "kneeR", "ankle": "ankleR", "ground": "groundR"}], "up": [0, 1, 0], "drop": {"parameter": "drop"}, "tilt": 0.5}
+  ],
+  "output": 1
+}

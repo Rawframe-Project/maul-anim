@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANI_GRAPH_FORMAT_VERSION 7u
+#define MANI_GRAPH_FORMAT_VERSION 8u
 #define MANI_GRAPH_SECTIONS       15u
 
 enum
@@ -230,6 +230,30 @@ enum
     maniGraphAimTwist = 28,
     maniGraphAimCone = 30,
     maniGraphAimWeight = 32,
+};
+
+// A foot placement node's data words (11 and MANI_GRAPH_FOOT_WORDS for
+// each of MANI_MAX_FEET feet): its foot count and pelvis, its up
+// (three binary32), its drop, tilt and soften as scalars, then
+// MANI_MAX_FEET feet of MANI_GRAPH_FOOT_WORDS each, those past the count
+// 0: a foot's hip, knee and ankle, its ground, normal and pole
+// parameters (the normal and pole MANI_NO_PARAMETER for none), its hinge
+// (three binary32) and its weight as a scalar.
+#define MANI_GRAPH_FOOT_WORDS 11u
+#define MANI_GRAPH_FEET_WORDS 99u
+enum
+{
+    maniGraphFeetPelvis = 1,
+    maniGraphFeetUp = 2,
+    maniGraphFeetDrop = 5,
+    maniGraphFeetTilt = 7,
+    maniGraphFeetSoften = 9,
+    maniGraphFeetFeet = 11,
+    maniGraphFootGround = 3,
+    maniGraphFootNormal = 4,
+    maniGraphFootPole = 5,
+    maniGraphFootHinge = 6,
+    maniGraphFootWeight = 9,
 };
 
 // A chain IK node's data words: its root and end bones, its goal (a

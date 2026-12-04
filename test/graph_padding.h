@@ -159,6 +159,10 @@ static inline void GraphPadNode(GraphPad* pad, maniGraphNodeSource* n)
     case maniGraphNodeBodySdls:
         TEST_PAD(n, 1, kFieldsGraphNodeSource_body, pad->pattern);
         break;
+    case maniGraphNodeFeet:
+        TEST_PAD(n, 1, kFieldsGraphNodeSource_feet, pad->pattern);
+        GRAPH_PAD(pad, maniGraphFootSource, n->feet.feet, n->feet.count, kFieldsGraphFootSource);
+        break;
     case maniGraphNodeTurnLimit:
         TEST_PAD(n, 1, kFieldsGraphNodeSource_turnLimit, pad->pattern);
         n->turnLimit.mask = GraphPadMask(pad, n->turnLimit.mask);
