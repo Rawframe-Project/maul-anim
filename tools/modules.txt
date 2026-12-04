@@ -82,6 +82,7 @@ ik_soa: simd
 ik_frame: decompose ik_lanes pose_memory skeleton_view vecmath
 ik_feet: fpenv ik_frame ik_two_bone scalar skeleton_view vecmath
 ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath
+ik_aim_batch: fpenv ik_aim ik_frame ik_lanes ik_soa pose_memory simd skeleton_view vecmath
 ik_limit: scalar vecmath
 ik_chain: ik_frame ik_limit skeleton_view vecmath
 ik_ccd: fpenv ik_chain ik_frame scalar vecmath
