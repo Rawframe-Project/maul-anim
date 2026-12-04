@@ -310,27 +310,36 @@ static void LocalLanes(const float* group, uint32_t first, float out[kModelFloat
     maniF4Store(out[11], maniF4Load(g + 2 * kGroupBones));
 }
 
-// maniAffineMul of a parent's model and lane k's local into to, a column
-// at a time: each column the parent's three columns times the local's
-// entries, summed in the scalar's order, the translation's then plus the
-// parent's. The fourth lane of each column is not kept. The last bone's
-// translation goes through a copy, so no store passes the models' end.
-static void Compose(const float* parent, const float local[kModelFloats][4], int k, float* to,
-                    bool last)
+// A model's three columns and translation on four lanes, loaded from its
+// twelve floats; the fourth lane of each is not used.
+static void Columns(const float* model, manif4 a[4])
 {
-    manif4 a0 = maniF4Load(parent);
-    manif4 a1 = maniF4Load(parent + 3);
-    manif4 a2 = maniF4Load(parent + 6);
-    manif4 a3 = maniF4Load(parent + 8);
-    a3 = MANI_F4_SHUFFLE(a3, 1, 2, 3, 3);
-    manif4 c[4];
+    a[0] = maniF4Load(model);
+    a[1] = maniF4Load(model + 3);
+    a[2] = maniF4Load(model + 6);
+    a[3] = MANI_F4_SHUFFLE(maniF4Load(model + 8), 1, 2, 3, 3);
+}
+
+// maniAffineMul of a parent's columns a and lane k's local into c, a
+// column at a time: each column the parent's three columns times the
+// local's entries, summed in the scalar's order, the translation's then
+// plus the parent's.
+static void Compose(const manif4 a[4], const float local[kModelFloats][4], int k, manif4 c[4])
+{
     for (int j = 0; j < 4; ++j)
     {
-        c[j] = maniF4Add(maniF4Add(maniF4Mul(a0, maniF4Set1(local[3 * j][k])),
-                                   maniF4Mul(a1, maniF4Set1(local[3 * j + 1][k]))),
-                         maniF4Mul(a2, maniF4Set1(local[3 * j + 2][k])));
+        c[j] = maniF4Add(maniF4Add(maniF4Mul(a[0], maniF4Set1(local[3 * j][k])),
+                                   maniF4Mul(a[1], maniF4Set1(local[3 * j + 1][k]))),
+                         maniF4Mul(a[2], maniF4Set1(local[3 * j + 2][k])));
     }
-    c[3] = maniF4Add(c[3], a3);
+    c[3] = maniF4Add(c[3], a[3]);
+}
+
+// Columns c into a model's twelve floats at to, each store's fourth lane
+// overwritten by the next. The last bone's translation goes through a
+// copy, so no store passes the models' end.
+static void StoreColumns(const manif4 c[4], float* to, bool last)
+{
     maniF4Store(to, c[0]);
     maniF4Store(to + 3, c[1]);
     maniF4Store(to + 6, c[2]);
@@ -347,6 +356,8 @@ static void Compose(const float* parent, const float local[kModelFloats][4], int
 // The model pass: each bone's local matrix taken four bones at a time,
 // then composed onto its parent's model, the parent's columns on four
 // lanes. Every entry is the scalar maniAffineFromTrs and maniAffineMul's.
+// A parent composed just before its child is taken from the registers,
+// not loaded back across the overlapping stores that wrote it.
 MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkeleton* skeleton)
 {
     if (!maniPoseMatches(pose, skeleton) || pose->difference != 0)
@@ -357,6 +368,8 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
     float* models = Models(pose);
     const uint8_t* parents = maniSkeletonSection(skeleton, maniSkeletonParents);
     float local[kModelFloats][4];
+    manif4 held[4];
+    uint32_t heldBone = MANI_NO_BONE;
     for (uint32_t bone = 0; bone < pose->boneCount; ++bone)
     {
         int k = (int)(bone % 4u);
@@ -373,6 +386,12 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
             {
                 to[i] = local[i][k];
             }
+            for (int j = 0; j < 4; ++j)
+            {
+                held[j] =
+                    maniF4Set(local[3 * j][k], local[3 * j + 1][k], local[3 * j + 2][k], 0.0f);
+            }
+            heldBone = bone;
             continue;
         }
         // Opening the skeleton checked depth-first order, but the bytes
@@ -383,7 +402,18 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
             pose->modelCurrent = 0;
             return mani_errorFormat;
         }
-        Compose(models + (size_t)parent * kModelFloats, local, k, to, bone + 1 == pose->boneCount);
+        manif4 columns[4];
+        if (parent == heldBone)
+        {
+            memcpy(columns, held, sizeof columns);
+        }
+        else
+        {
+            Columns(models + (size_t)parent * kModelFloats, columns);
+        }
+        Compose(columns, local, k, held);
+        heldBone = bone;
+        StoreColumns(held, to, bone + 1 == pose->boneCount);
     }
     pose->modelCurrent = 1;
     return mani_success;
