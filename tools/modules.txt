@@ -30,7 +30,7 @@ pose_memory:
 additive: blend_groups fpenv pose_memory vecmath
 blend_groups:
 blend_lanes: pose_memory simd
-blend: blend_groups blend_lanes fpenv pose_memory skeleton_view
+blend: blend_groups blend_lanes fpenv invariant pose_memory skeleton_view
 mask: fpenv skeleton_view
 skin_file:
 skin: bytes container fpenv pose_memory skin_file skin_view vecmath
