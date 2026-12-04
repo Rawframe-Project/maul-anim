@@ -308,8 +308,7 @@ static void TestPlainStrings(void)
 static void TestEscapedKeys(void)
 {
     maniJson json;
-    const char* text =
-        "{\"n\\u0061me\":1,\"name2\":2,\"x\\\"\":3,\"plain\":\"a\\nb\"}";
+    const char* text = "{\"n\\u0061me\":1,\"name2\":2,\"x\\\"\":3,\"plain\":\"a\\nb\"}";
     CHECK(Read(text, &json).result == mani_success, "escaped keys read");
     uint32_t one = maniJsonFind(&json, 0, "name", 4);
     CHECK(one != MANI_JSON_NONE && json.values[one - 1].escaped == 1, "found through its escape");

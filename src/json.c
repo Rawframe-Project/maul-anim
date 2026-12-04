@@ -594,7 +594,15 @@ uint32_t maniJsonFind(const maniJson* json, uint32_t object, const char* name, s
     uint32_t key = object + 1;
     for (uint32_t m = 0; m < json->values[object].count; ++m)
     {
-        if (maniJsonStringEquals(json, key, name, length))
+        // A key without an escape is its bytes: its length, its first
+        // byte, then the rest; one with an escape is decoded to compare.
+        const maniJsonValue* k = &json->values[key];
+        const uint8_t* raw = json->text + k->start;
+        bool equal = k->escaped != 0 ? maniJsonStringEquals(json, key, name, length)
+                                     : k->kind == maniJsonString && k->length == length &&
+                                           (length == 0 || (raw[0] == (uint8_t)name[0] &&
+                                                            memcmp(raw, name, length) == 0));
+        if (equal)
         {
             found = key + 1;
         }
