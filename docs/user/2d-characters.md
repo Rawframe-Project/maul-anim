@@ -37,6 +37,6 @@ A sprite drawn as a mesh can bend with several bones, as a 3D mesh does ([Skinni
 
 Graphs need nothing extra: a blend space by a 2D stick, a state machine and a one-shot drive a 2D character as they drive a 3D one.
 
-- **IK.** For a two-bone limb, give the middle bone's hinge as (0, 0, 1) in its local frame, so the limb bends in the plane, and the goal with z = 0. Aim, CCD and FABRIK with goals in the plane keep their chains in it.
+- **IK.** For a two-bone limb, give the middle bone's hinge as (0, 0, 1) in its local frame, so the limb bends in the plane, and the goal with z = 0. For an aim, give the goal with z = 0, the pole as zero (or along z) and the twist as 0: an up axis turned toward a pole on its other side would turn the bone about the aim line, so its rotation leaves the z axis. CCD and FABRIK with goals in the plane keep their chains in it.
 - **Mirroring.** A mirror map with `maniMirrorAxisX` flips a character left to right. Facing is usually the program's own flip of the drawn result, so a mirror map is for a rig whose left and right parts differ.
 - **Spring bones.** Spring bones for hair, tails and cloth strips swing in 3D. Keep gravity and the external force in the plane, so the chains stay in it.
