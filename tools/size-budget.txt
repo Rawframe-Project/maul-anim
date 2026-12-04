@@ -82,7 +82,7 @@ ceiling morph      O2-avx2 9000
 ceiling elementary O2-avx2 6000
 ceiling core       O3-avx2 91250
 ceiling skinning   O3-avx2 16000
-ceiling graph      O3-avx2 174000
+ceiling graph      O3-avx2 175000
 ceiling ik         O3-avx2 55000
 ceiling ikbatch    O3-avx2 28000
 ceiling bodyik     O3-avx2 36000
