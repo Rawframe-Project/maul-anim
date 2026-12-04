@@ -225,6 +225,40 @@ static void TestUpAndWeight(void)
           "a foot of weight 0 kept");
 }
 
+// A foot of weight 0 under a soften of 0.5: with the pelvis kept, its
+// leg is not written and it counts as reached; with the pelvis dropped by
+// the other foot's hole, its ankle keeps its place, level.
+static void TestWeightZeroSoftened(void)
+{
+    static const int kRight[3] = {kHipR, kKneeR, kAnkleR};
+    maniFeetSolve solve = Flat();
+    solve.soften = 0.5f;
+    s_feet[0].ground.y = 0.1f;
+    s_feet[1].weight = 0.0f;
+    maniTransform before[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        before[k] = maniPose_GetLocal(s_pose, s_bone[kRight[k]]);
+    }
+    bool reached[2] = {false, false};
+    float drop = -1.0f;
+    Place(&solve, reached, &drop);
+    bool same = true;
+    for (int k = 0; k < 3; ++k)
+    {
+        maniTransform after = maniPose_GetLocal(s_pose, s_bone[kRight[k]]);
+        same = same && memcmp(&before[k], &after, sizeof after) == 0;
+    }
+    CHECK(drop == 0.0f && reached[1] && same, "a foot of weight 0 not written");
+    solve = Flat();
+    solve.soften = 0.5f;
+    s_feet[0].ground.y = -0.1f;
+    s_feet[1].weight = 0.0f;
+    Place(&solve, NULL, &drop);
+    CHECK(drop == 0.1f && At(kAnkleR, 0.1, 0.1, 0.0) && TurnedAboutZ(kAnkleR, 0.0),
+          "a foot of weight 0 kept as the pelvis drops");
+}
+
 static void TestRefusals(void)
 {
     static _Alignas(MANI_POSE_ALIGNMENT) uint8_t before[4096];
@@ -323,6 +357,7 @@ int main(void)
     TestLimit();
     TestTilt();
     TestUpAndWeight();
+    TestWeightZeroSoftened();
     TestRefusals();
     return s_failures == 0 ? 0 : 1;
 }
