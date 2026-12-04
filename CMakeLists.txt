@@ -143,6 +143,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/ik_chain.c
     src/ik_ccd.c
     src/ik_fabrik.c
+    src/ik_feet.c
     src/body_ik.c
     src/body_xpbd.c
     src/body_sdls.c
@@ -300,6 +301,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(ik_ccd)
         maul_add_test(ik_limit WHITEBOX)
         maul_add_test(ik_fabrik)
+        maul_add_test(ik_feet)
         maul_add_test(body_xpbd)
         maul_add_test(body_prepare)
         maul_add_test(body_sdls)
