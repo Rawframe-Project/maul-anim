@@ -140,6 +140,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/ik_aim.c
     src/ik_aim_batch.c
     src/ik_batch.c
+    src/ik_soa.c
     src/ik_limit.c
     src/ik_chain.c
     src/ik_ccd.c
