@@ -19,13 +19,14 @@
 // Then times both: nanoseconds a two-bone solve and an aim take, ozz's
 // as its job alone and as its whole cost to a host that has the locals
 // (the chain's model pass, the job, the corrections applied); then Maul
-// Anim's CCD and FABRIK chains alone, and a two-bone chain in a batch of
-// four (maniPose_SolveTwoBones).
+// Anim's CCD and FABRIK chains alone, and a two-bone chain and an aim in
+// batches of four (maniPose_SolveTwoBones, maniPose_SolveAims).
 //
-// usage: ik_differential [cases [timing repetitions [only]]]: only 0 to 8
+// usage: ik_differential [cases [timing repetitions [only]]]: only 0 to 9
 //        runs one timed loop alone, for counting instructions (Maul Anim's
 //        two-bone, ozz's job, ozz's whole cost, the same three for the
-//        aim, then CCD and FABRIK, then the two-bone batch of four).
+//        aim, then CCD and FABRIK, then the two-bone batch of four and the
+//        aim batch of four).
 
 #include "maul-anim/base.h"
 #include "maul-anim/build.h"
@@ -586,9 +587,11 @@ void ChainTimings(maniPose* pose, const maniSkeleton* skeleton, long reps, int o
 // call: a root with four chains of the start, middle and end, each the
 // shape of the timed two-bone chain above and its start's parent the
 // root, as there; 256 random chains with goals in reach, 64 calls of
-// four, repeated reps times. only 8 runs it alone, for an instruction
-// counter, to set against loop 0's single solves.
-void BatchTimings(long reps)
+// four, repeated reps times. Then an aim at each chain's end bone, as
+// the timed aim above, in maniPose_SolveAims, four a call. only 8 or 9
+// runs one alone, for an instruction counter, to set against loop 0's
+// and loop 3's single solves.
+void BatchTimings(long reps, int only)
 {
     constexpr int kChains = 4;
     constexpr int kCases = 256;
@@ -623,6 +626,7 @@ void BatchTimings(long reps)
         return;
     }
     static maniTwoBoneSolve solves[kCases];
+    static maniAimSolve aims[kCases];
     for (int c = 0; c < kCases; ++c)
     {
         uint32_t k = static_cast<uint32_t>(c % kChains);
@@ -634,10 +638,12 @@ void BatchTimings(long reps)
         float reach = Spread(0.2f, 0.9f);
         maniVec3 goal = {start.x + d.x * reach, start.y + d.y * reach, start.z + d.z * reach};
         solves[c] = {1 + 3 * k, 2 + 3 * k, 3 + 3 * k, goal, Direction(), {0, 0, 1}, 0.0f, 1.0f, 1.0f};
+        aims[c] = {{3 + 3 * k}, {1.0f},    1,         goal, Direction(),
+                   {1, 0, 0},   {0, 0, 0}, {0, 1, 0}, 0.0f, 0.0f,        1.0f};
     }
     float sink = 0.0f;
     double t0 = Now();
-    for (long r = 0; r < reps; ++r)
+    for (long r = 0; (only < 0 || only == 8) && r < reps; ++r)
     {
         for (int c = 0; c < kCases; c += kChains)
         {
@@ -645,10 +651,21 @@ void BatchTimings(long reps)
         }
         sink += maniPose_GetLocal(pose, 2).rotation.x;
     }
-    double seconds = Now() - t0;
+    double twoBone = Now() - t0;
+    t0 = Now();
+    for (long r = 0; (only < 0 || only == 9) && r < reps; ++r)
+    {
+        for (int c = 0; c < kCases; c += kChains)
+        {
+            (void)maniPose_SolveAims(pose, &skeleton, &aims[c], kChains, nullptr);
+        }
+        sink += maniPose_GetLocal(pose, 3).rotation.x;
+    }
+    double aimed = Now() - t0;
     g_sink = sink;
-    std::printf("ns a chain in maniPose_SolveTwoBones, four a call: %.0f\n",
-                seconds / (static_cast<double>(reps) * kCases) * 1e9);
+    double n = static_cast<double>(reps) * kCases;
+    std::printf("ns a chain in maniPose_SolveTwoBones, four a call: %.0f\n", twoBone / n * 1e9);
+    std::printf("ns an aim in maniPose_SolveAims, four a call: %.0f\n", aimed / n * 1e9);
 }
 
 } // namespace
@@ -873,9 +890,9 @@ int main(int argc, char** argv)
     {
         ChainTimings(ours, &skeleton, reps, only);
     }
-    if (only < 0 || only == 8)
+    if (only < 0 || only == 8 || only == 9)
     {
-        BatchTimings(reps);
+        BatchTimings(reps, only);
     }
     return agree && missOurs <= 1e-5f && planeOurs <= 1e-5f && aim ? 0 : 1;
 }
