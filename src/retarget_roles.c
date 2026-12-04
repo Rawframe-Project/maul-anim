@@ -101,11 +101,21 @@ maniHumanoidRole maniFindHumanoidRole(const char* name, size_t length)
 // arms, then the fingers (each a run of three from the hand outward);
 // each run's first role and length.
 static const uint8_t kRuns[][2] = {
-    {maniRoleSpine, 5},         {maniRoleLeftUpperLeg, 4},  {maniRoleRightUpperLeg, 4},
-    {maniRoleLeftShoulder, 4},  {maniRoleRightShoulder, 4}, {25, 3},
-    {28, 3},                    {31, 3},                    {34, 3},
-    {37, 3},                    {40, 3},                    {43, 3},
-    {46, 3},                    {49, 3},                    {52, 3},
+    {maniRoleSpine, 5},
+    {maniRoleLeftUpperLeg, 4},
+    {maniRoleRightUpperLeg, 4},
+    {maniRoleLeftShoulder, 4},
+    {maniRoleRightShoulder, 4},
+    {25, 3},
+    {28, 3},
+    {31, 3},
+    {34, 3},
+    {37, 3},
+    {40, 3},
+    {43, 3},
+    {46, 3},
+    {49, 3},
+    {52, 3},
 };
 
 // The roles paired alone, when both skeletons have them.
@@ -208,10 +218,9 @@ static void PlanRun(const maniRetargetRolesSource* s, uint32_t first, uint32_t l
     while (k < count)
     {
         uint32_t end = k;
-        while (end + 1 < count && !(Next(s->source, s->sourceRoles[common[end]],
-                                         s->sourceRoles[common[end + 1]]) &&
-                                    Next(s->target, s->targetRoles[common[end]],
-                                         s->targetRoles[common[end + 1]])))
+        while (end + 1 < count &&
+               !(Next(s->source, s->sourceRoles[common[end]], s->sourceRoles[common[end + 1]]) &&
+                 Next(s->target, s->targetRoles[common[end]], s->targetRoles[common[end + 1]])))
         {
             ++end;
         }
@@ -270,18 +279,12 @@ static MANI_NOINLINE maniBuildResult FromRolesWork(maniBuilder* builder,
     }
     uint32_t hips = source->sourceRoles[maniRoleHips];
     uint32_t targetHips = source->targetRoles[maniRoleHips];
-    maniRetargetPelvisSource pelvis = {hips, targetHips, source->up, 1.0f, 1.0f, kZero, kZero,
-                                       1.0f, 1.0f};
+    maniRetargetPelvisSource pelvis = {hips,  targetHips, source->up, 1.0f, 1.0f,
+                                       kZero, kZero,      1.0f,       1.0f};
     bool both = hips != MANI_NO_BONE && targetHips != MANI_NO_BONE;
-    maniRetargetMapSource map = {source->source,
-                                 source->target,
-                                 source->sourceReference,
-                                 source->targetReference,
-                                 plan.pairs,
-                                 plan.chains,
-                                 both ? &pelvis : NULL,
-                                 plan.pairCount,
-                                 plan.chainCount,
+    maniRetargetMapSource map = {source->source,          source->target, source->sourceReference,
+                                 source->targetReference, plan.pairs,     plan.chains,
+                                 both ? &pelvis : NULL,   plan.pairCount, plan.chainCount,
                                  source->matchNames};
     return maniBuildRetargetMap(builder, &map);
 }

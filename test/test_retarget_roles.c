@@ -27,10 +27,7 @@ static _Alignas(16) uint8_t s_files[2][8192];
 static maniSkeleton s_skeletons[2];
 static uint32_t s_roles[2][MANI_HUMANOID_ROLES];
 
-#define T(x, y, z)                                                                                 \
-    {                                                                                              \
-        {(x), (y), (z)}, {0.0f, 0.0f, 0.0f, 1.0f}, { 1.0f, 1.0f, 1.0f }                          \
-    }
+#define T(x, y, z) {{(x), (y), (z)}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}}
 
 static maniBuilder* NewBuilder(void)
 {
@@ -89,17 +86,17 @@ static void Setup(void)
         {"clavR", 5, 3, T(0.05f, 0.1f, 0.0f)},    {"armR", 4, 16, T(0.1f, 0.0f, 0.0f)},
         {"elbowR", 6, 17, T(0.25f, 0.0f, 0.0f)},  {"handR", 5, 18, T(0.25f, 0.0f, 0.0f)}};
     static const maniBoneSource kTarget[23] = {
-        {"Hips", 4, -1, T(0.0f, 0.9f, 0.0f)},         {"Spine", 5, 0, T(0.0f, 0.1f, 0.0f)},
-        {"Chest", 5, 1, T(0.0f, 0.1f, 0.0f)},         {"UpperChest", 10, 2, T(0.0f, 0.1f, 0.0f)},
-        {"Neck", 4, 3, T(0.0f, 0.1f, 0.0f)},          {"Neck2", 5, 4, T(0.0f, 0.05f, 0.0f)},
-        {"Head", 4, 5, T(0.0f, 0.1f, 0.0f)},          {"LeftUpLeg", 9, 0, T(-0.1f, 0.0f, 0.0f)},
-        {"LeftLeg", 7, 7, T(0.0f, -0.4f, 0.0f)},      {"LeftFoot", 8, 8, T(0.0f, -0.4f, 0.0f)},
-        {"LeftToe", 7, 9, T(0.0f, -0.05f, 0.1f)},     {"RightUpLeg", 10, 0, T(0.1f, 0.0f, 0.0f)},
-        {"RightLeg", 8, 11, T(0.0f, -0.4f, 0.0f)},    {"RightFoot", 9, 12, T(0.0f, -0.4f, 0.0f)},
-        {"RightToe", 8, 13, T(0.0f, -0.05f, 0.1f)},   {"LeftShoulder", 12, 3, T(-0.05f, 0.1f, 0.0f)},
-        {"LeftArm", 7, 15, T(-0.1f, 0.0f, 0.0f)},     {"LeftForeArm", 11, 16, T(-0.2f, 0.0f, 0.0f)},
-        {"LeftHand", 8, 17, T(-0.2f, 0.0f, 0.0f)},    {"RightShoulder", 13, 3, T(0.05f, 0.1f, 0.0f)},
-        {"RightArm", 8, 19, T(0.1f, 0.0f, 0.0f)},     {"RightForeArm", 12, 20, T(0.2f, 0.0f, 0.0f)},
+        {"Hips", 4, -1, T(0.0f, 0.9f, 0.0f)},       {"Spine", 5, 0, T(0.0f, 0.1f, 0.0f)},
+        {"Chest", 5, 1, T(0.0f, 0.1f, 0.0f)},       {"UpperChest", 10, 2, T(0.0f, 0.1f, 0.0f)},
+        {"Neck", 4, 3, T(0.0f, 0.1f, 0.0f)},        {"Neck2", 5, 4, T(0.0f, 0.05f, 0.0f)},
+        {"Head", 4, 5, T(0.0f, 0.1f, 0.0f)},        {"LeftUpLeg", 9, 0, T(-0.1f, 0.0f, 0.0f)},
+        {"LeftLeg", 7, 7, T(0.0f, -0.4f, 0.0f)},    {"LeftFoot", 8, 8, T(0.0f, -0.4f, 0.0f)},
+        {"LeftToe", 7, 9, T(0.0f, -0.05f, 0.1f)},   {"RightUpLeg", 10, 0, T(0.1f, 0.0f, 0.0f)},
+        {"RightLeg", 8, 11, T(0.0f, -0.4f, 0.0f)},  {"RightFoot", 9, 12, T(0.0f, -0.4f, 0.0f)},
+        {"RightToe", 8, 13, T(0.0f, -0.05f, 0.1f)}, {"LeftShoulder", 12, 3, T(-0.05f, 0.1f, 0.0f)},
+        {"LeftArm", 7, 15, T(-0.1f, 0.0f, 0.0f)},   {"LeftForeArm", 11, 16, T(-0.2f, 0.0f, 0.0f)},
+        {"LeftHand", 8, 17, T(-0.2f, 0.0f, 0.0f)},  {"RightShoulder", 13, 3, T(0.05f, 0.1f, 0.0f)},
+        {"RightArm", 8, 19, T(0.1f, 0.0f, 0.0f)},   {"RightForeArm", 12, 20, T(0.2f, 0.0f, 0.0f)},
         {"RightHand", 9, 21, T(0.2f, 0.0f, 0.0f)}};
     Open(0, kSource, 20);
     Open(1, kTarget, 23);
@@ -152,9 +149,8 @@ static void Setup(void)
 
 static maniRetargetRolesSource Roles(void)
 {
-    return (maniRetargetRolesSource){&s_skeletons[0], &s_skeletons[1], NULL, NULL,
-                                     s_roles[0],      s_roles[1],      {0.0f, 1.0f, 0.0f},
-                                     false};
+    return (maniRetargetRolesSource){&s_skeletons[0], &s_skeletons[1],    NULL, NULL, s_roles[0],
+                                     s_roles[1],      {0.0f, 1.0f, 0.0f}, false};
 }
 
 // The built file in a heap copy of its size; NULL when the build failed.
@@ -166,8 +162,7 @@ static uint8_t* Built(maniBuilder* builder, maniBuildResult r, size_t* size)
         return NULL;
     }
     uint8_t* bytes = malloc(*size);
-    CHECK(bytes != NULL &&
-              maniBuilder_CopyBuilt(builder, bytes, *size, size) == mani_success,
+    CHECK(bytes != NULL && maniBuilder_CopyBuilt(builder, bytes, *size, size) == mani_success,
           "copies");
     return bytes;
 }
@@ -201,10 +196,10 @@ static void TestAgainstHand(void)
     // the target's upper chest and Neck2 between roles), each leg's and
     // arm's roles paired in order, the toes the source lacks left out.
     static const char* const kPairs[14][2] = {
-        {"thighL", "LeftUpLeg"},  {"shinL", "LeftLeg"},       {"footL", "LeftFoot"},
-        {"thighR", "RightUpLeg"}, {"shinR", "RightLeg"},      {"footR", "RightFoot"},
-        {"clavL", "LeftShoulder"}, {"armL", "LeftArm"},       {"elbowL", "LeftForeArm"},
-        {"handL", "LeftHand"},    {"clavR", "RightShoulder"}, {"armR", "RightArm"},
+        {"thighL", "LeftUpLeg"},    {"shinL", "LeftLeg"},       {"footL", "LeftFoot"},
+        {"thighR", "RightUpLeg"},   {"shinR", "RightLeg"},      {"footR", "RightFoot"},
+        {"clavL", "LeftShoulder"},  {"armL", "LeftArm"},        {"elbowL", "LeftForeArm"},
+        {"handL", "LeftHand"},      {"clavR", "RightShoulder"}, {"armR", "RightArm"},
         {"elbowR", "RightForeArm"}, {"handR", "RightHand"}};
     maniRetargetPairSource pairs[14];
     for (int k = 0; k < 14; ++k)
@@ -220,11 +215,17 @@ static void TestAgainstHand(void)
                                      1.0f,
                                      maniRetargetTranslationOwn,
                                      false};
-    maniRetargetPelvisSource pelvis = {Bone(0, "hips"),  Bone(1, "Hips"),   {0.0f, 1.0f, 0.0f},
-                                       1.0f,             1.0f,              {0.0f, 0.0f, 0.0f},
-                                       {0.0f, 0.0f, 0.0f}, 1.0f,            1.0f};
-    maniRetargetMapSource hand = {&s_skeletons[0], &s_skeletons[1], NULL, NULL, pairs, &chain,
-                                  &pelvis,         14,              1,    false};
+    maniRetargetPelvisSource pelvis = {Bone(0, "hips"),
+                                       Bone(1, "Hips"),
+                                       {0.0f, 1.0f, 0.0f},
+                                       1.0f,
+                                       1.0f,
+                                       {0.0f, 0.0f, 0.0f},
+                                       {0.0f, 0.0f, 0.0f},
+                                       1.0f,
+                                       1.0f};
+    maniRetargetMapSource hand = {&s_skeletons[0], &s_skeletons[1], NULL, NULL, pairs,
+                                  &chain,          &pelvis,         14,   1,    false};
     size_t byHandSize = 0;
     uint8_t* byHand = Built(builder, maniBuildRetargetMap(builder, &hand), &byHandSize);
     CHECK(byHand != NULL && byHandSize == fromRolesSize &&
@@ -245,8 +246,7 @@ static void Expect(const maniRetargetRolesSource* roles, maniBuildReason reason,
 {
     maniBuilder* builder = NewBuilder();
     maniBuildResult r = maniBuildRetargetMapFromRoles(builder, roles);
-    CHECK(r.result == mani_errorInvalid && r.reason == reason && r.item == item &&
-              r.other == other,
+    CHECK(r.result == mani_errorInvalid && r.reason == reason && r.item == item && r.other == other,
           what);
     maniDestroyBuilder(builder);
 }
@@ -265,12 +265,14 @@ static void TestRefusals(void)
     s_roles[1][maniRoleJaw] = kept;
     kept = s_roles[0][maniRoleLeftEye];
     s_roles[0][maniRoleLeftEye] = s_roles[0][maniRoleHead];
-    Expect(&roles, maniBuildReasonRetargetRole, (uint32_t)maniRoleLeftEye, 0, "a bone of two roles");
+    Expect(&roles, maniBuildReasonRetargetRole, (uint32_t)maniRoleLeftEye, 0,
+           "a bone of two roles");
     s_roles[0][maniRoleLeftEye] = kept;
     uint32_t chest = s_roles[0][maniRoleChest];
     s_roles[0][maniRoleChest] = s_roles[0][maniRoleHead];
     s_roles[0][maniRoleHead] = chest;
-    Expect(&roles, maniBuildReasonRetargetRole, (uint32_t)maniRoleNeck, 0, "a neck above its chest");
+    Expect(&roles, maniBuildReasonRetargetRole, (uint32_t)maniRoleNeck, 0,
+           "a neck above its chest");
     s_roles[0][maniRoleHead] = s_roles[0][maniRoleChest];
     s_roles[0][maniRoleChest] = chest;
     roles.up = (maniVec3){0.0f, 2.0f, 0.0f};
@@ -279,15 +281,15 @@ static void TestRefusals(void)
 
 static void TestNames(void)
 {
-    CHECK(strcmp(maniHumanoidRole_GetName(maniRoleHips), "hips") == 0 &&
-              strcmp(maniHumanoidRole_GetName(maniRoleUpperChest), "upperChest") == 0 &&
-              strcmp(maniHumanoidRole_GetName(maniRoleLeftThumbMetacarpal),
-                     "leftThumbMetacarpal") == 0 &&
-              strcmp(maniHumanoidRole_GetName(maniRoleRightLittleDistal), "rightLittleDistal") ==
-                  0 &&
-              maniHumanoidRole_GetName((maniHumanoidRole)MANI_HUMANOID_ROLES) == NULL &&
-              maniHumanoidRole_GetName((maniHumanoidRole)-1) == NULL,
-          "names");
+    CHECK(
+        strcmp(maniHumanoidRole_GetName(maniRoleHips), "hips") == 0 &&
+            strcmp(maniHumanoidRole_GetName(maniRoleUpperChest), "upperChest") == 0 &&
+            strcmp(maniHumanoidRole_GetName(maniRoleLeftThumbMetacarpal), "leftThumbMetacarpal") ==
+                0 &&
+            strcmp(maniHumanoidRole_GetName(maniRoleRightLittleDistal), "rightLittleDistal") == 0 &&
+            maniHumanoidRole_GetName((maniHumanoidRole)MANI_HUMANOID_ROLES) == NULL &&
+            maniHumanoidRole_GetName((maniHumanoidRole)-1) == NULL,
+        "names");
     for (int32_t r = 0; r < (int32_t)MANI_HUMANOID_ROLES; ++r)
     {
         const char* name = maniHumanoidRole_GetName((maniHumanoidRole)r);
