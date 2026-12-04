@@ -3,8 +3,10 @@
 //
 // A small learned model over a fuzz target's database, for
 // the hosts of the graph fuzz targets: 2 latent values, hidden layers of
-// 4, one Projector of every frame, one event, fixed weights. Included by
-// one fuzz target each.
+// 4, one Projector of every frame, one event, fixed weights. The weights
+// come from integer arithmetic and one exact scaling, not from the C
+// library's sinf, so every platform builds the same model and the seeds
+// written from it. Included by one fuzz target each.
 
 #ifndef MAUL_ANIM_TEST_FUZZ_MODEL_H
 #define MAUL_ANIM_TEST_FUZZ_MODEL_H
@@ -16,7 +18,6 @@
 #include "maul-anim/match.h"
 #include "maul-anim/skeleton.h"
 
-#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -35,7 +36,10 @@ static inline float* FuzzModelValues(uint32_t count, float scale, float constant
     float* v = pool + used;
     for (uint32_t k = 0; k < count; ++k)
     {
-        v[k] = scale != 0.0f ? scale * sinf(1.7f * (float)(used + k) + 0.3f) : constant;
+        // 24 bits of a multiplicative hash, as a float in [-1, 1) exactly.
+        uint32_t h = ((used + k) * 2654435761u) >> 8;
+        float unit = (float)h * 0x1p-23f - 1.0f;
+        v[k] = scale != 0.0f ? scale * unit : constant;
     }
     used += count;
     return v;

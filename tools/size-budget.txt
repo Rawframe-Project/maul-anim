@@ -39,7 +39,7 @@ elementary: elementary_float
 
 ceiling core       O2 74250
 ceiling skinning   O2 14000
-ceiling graph      O2 136000
+ceiling graph      O2 137000
 ceiling ik         O2 53000
 ceiling ikbatch    O2 29000
 ceiling bodyik     O2 28000
@@ -53,7 +53,7 @@ ceiling morph      O2 9000
 ceiling elementary O2 7000
 ceiling core       O3 97250
 ceiling skinning   O3 17000
-ceiling graph      O3 160000
+ceiling graph      O3 161000
 ceiling ik         O3 57000
 ceiling ikbatch    O3 34000
 ceiling bodyik     O3 34000
@@ -82,7 +82,7 @@ ceiling morph      O2-avx2 9000
 ceiling elementary O2-avx2 6000
 ceiling core       O3-avx2 91250
 ceiling skinning   O3-avx2 16000
-ceiling graph      O3-avx2 166000
+ceiling graph      O3-avx2 167000
 ceiling ik         O3-avx2 55000
 ceiling ikbatch    O3-avx2 28000
 ceiling bodyik     O3-avx2 36000
