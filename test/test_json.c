@@ -295,9 +295,34 @@ static void TestPlainStrings(void)
     CHECK(!maniJsonStringEquals(&json, abc, "ab", 2), "a prefix is not equal");
     CHECK(!maniJsonStringEquals(&json, abc, "abd", 3), "nor others as long");
     CHECK(maniJsonStringEquals(&json, empty, "", 0), "the empty string");
+    CHECK(json.values[abc].escaped == 0 && json.values[empty].escaped == 0, "marked plain");
     uint8_t out[4] = {0};
     CHECK(maniJsonStringDecode(&json, abc, out, 2) == 2 && memcmp(out, "ab\0", 3) == 0,
           "as many bytes as fit");
+    maniReleaseJson(&kDefault, &json);
+}
+
+// A key with an escape found by its decoded name, as a key without one
+// is: the scanner marks each string that holds an escape, and only those
+// are decoded to compare.
+static void TestEscapedKeys(void)
+{
+    maniJson json;
+    const char* text =
+        "{\"n\\u0061me\":1,\"name2\":2,\"x\\\"\":3,\"plain\":\"a\\nb\"}";
+    CHECK(Read(text, &json).result == mani_success, "escaped keys read");
+    uint32_t one = maniJsonFind(&json, 0, "name", 4);
+    CHECK(one != MANI_JSON_NONE && json.values[one - 1].escaped == 1, "found through its escape");
+    uint32_t two = maniJsonFind(&json, 0, "name2", 5);
+    CHECK(two != MANI_JSON_NONE && json.values[two - 1].escaped == 0, "a plain key beside it");
+    uint32_t quote = maniJsonFind(&json, 0, "x\"", 2);
+    CHECK(quote != MANI_JSON_NONE && json.values[quote].kind == maniJsonNumber, "an escaped quote");
+    CHECK(maniJsonFind(&json, 0, "n\\u0061me", 10) == MANI_JSON_NONE, "not by its raw bytes");
+    uint32_t plain = maniJsonFind(&json, 0, "plain", 5);
+    CHECK(plain != MANI_JSON_NONE && json.values[plain].escaped == 1 &&
+              maniJsonStringEquals(&json, plain, "a\nb", 3),
+          "a value with an escape");
+    CHECK(json.values[0].escaped == 0 && json.values[one].escaped == 0, "only strings marked");
     maniReleaseJson(&kDefault, &json);
 }
 
@@ -403,6 +428,7 @@ int main(int argc, char** argv)
     TestPrefixes();
     TestLayout();
     TestPlainStrings();
+    TestEscapedKeys();
     TestScalarsAndSpace();
     TestDepth();
     TestAllocationFailure();

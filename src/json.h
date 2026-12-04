@@ -37,7 +37,9 @@ typedef enum maniJsonKind
 // container's from its bracket to the end of the text it spans), the
 // elements or members of a container, and the index just past it and
 // all it holds. A container's first child, if any, is the next index;
-// an object's children are key string, value, key string, value.
+// an object's children are key string, value, key string, value. A
+// string's escaped is 1 when its bytes hold an escape, else 0, as for
+// every other kind.
 typedef struct maniJsonValue
 {
     uint32_t kind;
@@ -45,6 +47,7 @@ typedef struct maniJsonValue
     uint32_t length;
     uint32_t count;
     uint32_t next;
+    uint32_t escaped;
 } maniJsonValue;
 
 typedef struct maniJson

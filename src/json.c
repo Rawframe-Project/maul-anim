@@ -74,7 +74,7 @@ static void Emit(Scanner* s, maniJsonKind kind, size_t start, size_t length)
     if (s->values != NULL)
     {
         s->values[s->count] =
-            (maniJsonValue){kind, (uint32_t)start, (uint32_t)length, 0, s->count + 1};
+            (maniJsonValue){kind, (uint32_t)start, (uint32_t)length, 0, s->count + 1, 0};
     }
     ++s->count;
 }
@@ -157,10 +157,11 @@ static maniJsonResult ScanEscape(Scanner* s)
 }
 
 // A string at s->at (its opening quote), emitted as the span between the
-// quotes.
+// quotes, marked when it holds an escape.
 static maniJsonResult ScanString(Scanner* s)
 {
     size_t start = ++s->at;
+    uint32_t escaped = 0;
     while (s->at < s->size)
     {
         // A run of printable ASCII but the quote and backslash, read with
@@ -181,6 +182,10 @@ static maniJsonResult ScanString(Scanner* s)
         if (c == '"')
         {
             Emit(s, maniJsonString, start, s->at - start);
+            if (s->values != NULL)
+            {
+                s->values[s->count - 1].escaped = escaped;
+            }
             ++s->at;
             return Success();
         }
@@ -190,6 +195,7 @@ static maniJsonResult ScanString(Scanner* s)
         }
         if (c == '\\')
         {
+            escaped = 1;
             maniJsonResult r = ScanEscape(s);
             if (r.result != mani_success)
             {
@@ -524,7 +530,7 @@ bool maniJsonStringEquals(const maniJson* json, uint32_t string, const char* byt
     {
         return false;
     }
-    if (memchr(raw, '\\', v->length) == NULL)
+    if (v->escaped == 0)
     {
         return v->length == length && memcmp(raw, bytes, length) == 0;
     }
