@@ -87,13 +87,13 @@ Programs built with `-DMAUL_ANIM_DIFFERENTIAL=ON` compare the library with other
 
 | Program | Compares with | Data |
 |---|---|---|
-| `fbx_differential` | ufbx: skeletons, skins, clips and weights; known deviations in `tools/fbx-deviations.txt` | ufbx's corpus at the pinned commit (`_deps/ufbx-src/data` in the build tree) |
+| `fbx_differential` | ufbx: skeletons, skins, clips and weights; known deviations in `tools/fbx-deviations.txt`. With `--open REPS SIDE FILE...`, the time and instructions of opening each file both sides open | ufbx's corpus at the pinned commit (`_deps/ufbx-src/data` in the build tree) |
 | `acl_differential` | ACL: compressed size, error and time | ozz-animation's Quaternius `ual.fbx`, checked by hash |
 | `ozz_differential` | ozz-animation's blending and model pass jobs: results, instructions and time | the same clips |
 | `ik_differential` | ozz-animation's two-bone and aim jobs: results, then instructions and time against the jobs alone and their whole cost to a host; Maul Anim's CCD and FABRIK timed alone | 100,000 random chains |
 | `retarget_godot` with `tools/retarget_godot.gd` | Godot 4.7.2's RetargetModifier3D, run headless | 500 random poses of two humanoids |
 
-Each timing program takes a last argument that runs one side alone (`acl_differential`'s loop, `ozz_differential`'s side, `ik_differential`'s only), so a side's user instructions a call are the difference of two runs with different repetitions under `perf stat -e instructions:u`, which the machine's load does not change; [size-and-performance.md](../internals/size-and-performance.md#speed) gives the counts and how they were taken. `tools/ozz_runtime_size.sh <ozz source>` measures ozz-animation's runtime at the commit the differentials pin, the size the core is held to.
+Each timing program takes a last argument that runs one side alone (`acl_differential`'s loop, `ozz_differential`'s side, `ik_differential`'s only, `fbx_differential --open`'s side), so a side's user instructions a call are the difference of two runs with different repetitions under `perf stat -e instructions:u`, which the machine's load does not change; [size-and-performance.md](../internals/size-and-performance.md#speed) gives the counts and how they were taken. `tools/ozz_runtime_size.sh <ozz source>` measures ozz-animation's runtime at the commit the differentials pin, the size the core is held to.
 
 To refresh the FBX fixtures' expected values after a change ufbx agrees with:
 
