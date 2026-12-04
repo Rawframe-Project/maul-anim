@@ -314,7 +314,8 @@ static void TestApply(void)
     CHECK(memcmp(&before, &after, sizeof before) == 0, "a bone no modifier names kept");
 }
 
-// A weight past 1 clamped to 1, below 0 to 0.
+// A weight past 1 clamped to 1, below 0 to 0; one not a number refused
+// as the parameter is set.
 static void TestClamped(void)
 {
     maniGraphNodeSource nodes[2];
@@ -329,9 +330,9 @@ static void TestClamped(void)
     Evaluate(instance);
     Reference(0.0f);
     CHECK(Matches(s_pose), "a weight below 0 clamped");
-    SetWeight(instance, NAN);
-    Evaluate(instance);
-    CHECK(Matches(s_pose), "a weight not a number read as 0");
+    CHECK(maniGraphInstance_SetParameter(instance, kWeight, maniGraphParameterFloat,
+                                         (maniGraphValue){.f = {NAN}}) == mani_errorInvalid,
+          "a weight not a number refused");
 }
 
 // The node inside a subgraph, its weight the outer graph's through the
@@ -366,8 +367,8 @@ static void TestSubgraph(void)
 
 // A subset of the prop brings the hand its copy reads and the hand's
 // arm, and with the forearm every bone the node writes: the twist bone;
-// not the other bone. A subset of the twist bone brings the forearm its
-// twist reads, not the prop.
+// not the other bone, which no modifier names, and whose subset is it
+// and the root alone.
 static void TestSubset(void)
 {
     maniGraphNodeSource nodes[2];
@@ -384,12 +385,12 @@ static void TestSubset(void)
     static const uint32_t kWant[6] = {kRoot, kUpper, kLower, kTwistA, kHand, kProp};
     CHECK(count == 6 && memcmp(bones, kWant, sizeof kWant) == 0,
           "the prop, the hand, its arm and the twist bone");
-    const uint32_t twist[1] = {kTwistA};
-    CHECK(maniPlanGraphSubset(s_binding, twist, 1, s_plan, sizeof s_plan, &plan) == mani_success,
-          "a plan of the twist bone");
+    const uint32_t other[1] = {kOther};
+    CHECK(maniPlanGraphSubset(s_binding, other, 1, s_plan, sizeof s_plan, &plan) == mani_success,
+          "a plan of the other bone");
     bones = maniGraphSubset_GetBones(plan, &count);
-    static const uint32_t kArm[4] = {kRoot, kUpper, kLower, kTwistA};
-    CHECK(count == 4 && memcmp(bones, kArm, sizeof kArm) == 0, "the twist bone and its arm");
+    static const uint32_t kAlone[2] = {kRoot, kOther};
+    CHECK(count == 2 && memcmp(bones, kAlone, sizeof kAlone) == 0, "the other bone alone");
 }
 
 // The JSON form written and read back builds the same file.
