@@ -257,7 +257,7 @@ jobs:
         run: |
           cmake --preset linux-differential
           cmake --build --preset linux-differential -j 4 \
-            --target fbx_differential acl_differential ozz_differential ik_differential retarget_godot
+            --target fbx_differential gltf_differential acl_differential ozz_differential ik_differential retarget_godot
 
   # The library and its tests under Emscripten and Node, and the static
   # library's size, reported. The CI image has no Emscripten, so this job

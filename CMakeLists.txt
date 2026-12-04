@@ -482,6 +482,28 @@ if(MAUL_ANIM_DIFFERENTIAL)
     # ufbx is someone else's code: built as it is, without our warnings.
     set_source_files_properties(${ufbx_SOURCE_DIR}/ufbx.c PROPERTIES COMPILE_OPTIONS -w)
     set(MAUL_ANIM_UFBX_DATA ${ufbx_SOURCE_DIR}/data CACHE INTERNAL "ufbx's corpus")
+    # The cgltf differential: the time of opening glTF files against
+    # cgltf at its pinned commit (v1.15), on the fixtures and the Khronos
+    # sample BrainStem (CC BY 4.0), fetched for the tool alone.
+    FetchContent_Declare(cgltf GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+                               GIT_TAG 360db1a95480fe102ae9c69b27c5d101167ff5ba)
+    FetchContent_Declare(brainstem
+        URL https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/BrainStem/glTF-Binary/BrainStem.glb
+        URL_HASH SHA256=ddda3a53b5c9771f992463034a430340ba2bac571e5869c723f7cba4976e9174
+        DOWNLOAD_NO_EXTRACT TRUE)
+    FetchContent_MakeAvailable(cgltf brainstem)
+    add_executable(gltf_differential tools/gltf_differential.c tools/gltf_differential_cgltf.c)
+    target_include_directories(gltf_differential SYSTEM PRIVATE ${cgltf_SOURCE_DIR})
+    target_include_directories(gltf_differential PRIVATE ${PROJECT_SOURCE_DIR}/bench)
+    target_link_libraries(gltf_differential PRIVATE maul-anim)
+    maul_apply_flags(gltf_differential)
+    # cgltf is someone else's code: built as it is, without our warnings.
+    set_source_files_properties(tools/gltf_differential_cgltf.c PROPERTIES COMPILE_OPTIONS -w)
+    if(NOT WIN32 AND NOT APPLE)
+        set_source_files_properties(tools/gltf_differential.c PROPERTIES
+            COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L)
+    endif()
+    set(MAUL_ANIM_BRAINSTEM ${brainstem_SOURCE_DIR}/BrainStem.glb CACHE INTERNAL "BrainStem.glb")
     # The ACL differential, the one C++ program: ACL and RTM are header
     # only, read at pinned commits; their own
     # projects are not built (SOURCE_SUBDIR names none).
