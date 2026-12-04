@@ -182,6 +182,41 @@ extern "C"
                                                          const maniAimSolve* solve,
                                                          bool* reachedOut);
 
+    /// Aims several bones of one pose, as many single aims would one
+    /// after another, with each aim's bits the same: the frames of a root
+    /// path shared with the aim before it as far as both paths go, and
+    /// aims at a single bone, without a cone, under frames without a
+    /// scale (a head's look-at, eyes, a turret's barrels) four at a time.
+    /// Solves are taken in order, four to a group; for the most sharing,
+    /// list aims whose root paths share the most together.
+    ///
+    /// No aim may turn a bone on another aim's root path: none of an
+    /// aim's bones is another's aiming bone or one of its ancestors. So
+    /// no aim sees another's corrections and their order changes nothing.
+    /// The check walks each aiming bone to the root against every other
+    /// aim, a cost growing with count squared. The solves and the flags
+    /// must not lie in the pose's memory.
+    ///
+    /// @param pose       A pose of the skeleton (not a difference); every
+    ///                   aim's bones' locals are written.
+    /// @param skeleton   Its skeleton.
+    /// @param solves     count aims; may be NULL when count is 0.
+    /// @param count      How many aims.
+    /// @param reachedOut Receives count flags, as maniPose_SolveAim's
+    ///                   reachedOut for each aim; may be NULL.
+    /// @return `mani_success`; for the first aim that maniPose_SolveAim
+    /// refuses, its status (`mani_errorLimit` or `mani_errorInvalid`);
+    /// `mani_errorInvalid` for a NULL pose or skeleton, a pose of another
+    /// skeleton or a difference (even with no aims), NULL solves with a
+    /// count, or an aim turning a bone on another aim's root path. Nothing
+    /// is written when it refuses.
+    /// @par Thread safety
+    /// Safe from any thread; the pose is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPose_SolveAims(maniPose* pose,
+                                                          const maniSkeleton* skeleton,
+                                                          const maniAimSolve* solves,
+                                                          uint32_t count, bool* reachedOut);
+
 // The most bones a CCD or FABRIK chain holds, its end included.
 #define MANI_MAX_IK_CHAIN_BONES 32u
 // The most iterations a chain solve takes.

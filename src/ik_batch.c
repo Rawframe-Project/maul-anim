@@ -36,31 +36,6 @@
 
 #define LANES 4
 
-// Below this sine of the pole's angle to the aim line the pole's plane
-// blends toward the chain's own (ik_frame.c's POLE_SINE).
-#define POLE_SINE 0.05f
-
-// A bad lane's mask gains a site's bad lanes where the scalar code
-// computes that site.
-static manif4 Gain(manif4 bad, manif4 taken, manif4 site)
-{
-    return maniIkOr(bad, maniF4And(taken, site));
-}
-
-// A length or normalize's bad lanes alone.
-static manif4 LengthBad(maniIkV4 v, manif4* length)
-{
-    manif4 bad = maniF4Zero();
-    *length = maniIkV4Length(v, &bad);
-    return bad;
-}
-
-static maniIkV4 NormalizeBad(maniIkV4 v, maniIkV4 fallback, manif4* bad)
-{
-    *bad = maniF4Zero();
-    return maniIkV4Normalize(v, fallback, bad);
-}
-
 typedef struct FrameLanes
 {
     float rotation[4][LANES];
@@ -96,61 +71,10 @@ typedef struct Group
     bool reached[LANES];
 } Group;
 
-static void PutVec(float to[3][LANES], int k, maniVec3 v)
-{
-    to[0][k] = v.x;
-    to[1][k] = v.y;
-    to[2][k] = v.z;
-}
-
-static maniIkV4 LoadVec(const float from[3][LANES])
-{
-    return (maniIkV4){maniF4Load(from[0]), maniF4Load(from[1]), maniF4Load(from[2])};
-}
-
-static void StoreVec(float to[3][LANES], maniIkV4 v)
-{
-    maniF4Store(to[0], v.x);
-    maniF4Store(to[1], v.y);
-    maniF4Store(to[2], v.z);
-}
-
-static maniIkQ4 LoadQuat(const float from[4][LANES])
-{
-    return (maniIkQ4){maniF4Load(from[0]), maniF4Load(from[1]), maniF4Load(from[2]),
-                      maniF4Load(from[3])};
-}
-
-static void StoreQuat(float to[4][LANES], maniIkQ4 q)
-{
-    maniF4Store(to[0], q.x);
-    maniF4Store(to[1], q.y);
-    maniF4Store(to[2], q.z);
-    maniF4Store(to[3], q.w);
-}
-
-static maniVec3 VecAt(const float from[3][LANES], int k)
-{
-    return maniVec3Make(from[0][k], from[1][k], from[2][k]);
-}
-
-static maniQuat QuatAt(const float from[4][LANES], int k)
-{
-    return (maniQuat){from[0][k], from[1][k], from[2][k], from[3][k]};
-}
-
-static void PutQuat(float to[4][LANES], int k, maniQuat q)
-{
-    to[0][k] = q.x;
-    to[1][k] = q.y;
-    to[2][k] = q.z;
-    to[3][k] = q.w;
-}
-
 static void PutFrame(FrameLanes* to, int k, const maniIkFrame* f)
 {
-    PutQuat(to->rotation, k, f->rotation);
-    PutVec(to->origin, k, f->origin);
+    maniIkPutQuat(to->rotation, k, f->rotation);
+    maniIkPutVec(to->origin, k, f->origin);
 }
 
 // maniIkMul of frames without a scale, four at once: the rotations'
@@ -168,16 +92,11 @@ static void MulLanes(maniIkQ4* rotation, maniIkV4* origin, maniIkQ4 ar, maniIkV4
 static void ChainOf(const Group* g, int k, maniTwoBoneChain* chain)
 {
     chain->startParent = &g->startParents[k];
-    chain->middleParent = (maniIkFrame){.rotation = QuatAt(g->middleParent, k)};
-    chain->middle = (maniIkFrame){.rotation = QuatAt(g->middle, k)};
-    chain->v[0] = VecAt(g->a, k);
-    chain->v[1] = VecAt(g->b, k);
-    chain->v[2] = VecAt(g->goal, k);
-}
-
-static void CopyLane(float* lanes, int to, int from)
-{
-    lanes[to] = lanes[from];
+    chain->middleParent = (maniIkFrame){.rotation = maniIkQuatAt(g->middleParent, k)};
+    chain->middle = (maniIkFrame){.rotation = maniIkQuatAt(g->middle, k)};
+    chain->v[0] = maniIkVecAt(g->a, k);
+    chain->v[1] = maniIkVecAt(g->b, k);
+    chain->v[2] = maniIkVecAt(g->goal, k);
 }
 
 // A group's chains read chain by chain into the lanes' inputs: the
@@ -216,9 +135,9 @@ static int Gather(const maniPose* pose, const maniSkeleton* skeleton, Group* g, 
         {
             PutFrame(&in[j], k, &f[j]);
         }
-        PutVec(goals, k, s->goal);
-        PutVec(g->hinge, k, s->hinge);
-        PutVec(g->pole, k, s->pole);
+        maniIkPutVec(goals, k, s->goal);
+        maniIkPutVec(g->hinge, k, s->hinge);
+        maniIkPutVec(g->pole, k, s->pole);
         g->soften[k] = s->soften;
         g->weight[k] = s->weight;
     }
@@ -239,38 +158,22 @@ static void Pad(Group* g, FrameLanes in[5], float goals[3][LANES])
         {
             for (int c = 0; c < 4; ++c)
             {
-                CopyLane(in[j].rotation[c], k, first);
+                maniIkCopyLane(in[j].rotation[c], k, first);
             }
             for (int c = 0; c < 3; ++c)
             {
-                CopyLane(in[j].origin[c], k, first);
+                maniIkCopyLane(in[j].origin[c], k, first);
             }
         }
         for (int c = 0; c < 3; ++c)
         {
-            CopyLane(goals[c], k, first);
-            CopyLane(g->hinge[c], k, first);
-            CopyLane(g->pole[c], k, first);
+            maniIkCopyLane(goals[c], k, first);
+            maniIkCopyLane(g->hinge[c], k, first);
+            maniIkCopyLane(g->pole[c], k, first);
         }
-        CopyLane(g->soften, k, first);
-        CopyLane(g->weight, k, first);
+        maniIkCopyLane(g->soften, k, first);
+        maniIkCopyLane(g->weight, k, first);
     }
-}
-
-// The lanes whose bones' components are all finite with the largest in
-// [2^-24, 2^24], which maniIkRescale leaves as they are.
-static manif4 Ordinary(maniIkV4 a, maniIkV4 b)
-{
-    const manif4 c[6] = {a.x, a.y, a.z, b.x, b.y, b.z};
-    manif4 finite = maniIkAllOnes();
-    manif4 largest = maniF4Zero();
-    for (int i = 0; i < 6; ++i)
-    {
-        finite = maniF4And(finite, maniF4EQ(maniF4Sub(c[i], c[i]), maniF4Zero()));
-        largest = maniF4Max(largest, maniIkAbs(c[i]));
-    }
-    return maniF4And(finite, maniF4And(maniIkGE(largest, maniF4Set1(0x1p-24f)),
-                                       maniIkLE(largest, maniF4Set1(0x1p24f))));
 }
 
 // The four frame products on four lanes and the chain's shape, rescaled
@@ -281,8 +184,8 @@ static void Shape(Group* g, const FrameLanes in[5], const float goals[3][LANES])
     maniIkV4 o[5];
     for (int j = 0; j < 5; ++j)
     {
-        r[j] = LoadQuat(in[j].rotation);
-        o[j] = LoadVec(in[j].origin);
+        r[j] = maniIkLoadQuat(in[j].rotation);
+        o[j] = maniIkLoadVec(in[j].origin);
     }
     maniIkQ4 startR;
     maniIkV4 startO;
@@ -297,19 +200,19 @@ static void Shape(Group* g, const FrameLanes in[5], const float goals[3][LANES])
     MulLanes(&middleR, &middleO, parentR, parentO, r[3], o[3]);
     MulLanes(&endR, &endO, middleR, middleO, r[4], o[4]);
     (void)endR;
-    StoreQuat(g->startParent, r[0]);
+    maniIkStoreQuat(g->startParent, r[0]);
     g->locals[0] = in[1];
     g->locals[1] = in[3];
-    StoreQuat(g->middleParent, parentR);
-    StoreQuat(g->middle, middleR);
-    StoreVec(g->a, maniIkV4Sub(middleO, startO));
-    StoreVec(g->b, maniIkV4Sub(endO, middleO));
-    StoreVec(g->goal, maniIkV4Sub(LoadVec(goals), startO));
+    maniIkStoreQuat(g->middleParent, parentR);
+    maniIkStoreQuat(g->middle, middleR);
+    maniIkStoreVec(g->a, maniIkV4Sub(middleO, startO));
+    maniIkStoreVec(g->b, maniIkV4Sub(endO, middleO));
+    maniIkStoreVec(g->goal, maniIkV4Sub(maniIkLoadVec(goals), startO));
     // maniIkRescale changes only a shape whose bones' largest component is
     // past 2^24 or below 2^-24 and not 0; a lane with every component
     // finite and its largest in range keeps its bits and skips the call.
     float alone[LANES];
-    maniF4Store(alone, Ordinary(LoadVec(g->a), LoadVec(g->b)));
+    maniF4Store(alone, maniIkOrdinary(maniIkLoadVec(g->a), maniIkLoadVec(g->b)));
     for (int k = 0; k < g->count; ++k)
     {
         uint32_t bits;
@@ -318,11 +221,11 @@ static void Shape(Group* g, const FrameLanes in[5], const float goals[3][LANES])
         {
             continue;
         }
-        maniVec3 v[3] = {VecAt(g->a, k), VecAt(g->b, k), VecAt(g->goal, k)};
+        maniVec3 v[3] = {maniIkVecAt(g->a, k), maniIkVecAt(g->b, k), maniIkVecAt(g->goal, k)};
         maniIkRescale(v);
-        PutVec(g->a, k, v[0]);
-        PutVec(g->b, k, v[1]);
-        PutVec(g->goal, k, v[2]);
+        maniIkPutVec(g->a, k, v[0]);
+        maniIkPutVec(g->b, k, v[1]);
+        maniIkPutVec(g->goal, k, v[2]);
     }
 }
 
@@ -350,22 +253,22 @@ static maniIkV4 Hinge(maniIkQ4 r, maniIkV4 hinge, maniIkV4 a, maniIkV4 b, manif4
     manif4 zero = maniF4Zero();
     maniIkV4 none = maniIkV4Set(0.0f, 0.0f, 0.0f);
     manif4 hingeLength;
-    *bad = maniIkOr(*bad, LengthBad(hinge, &hingeLength));
+    *bad = maniIkOr(*bad, maniIkLengthBad(hinge, &hingeLength));
     manif4 given = maniF4GT(hingeLength, zero);
     manif4 site;
-    maniIkV4 fromHinge = NormalizeBad(maniIkQ4Rotate(r, hinge), none, &site);
-    *bad = Gain(*bad, given, site);
+    maniIkV4 fromHinge = maniIkNormalizeBad(maniIkQ4Rotate(r, hinge), none, &site);
+    *bad = maniIkGain(*bad, given, site);
 
     maniIkV4 bend = maniIkV4Cross(b, a);
     manif4 scale = maniF4Mul(maniIkV4Dot(a, a), maniIkV4Dot(b, b));
     manif4 bent = maniF4And(
         maniIkNot(given), maniF4GT(maniIkV4Dot(bend, bend), maniF4Mul(maniF4Set1(1e-12f), scale)));
-    maniIkV4 fromBend = NormalizeBad(bend, none, &site);
-    *bad = Gain(*bad, bent, site);
+    maniIkV4 fromBend = maniIkNormalizeBad(bend, none, &site);
+    *bad = maniIkGain(*bad, bent, site);
 
     manif4 straight = maniF4And(maniIkNot(given), maniIkNot(bent));
-    maniIkV4 u = NormalizeBad(a, none, &site);
-    *bad = Gain(*bad, straight, site);
+    maniIkV4 u = maniIkNormalizeBad(a, none, &site);
+    *bad = maniIkGain(*bad, straight, site);
     maniIkV4 axes[2] = {maniIkQ4Rotate(r, maniIkV4Set(1.0f, 0.0f, 0.0f)),
                         maniIkQ4Rotate(r, maniIkV4Set(0.0f, 0.0f, 1.0f))};
     maniIkV4 fromAxes = none;
@@ -374,8 +277,8 @@ static maniIkV4 Hinge(maniIkQ4 r, maniIkV4 hinge, maniIkV4 a, maniIkV4 b, manif4
     {
         maniIkV4 p = maniIkV4Sub(axes[k], maniIkV4Scale(u, maniIkV4Dot(axes[k], u)));
         manif4 fits = maniF4And(open, maniF4GT(maniIkV4Dot(p, p), maniF4Set1(1e-6f)));
-        maniIkV4 n = NormalizeBad(p, none, &site);
-        *bad = Gain(*bad, fits, site);
+        maniIkV4 n = maniIkNormalizeBad(p, none, &site);
+        *bad = maniIkGain(*bad, fits, site);
         fromAxes = maniIkV4Select(fits, n, fromAxes);
         open = maniF4And(open, maniIkNot(fits));
     }
@@ -403,46 +306,12 @@ static maniIkQ4 Middle(maniIkV4 a, maniIkV4 b, manif4 la, manif4 lb, maniIkV4 h,
                              maniF4Div(maniF4Sqrt(maniF4Mul(below, above)), twice));
     manif4 cc = maniF4Div(maniF4Neg(maniIkV4Dot(a, b)), lab);
     manif4 crossLength;
-    *bad = Gain(*bad, turns, LengthBad(maniIkV4Cross(a, b), &crossLength));
+    *bad = maniIkGain(*bad, turns, maniIkLengthBad(maniIkV4Cross(a, b), &crossLength));
     manif4 sc = maniF4Div(crossLength, lab);
     sc = maniF4Select(maniF4LT(maniIkV4Dot(maniIkV4Cross(a, h), b), zero), maniF4Neg(sc), sc);
     maniIkQ4 q = maniIkQ4Half(h, maniF4Add(maniF4Mul(cw, cc), maniF4Mul(sw, sc)),
                               maniF4Sub(maniF4Mul(sw, cc), maniF4Mul(cw, sc)));
     return maniIkQ4Select(turns, q, maniIkQ4Identity());
-}
-
-// maniIkPlane on four lanes, for the lanes taken.
-static maniIkQ4 Plane(maniIkV4 u, maniIkV4 n, maniIkV4 pole, manif4 taken, manif4* bad)
-{
-    manif4 zero = maniF4Zero();
-    maniIkV4 none = maniIkV4Set(0.0f, 0.0f, 0.0f);
-    manif4 poleLength;
-    *bad = Gain(*bad, taken, LengthBad(pole, &poleLength));
-    n = maniIkV4Sub(n, maniIkV4Scale(u, maniIkV4Dot(n, u)));
-    manif4 poled = maniF4And(taken, maniF4GT(poleLength, zero));
-    manif4 nLength;
-    *bad = Gain(*bad, poled, LengthBad(n, &nLength));
-    manif4 normal = maniF4And(poled, maniF4GT(nLength, zero));
-    maniIkV4 p = maniIkV4Sub(pole, maniIkV4Scale(u, maniIkV4Dot(pole, u)));
-    manif4 pLength;
-    *bad = Gain(*bad, normal, LengthBad(p, &pLength));
-    manif4 sine = maniF4Div(pLength, poleLength);
-    manif4 turned = maniF4And(normal, maniF4GT(sine, zero));
-    manif4 site;
-    maniIkV4 wanted = NormalizeBad(maniIkV4Cross(u, p), none, &site);
-    *bad = Gain(*bad, turned, site);
-    maniIkV4 along = NormalizeBad(n, none, &site);
-    *bad = Gain(*bad, turned, site);
-    maniIkQ4 full =
-        maniIkQ4Half(u, maniIkV4Dot(along, wanted), maniIkV4Dot(maniIkV4Cross(along, wanted), u));
-    manif4 one = maniF4Set1(1.0f);
-    manif4 w = maniF4Select(maniIkGE(sine, maniF4Set1(POLE_SINE)), one,
-                            maniF4Div(sine, maniF4Set1(POLE_SINE)));
-    manif4 whole = maniIkGE(w, one);
-    site = maniF4Zero();
-    maniIkQ4 blended = maniIkQ4NlerpFromIdentity(full, w, &site);
-    *bad = Gain(*bad, maniF4And(turned, maniIkNot(whole)), site);
-    return maniIkQ4Select(turned, maniIkQ4Select(whole, full, blended), maniIkQ4Identity());
 }
 
 // ik.c's Soften on four lanes: the goal from the start softened, and the
@@ -473,13 +342,13 @@ static maniIkQ4 Arcs(const Group* g, maniIkV4 reach, maniIkV4 goal)
     float reachs[3][LANES];
     float goals[3][LANES];
     float arcs[4][LANES];
-    StoreVec(reachs, reach);
-    StoreVec(goals, goal);
+    maniIkStoreVec(reachs, reach);
+    maniIkStoreVec(goals, goal);
     for (int k = 0; k < LANES; ++k)
     {
         if ((k < g->count && !g->scalar[k]) || k == g->first)
         {
-            PutQuat(arcs, k, maniQuatBetween(VecAt(reachs, k), VecAt(goals, k)));
+            maniIkPutQuat(arcs, k, maniQuatBetween(maniIkVecAt(reachs, k), maniIkVecAt(goals, k)));
         }
     }
     for (int k = 0; k < LANES; ++k)
@@ -488,11 +357,11 @@ static maniIkQ4 Arcs(const Group* g, maniIkV4 reach, maniIkV4 goal)
         {
             for (int c = 0; c < 4; ++c)
             {
-                CopyLane(arcs[c], k, g->first);
+                maniIkCopyLane(arcs[c], k, g->first);
             }
         }
     }
-    return LoadQuat(arcs);
+    return maniIkLoadQuat(arcs);
 }
 
 // The lanes' turns stored, then lane by lane: a lane the lanes cannot
@@ -504,9 +373,9 @@ static void Finish(Group* g, maniIkQ4 start, maniIkQ4 middle, maniIkV4 u, manif4
     float aims[LANES];
     float bads[LANES];
     float withins[LANES];
-    StoreQuat(g->turnStart, start);
-    StoreQuat(g->turnMiddle, middle);
-    StoreVec(us, u);
+    maniIkStoreQuat(g->turnStart, start);
+    maniIkStoreQuat(g->turnMiddle, middle);
+    maniIkStoreVec(us, u);
     maniF4Store(aims, aimed);
     maniF4Store(bads, bad);
     maniF4Store(withins, within);
@@ -525,16 +394,16 @@ static void Finish(Group* g, maniIkQ4 start, maniIkQ4 middle, maniIkV4 u, manif4
             maniQuat ts;
             maniQuat tm;
             maniTwoBoneTurns(g->solves[k], &one, &ts, &tm, &g->reached[k]);
-            PutQuat(g->turnStart, k, ts);
-            PutQuat(g->turnMiddle, k, tm);
+            maniIkPutQuat(g->turnStart, k, ts);
+            maniIkPutQuat(g->turnMiddle, k, tm);
             continue;
         }
         memcpy(&bits, &aims[k], sizeof bits);
         if (bits != 0 && g->solves[k]->twist != 0.0f)
         {
-            maniQuat q = QuatAt(g->turnStart, k);
-            q = maniIkQuatMul(maniQuatFromAxisAngle(VecAt(us, k), g->solves[k]->twist), q);
-            PutQuat(g->turnStart, k, q);
+            maniQuat q = maniIkQuatAt(g->turnStart, k);
+            q = maniIkQuatMul(maniQuatFromAxisAngle(maniIkVecAt(us, k), g->solves[k]->twist), q);
+            maniIkPutQuat(g->turnStart, k, q);
         }
         memcpy(&bits, &withins[k], sizeof bits);
         g->reached[k] = bits != 0;
@@ -550,23 +419,23 @@ static void Turns(Group* g, bool served)
     {
         manif4 zero = maniF4Zero();
         manif4 bad = zero;
-        maniIkV4 a = LoadVec(g->a);
-        maniIkV4 b = LoadVec(g->b);
+        maniIkV4 a = maniIkLoadVec(g->a);
+        maniIkV4 b = maniIkLoadVec(g->b);
         manif4 la = maniIkV4Length(a, &bad);
         manif4 lb = maniIkV4Length(b, &bad);
         manif4 within;
-        maniIkV4 goal = Soften(LoadVec(g->goal), la, lb, maniF4Load(g->soften), &within, &bad);
+        maniIkV4 goal = Soften(maniIkLoadVec(g->goal), la, lb, maniF4Load(g->soften), &within, &bad);
         manif4 goalLength = maniIkV4Length(goal, &bad);
         // maniIkRotation of the middle, taken unconditionally by Hinge.
-        maniIkQ4 r = maniIkQ4Normalize(LoadQuat(g->middle), &bad);
-        maniIkV4 h = Hinge(r, LoadVec(g->hinge), a, b, &bad);
+        maniIkQ4 r = maniIkQ4Normalize(maniIkLoadQuat(g->middle), &bad);
+        maniIkV4 h = Hinge(r, maniIkLoadVec(g->hinge), a, b, &bad);
         maniIkQ4 middle = Middle(a, b, la, lb, h, goalLength, &bad);
         maniIkV4 reach = maniIkV4Add(a, maniIkQ4Rotate(middle, b));
         maniIkQ4 start = Arcs(g, reach, goal);
         manif4 aimed =
             maniF4And(maniF4GT(goalLength, zero), maniF4GT(maniIkV4Dot(reach, reach), zero));
         maniIkV4 u = maniIkV4Scale(goal, maniF4Div(maniF4Set1(1.0f), goalLength));
-        maniIkQ4 plane = Plane(u, maniIkQ4Rotate(start, h), LoadVec(g->pole), aimed, &bad);
+        maniIkQ4 plane = maniIkQ4Plane(u, maniIkQ4Rotate(start, h), maniIkLoadVec(g->pole), aimed, &bad);
         start = maniIkQ4Select(aimed, maniIkQ4Mul(plane, start), maniIkQ4Identity());
         Finish(g, start, middle, u, aimed, bad, within);
     }
@@ -577,8 +446,8 @@ static void Turns(Group* g, bool served)
             maniQuat ts;
             maniQuat tm;
             maniTwoBoneTurns(g->solves[k], &g->chains[k], &ts, &tm, &g->reached[k]);
-            PutQuat(g->turnStart, k, ts);
-            PutQuat(g->turnMiddle, k, tm);
+            maniIkPutQuat(g->turnStart, k, ts);
+            maniIkPutQuat(g->turnMiddle, k, tm);
         }
     }
 }
@@ -594,7 +463,7 @@ static maniIkQ4 Correction(maniIkQ4 turn, maniIkQ4 parent, manif4 weight, manif4
     manif4 whole = maniIkGE(weight, maniF4Set1(1.0f));
     manif4 site = maniF4Zero();
     maniIkQ4 blended = maniIkQ4NlerpFromIdentity(q, weight, &site);
-    *bad = Gain(*bad, maniIkNot(whole), site);
+    *bad = maniIkGain(*bad, maniIkNot(whole), site);
     return maniIkQ4Select(whole, q, blended);
 }
 
@@ -608,8 +477,8 @@ static void Apply(maniPose* pose, Group* g, bool served)
     {
         if (g->scalar[k])
         {
-            maniTwoBoneApply(pose, g->solves[k], &g->chains[k], QuatAt(g->turnStart, k),
-                             QuatAt(g->turnMiddle, k));
+            maniTwoBoneApply(pose, g->solves[k], &g->chains[k], maniIkQuatAt(g->turnStart, k),
+                             maniIkQuatAt(g->turnMiddle, k));
         }
     }
     if (!served)
@@ -623,20 +492,20 @@ static void Apply(maniPose* pose, Group* g, bool served)
         {
             for (int c = 0; c < 4; ++c)
             {
-                CopyLane(g->turnStart[c], k, g->first);
-                CopyLane(g->turnMiddle[c], k, g->first);
+                maniIkCopyLane(g->turnStart[c], k, g->first);
+                maniIkCopyLane(g->turnMiddle[c], k, g->first);
             }
         }
     }
     manif4 bad = maniF4Zero();
     manif4 weight = maniF4Load(g->weight);
     float rotations[2][4][LANES];
-    maniIkQ4 c = Correction(LoadQuat(g->turnStart), LoadQuat(g->startParent), weight, &bad);
-    StoreQuat(rotations[0],
-              maniIkQ4Normalize(maniIkQ4Mul(c, LoadQuat(g->locals[0].rotation)), &bad));
-    c = Correction(LoadQuat(g->turnMiddle), LoadQuat(g->middleParent), weight, &bad);
-    StoreQuat(rotations[1],
-              maniIkQ4Normalize(maniIkQ4Mul(c, LoadQuat(g->locals[1].rotation)), &bad));
+    maniIkQ4 c = Correction(maniIkLoadQuat(g->turnStart), maniIkLoadQuat(g->startParent), weight, &bad);
+    maniIkStoreQuat(rotations[0],
+              maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[0].rotation)), &bad));
+    c = Correction(maniIkLoadQuat(g->turnMiddle), maniIkLoadQuat(g->middleParent), weight, &bad);
+    maniIkStoreQuat(rotations[1],
+              maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[1].rotation)), &bad));
     float bads[LANES];
     maniF4Store(bads, bad);
     for (int k = 0; k < g->count; ++k)
@@ -651,8 +520,8 @@ static void Apply(maniPose* pose, Group* g, bool served)
         {
             maniTwoBoneChain chain;
             ChainOf(g, k, &chain);
-            maniTwoBoneApply(pose, g->solves[k], &chain, QuatAt(g->turnStart, k),
-                             QuatAt(g->turnMiddle, k));
+            maniTwoBoneApply(pose, g->solves[k], &chain, maniIkQuatAt(g->turnStart, k),
+                             maniIkQuatAt(g->turnMiddle, k));
             continue;
         }
         // Only the rotation changes: its four floats into the slot, the

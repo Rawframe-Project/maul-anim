@@ -231,4 +231,136 @@ static inline maniIkQ4 maniIkQ4Half(maniIkV4 u, manif4 c, manif4 s)
     return maniIkQ4Select(some, q, maniIkQ4Identity());
 }
 
+// Below this sine of the pole's angle to the aim line the pole's plane
+// blends toward the chain's own (ik_frame.c's POLE_SINE).
+#define MANI_IK_POLE_SINE 0.05f
+
+// A bad lane's mask gains a site's bad lanes where the scalar code
+// computes that site.
+static inline manif4 maniIkGain(manif4 bad, manif4 taken, manif4 site)
+{
+    return maniIkOr(bad, maniF4And(taken, site));
+}
+
+// A length or normalize's bad lanes alone.
+static inline manif4 maniIkLengthBad(maniIkV4 v, manif4* length)
+{
+    manif4 bad = maniF4Zero();
+    *length = maniIkV4Length(v, &bad);
+    return bad;
+}
+
+static inline maniIkV4 maniIkNormalizeBad(maniIkV4 v, maniIkV4 fallback, manif4* bad)
+{
+    *bad = maniF4Zero();
+    return maniIkV4Normalize(v, fallback, bad);
+}
+
+// maniIkPlane on four lanes, for the lanes taken.
+static inline maniIkQ4 maniIkQ4Plane(maniIkV4 u, maniIkV4 n, maniIkV4 pole, manif4 taken, manif4* bad)
+{
+    manif4 zero = maniF4Zero();
+    maniIkV4 none = maniIkV4Set(0.0f, 0.0f, 0.0f);
+    manif4 poleLength;
+    *bad = maniIkGain(*bad, taken, maniIkLengthBad(pole, &poleLength));
+    n = maniIkV4Sub(n, maniIkV4Scale(u, maniIkV4Dot(n, u)));
+    manif4 poled = maniF4And(taken, maniF4GT(poleLength, zero));
+    manif4 nLength;
+    *bad = maniIkGain(*bad, poled, maniIkLengthBad(n, &nLength));
+    manif4 normal = maniF4And(poled, maniF4GT(nLength, zero));
+    maniIkV4 p = maniIkV4Sub(pole, maniIkV4Scale(u, maniIkV4Dot(pole, u)));
+    manif4 pLength;
+    *bad = maniIkGain(*bad, normal, maniIkLengthBad(p, &pLength));
+    manif4 sine = maniF4Div(pLength, poleLength);
+    manif4 turned = maniF4And(normal, maniF4GT(sine, zero));
+    manif4 site;
+    maniIkV4 wanted = maniIkNormalizeBad(maniIkV4Cross(u, p), none, &site);
+    *bad = maniIkGain(*bad, turned, site);
+    maniIkV4 along = maniIkNormalizeBad(n, none, &site);
+    *bad = maniIkGain(*bad, turned, site);
+    maniIkQ4 full =
+        maniIkQ4Half(u, maniIkV4Dot(along, wanted), maniIkV4Dot(maniIkV4Cross(along, wanted), u));
+    manif4 one = maniF4Set1(1.0f);
+    manif4 w = maniF4Select(maniIkGE(sine, maniF4Set1(MANI_IK_POLE_SINE)), one,
+                            maniF4Div(sine, maniF4Set1(MANI_IK_POLE_SINE)));
+    manif4 whole = maniIkGE(w, one);
+    site = maniF4Zero();
+    maniIkQ4 blended = maniIkQ4NlerpFromIdentity(full, w, &site);
+    *bad = maniIkGain(*bad, maniF4And(turned, maniIkNot(whole)), site);
+    return maniIkQ4Select(turned, maniIkQ4Select(whole, full, blended), maniIkQ4Identity());
+}
+
+// Lanes kept as four floats per component, one lane per solve.
+static inline void maniIkPutVec(float to[3][4], int k, maniVec3 v)
+{
+    to[0][k] = v.x;
+    to[1][k] = v.y;
+    to[2][k] = v.z;
+}
+
+static inline maniIkV4 maniIkLoadVec(const float from[3][4])
+{
+    return (maniIkV4){maniF4Load(from[0]), maniF4Load(from[1]), maniF4Load(from[2])};
+}
+
+static inline void maniIkStoreVec(float to[3][4], maniIkV4 v)
+{
+    maniF4Store(to[0], v.x);
+    maniF4Store(to[1], v.y);
+    maniF4Store(to[2], v.z);
+}
+
+static inline maniIkQ4 maniIkLoadQuat(const float from[4][4])
+{
+    return (maniIkQ4){maniF4Load(from[0]), maniF4Load(from[1]), maniF4Load(from[2]),
+                      maniF4Load(from[3])};
+}
+
+static inline void maniIkStoreQuat(float to[4][4], maniIkQ4 q)
+{
+    maniF4Store(to[0], q.x);
+    maniF4Store(to[1], q.y);
+    maniF4Store(to[2], q.z);
+    maniF4Store(to[3], q.w);
+}
+
+static inline maniVec3 maniIkVecAt(const float from[3][4], int k)
+{
+    return (maniVec3){from[0][k], from[1][k], from[2][k]};
+}
+
+static inline maniQuat maniIkQuatAt(const float from[4][4], int k)
+{
+    return (maniQuat){from[0][k], from[1][k], from[2][k], from[3][k]};
+}
+
+static inline void maniIkPutQuat(float to[4][4], int k, maniQuat q)
+{
+    to[0][k] = q.x;
+    to[1][k] = q.y;
+    to[2][k] = q.z;
+    to[3][k] = q.w;
+}
+
+static inline void maniIkCopyLane(float* lanes, int to, int from)
+{
+    lanes[to] = lanes[from];
+}
+
+// The lanes whose two vectors' components are all finite with the
+// largest in [2^-24, 2^24], which maniIkRescale leaves as they are.
+static inline manif4 maniIkOrdinary(maniIkV4 a, maniIkV4 b)
+{
+    const manif4 c[6] = {a.x, a.y, a.z, b.x, b.y, b.z};
+    manif4 finite = maniIkAllOnes();
+    manif4 largest = maniF4Zero();
+    for (int i = 0; i < 6; ++i)
+    {
+        finite = maniF4And(finite, maniF4EQ(maniF4Sub(c[i], c[i]), maniF4Zero()));
+        largest = maniF4Max(largest, maniIkAbs(c[i]));
+    }
+    return maniF4And(finite, maniF4And(maniIkGE(largest, maniF4Set1(0x1p-24f)),
+                                       maniIkLE(largest, maniF4Set1(0x1p24f))));
+}
+
 #endif // MAUL_ANIM_SRC_IK_SOA_H

@@ -138,6 +138,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/ik.c
     src/ik_frame.c
     src/ik_aim.c
+    src/ik_aim_batch.c
     src/ik_batch.c
     src/ik_limit.c
     src/ik_chain.c
@@ -296,6 +297,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(ragdoll_pose WHITEBOX)
         maul_add_test(ik_two_bone)
         maul_add_test(ik_aim)
+        maul_add_test(ik_aim_batch)
         maul_add_test(ik_batch)
         maul_add_test(ik_ccd)
         maul_add_test(ik_limit WHITEBOX)
