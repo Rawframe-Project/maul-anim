@@ -191,6 +191,14 @@ MANI_NODISCARD static bool Bones(Visit* v, const maniGraph* graph, uint32_t p, b
             Path(v, Word(graph, d + MANI_GRAPH_BODY_WORDS + k * MANI_GRAPH_EFFECTOR_WORDS), top);
         }
     }
+    else if (kind == maniGraphNodeFeet)
+    {
+        uint32_t pelvis = Word(graph, d + maniGraphFeetPelvis);
+        for (uint32_t k = 0; k < AtMost(Word(graph, d), MANI_MAX_FEET); ++k)
+        {
+            Path(v, Word(graph, d + maniGraphFeetFeet + k * MANI_GRAPH_FOOT_WORDS + 2), pelvis);
+        }
+    }
     else if (kind == maniGraphNodeSpring)
     {
         Springs(v,

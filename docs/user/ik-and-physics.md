@@ -36,6 +36,8 @@ Full-body solves take a description (`maniBodySolve`: a top bone, effectors with
 
 The graph's IK nodes read their goals from vec3 and quat parameters the program sets from its world each frame. A turn limit node above them bounds how fast bones may turn, which hides the snap when a pole or goal jumps.
 
+A foot placement node (`footPlacement`) does what `maniPose_PlaceFeet` does on its input: each foot's ground point and normal are vec3 parameters the program fills from a ray down from the foot, a normal left unset or of length 0 reads as flat ground, and its drop, tilt, soften and each foot's weight are numbers or float parameters, clamped to their ranges. Fading a foot's weight to 0 as it lifts keeps a swinging foot where the animation has it.
+
 ## Spring bones
 
 Spring bones (hair, tails, cloth strips, the bones VRM avatars carry as `VRMC_springBone`) are a spring set built for a skeleton (`maniBuildSpringSet`, or read from a glTF file with `maniGltf_ReadSprings`) and a state in the program's memory (`maniSpringSet_GetStateSize`, `maniInitSpringState`). Each frame `maniSpringState_Step` moves them against the pose's model and the character's placement in the world, and `maniSpringState_Apply` writes them into the pose; a graph's spring node does both.

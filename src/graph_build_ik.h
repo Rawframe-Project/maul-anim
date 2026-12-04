@@ -10,8 +10,8 @@
 
 #include <stdint.h>
 
-// The words of an IK node (kinds two-bone to full-body SDLS), by its
-// kind, written into data from word at; the word after them.
+// The words of an IK node (kinds two-bone to full-body SDLS, and foot
+// placement), by its kind, written into data from word at; the word after them.
 uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* data, uint32_t at,
                         const maniGraphNodeSource* node);
 

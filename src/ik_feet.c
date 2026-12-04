@@ -10,7 +10,7 @@
 // result does not depend on the feet's order beyond the order of the
 // arithmetic.
 
-#include "maul-anim/ik.h"
+#include "ik_feet.h"
 
 #include "fpenv.h"
 #include "ik_frame.h"
@@ -20,6 +20,7 @@
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
+#include "maul-anim/ik.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
@@ -38,22 +39,52 @@ MANI_NODISCARD static bool Long(maniVec3 v)
     return maniIkFiniteVec(v) && maniIkLength(v) > 0.0f;
 }
 
-MANI_NODISCARD static bool FootValid(const maniSkeleton* skeleton, const maniFeetSolve* s,
-                                     const maniFootSolve* f)
+// A foot's vectors and weight.
+MANI_NODISCARD static bool FootValid(const maniFootSolve* f)
+{
+    return maniIkFiniteVec(f->ground) && Long(f->normal) && maniIkFiniteVec(f->pole) &&
+           maniIkFiniteVec(f->hinge) && f->weight >= 0.0f && f->weight <= 1.0f;
+}
+
+bool maniFeetShapeValid(const maniSkeleton* skeleton, uint32_t pelvis, maniVec3 up,
+                        const maniFootSolve* feet, uint32_t count)
 {
     uint32_t n = skeleton->boneCount;
-    return f->hip < n && f->knee < n && f->ankle < n && maniIkAbove(skeleton, s->pelvis, f->hip) &&
-           maniIkAbove(skeleton, f->hip, f->knee) && maniIkAbove(skeleton, f->knee, f->ankle) &&
-           maniIkFiniteVec(f->ground) && Long(f->normal) && maniIkFiniteVec(f->pole) &&
-           maniIkFiniteVec(f->hinge) && f->weight >= 0.0f && f->weight <= 1.0f;
+    if (count == 0 || count > MANI_MAX_FEET || feet == NULL || pelvis >= n || !Long(up))
+    {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const maniFootSolve* f = &feet[i];
+        if (f->hip >= n || f->knee >= n || f->ankle >= n || !maniIkAbove(skeleton, pelvis, f->hip) ||
+            !maniIkAbove(skeleton, f->hip, f->knee) || !maniIkAbove(skeleton, f->knee, f->ankle))
+        {
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const maniFootSolve* a = &feet[i];
+        for (uint32_t j = 0; j < count; ++j)
+        {
+            uint32_t hip = feet[j].hip;
+            if (j != i && (AtOrAbove(skeleton, a->hip, hip) || AtOrAbove(skeleton, a->knee, hip) ||
+                           AtOrAbove(skeleton, a->ankle, hip)))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skeleton,
                                  const maniFeetSolve* s)
 {
     if (pose == NULL || !maniSkeletonValid(skeleton) || s == NULL ||
-        !maniIkPoseUsable(pose, skeleton) || s->count == 0 || s->count > MANI_MAX_FEET ||
-        s->feet == NULL || s->pelvis >= skeleton->boneCount || !Long(s->up) ||
+        !maniIkPoseUsable(pose, skeleton) ||
+        !maniFeetShapeValid(skeleton, s->pelvis, s->up, s->feet, s->count) ||
         !(s->drop >= 0.0f) || !isfinite(s->drop) ||
         !(s->tilt >= 0.0f && s->tilt <= MANI_FEET_MAX_TILT) ||
         !(s->soften >= 0.0f && s->soften <= 1.0f))
@@ -62,22 +93,9 @@ MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skele
     }
     for (uint32_t i = 0; i < s->count; ++i)
     {
-        if (!FootValid(skeleton, s, &s->feet[i]))
+        if (!FootValid(&s->feet[i]))
         {
             return false;
-        }
-    }
-    for (uint32_t i = 0; i < s->count; ++i)
-    {
-        const maniFootSolve* a = &s->feet[i];
-        for (uint32_t j = 0; j < s->count; ++j)
-        {
-            uint32_t hip = s->feet[j].hip;
-            if (j != i && (AtOrAbove(skeleton, a->hip, hip) || AtOrAbove(skeleton, a->knee, hip) ||
-                           AtOrAbove(skeleton, a->ankle, hip)))
-            {
-                return false;
-            }
         }
     }
     return true;

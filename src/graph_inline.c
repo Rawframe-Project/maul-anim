@@ -44,6 +44,7 @@ typedef struct Totals
     uint64_t models;
     uint64_t springSets;
     uint64_t effectors;
+    uint64_t feet;
 } Totals;
 
 static uint32_t WeightCount(const maniGraphNodeSource* node)
@@ -74,6 +75,16 @@ static uint32_t EffectorCount(const maniGraphNodeSource* node)
     return body && node->body.effectors != NULL &&
                    node->body.effectorCount <= MANI_MAX_BODY_IK_EFFECTORS
                ? node->body.effectorCount
+               : 0u;
+}
+
+// A foot placement node's feet, when their count is in range (out of
+// range, the check refuses them, and Remap copies none).
+static uint32_t FootCount(const maniGraphNodeSource* node)
+{
+    return node->kind == maniGraphNodeFeet && node->feet.feet != NULL &&
+                   node->feet.count <= MANI_MAX_FEET
+               ? node->feet.count
                : 0u;
 }
 
@@ -149,6 +160,7 @@ MANI_NODISCARD static bool Count(const maniGraphSource* source, uint32_t depth, 
         t->weights += WeightCount(node);
         t->queries += QueryCount(node);
         t->effectors += EffectorCount(node);
+        t->feet += FootCount(node);
         Transitions(node, t);
         if (node->kind != maniGraphNodeSubgraph)
         {
@@ -201,6 +213,7 @@ typedef struct Flat
     maniGraphModelSource* models;
     maniGraphSpringSetSource* springSets;
     maniGraphEffectorSource* effectors;
+    maniGraphFootSource* feet;
     // The mirror map: the root's, or the first subgraph's naming one.
     const maniMirrorMap* mirrorMap;
     uint32_t nodeCount;
@@ -215,6 +228,7 @@ typedef struct Flat
     uint32_t modelCount;
     uint32_t springSetCount;
     uint32_t effectorCount;
+    uint32_t footCount;
 } Flat;
 
 // One more item fits a list's part of the block, which ends where the
@@ -522,6 +536,26 @@ static void RemapBody(const Scope* s, Flat* f, maniGraphBodyNodeSource* b, uint3
     b->weight = Scalar(s, b->weight);
 }
 
+// A foot placement node's feet, their parameters and scalars as the
+// root reads them, and its scalars.
+static void RemapFeet(const Scope* s, Flat* f, maniGraphFeetNodeSource* n, uint32_t feet)
+{
+    maniGraphFootSource* to = f->feet + f->footCount;
+    for (uint32_t k = 0; k < feet; ++k)
+    {
+        to[k] = n->feet[k];
+        to[k].ground = Resolve(s, to[k].ground);
+        to[k].normal = Resolve(s, to[k].normal);
+        to[k].pole = Resolve(s, to[k].pole);
+        to[k].weight = Scalar(s, to[k].weight);
+    }
+    f->footCount += feet;
+    n->feet = feet > 0 ? to : n->feet;
+    n->drop = Scalar(s, n->drop);
+    n->tilt = Scalar(s, n->tilt);
+    n->soften = Scalar(s, n->soften);
+}
+
 // An IK node's parameters and scalars as the root reads them.
 static void RemapIk(const Scope* s, maniGraphNodeSource* node)
 {
@@ -629,6 +663,9 @@ static void Remap(const Scope* s, Flat* f, maniGraphNodeSource* node)
     case maniGraphNodeBodySdls:
         RemapBody(s, f, &node->body, EffectorCount(node));
         return;
+    case maniGraphNodeFeet:
+        RemapFeet(s, f, &node->feet, FootCount(node));
+        return;
     case maniGraphNodeOneShot:
         node->oneShot.fire = Resolve(s, node->oneShot.fire);
         node->oneShot.fadeOutTrigger = Resolve(s, node->oneShot.fadeOutTrigger);
@@ -722,7 +759,7 @@ MANI_NODISCARD static bool TotalsFit(const Totals* t)
            t->transitions <= UINT32_MAX && t->conditions <= UINT32_MAX &&
            t->databases <= MANI_MAX_GRAPH_DATABASES && t->queries <= UINT32_MAX &&
            t->models <= MANI_MAX_GRAPH_MODELS && t->springSets <= MANI_MAX_GRAPH_SPRING_SETS &&
-           t->effectors <= UINT32_MAX;
+           t->effectors <= UINT32_MAX && t->feet <= UINT32_MAX;
 }
 
 // The root's slots and sync groups first, as it lists them.
@@ -789,13 +826,13 @@ maniBuildResult maniInlineSubgraphs(const maniGraphSource* source, const maniAll
     {
         return (maniBuildResult){mani_success, maniBuildReasonNone, 0, 0};
     }
-    Totals t = {source->nodeCount, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    Totals t = {source->nodeCount, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     maniBuildResult counted = CountAll(source, &t);
     if (counted.result != mani_success)
     {
         return counted;
     }
-    size_t sizes[12] = {(size_t)t.nodes * sizeof(maniGraphNodeSource),
+    size_t sizes[13] = {(size_t)t.nodes * sizeof(maniGraphNodeSource),
                         (size_t)t.inputs * sizeof(uint32_t),
                         (size_t)t.weights * sizeof(maniGraphScalar),
                         (size_t)t.clips * sizeof(maniGraphClipSource),
@@ -806,9 +843,10 @@ maniBuildResult maniInlineSubgraphs(const maniGraphSource* source, const maniAll
                         (size_t)t.queries * sizeof(uint32_t),
                         (size_t)t.models * sizeof(maniGraphModelSource),
                         (size_t)t.springSets * sizeof(maniGraphSpringSetSource),
-                        (size_t)t.effectors * sizeof(maniGraphEffectorSource)};
+                        (size_t)t.effectors * sizeof(maniGraphEffectorSource),
+                        (size_t)t.feet * sizeof(maniGraphFootSource)};
     size_t total = 0;
-    for (int k = 0; k < 12; ++k)
+    for (int k = 0; k < 13; ++k)
     {
         sizes[k] = (sizes[k] + 7u) & ~(size_t)7u;
         total += sizes[k];
@@ -818,9 +856,9 @@ maniBuildResult maniInlineSubgraphs(const maniGraphSource* source, const maniAll
     {
         return (maniBuildResult){mani_errorCapacity, maniBuildReasonNone, 0, 0};
     }
-    void* parts[12];
+    void* parts[13];
     size_t at = 0;
-    for (int k = 0; k < 12; ++k)
+    for (int k = 0; k < 13; ++k)
     {
         parts[k] = block + at;
         at += sizes[k];
@@ -838,6 +876,7 @@ maniBuildResult maniInlineSubgraphs(const maniGraphSource* source, const maniAll
               .models = parts[9],
               .springSets = parts[10],
               .effectors = parts[11],
+              .feet = parts[12],
               .mirrorMap = source->mirrorMap,
               .nodeCount = source->nodeCount};
     CopyRoot(source, &f);
@@ -847,7 +886,8 @@ maniBuildResult maniInlineSubgraphs(const maniGraphSource* source, const maniAll
     // its list, and every subgraph's nodes when none was refused.
     MANI_ASSERT(f.nodeCount <= t.nodes && f.inputCount <= t.inputs && f.weightCount <= t.weights &&
                 f.transitionCount <= t.transitions && f.conditionCount <= t.conditions &&
-                f.queryCount <= t.queries && f.effectorCount <= t.effectors);
+                f.queryCount <= t.queries && f.effectorCount <= t.effectors &&
+                f.footCount <= t.feet);
     MANI_ASSERT(r.result != mani_success || f.nodeCount == t.nodes);
     out->block = block;
     out->blockSize = total;

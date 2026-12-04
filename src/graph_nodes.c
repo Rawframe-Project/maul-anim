@@ -428,6 +428,70 @@ static uint32_t AimValid(const maniGraph* g, uint32_t d)
     return wrong != UINT32_MAX ? wrong : ScalarsValid(g, d + maniGraphAimWeight, 1, 0.0f, 1.0f);
 }
 
+// A foot of a placement node at data word f: bones of the skeleton, a
+// vec3 ground, a vec3 normal or none, a vec3 pole or none, a finite
+// hinge and a weight in [0, 1].
+static uint32_t FootValid(const maniGraph* g, uint32_t f)
+{
+    for (uint32_t k = 0; k < 3; ++k)
+    {
+        if (Word(g, f + k) >= g->skeletonBoneCount)
+        {
+            return f + k;
+        }
+    }
+    if (!VectorValid(g, f + maniGraphFootGround, false))
+    {
+        return f + maniGraphFootGround;
+    }
+    for (uint32_t at = f + maniGraphFootNormal; at <= f + maniGraphFootPole; ++at)
+    {
+        if (!VectorValid(g, at, true))
+        {
+            return at;
+        }
+    }
+    uint32_t wrong = FiniteFrom(g, f + maniGraphFootHinge, 3);
+    return wrong != UINT32_MAX ? wrong : ScalarsValid(g, f + maniGraphFootWeight, 1, 0.0f, 1.0f);
+}
+
+// A foot placement node's words: a count from 1 to MANI_MAX_FEET, a
+// pelvis of the skeleton, a finite up, a drop at least 0, a tilt in [0,
+// MANI_FEET_MAX_TILT] and a soften in [0, 1], its feet, and the words of
+// the feet past the count 0. Whether the bones are in order, and an up
+// of length 0, wait for the skeleton: a placement refusing them passes
+// the input.
+static uint32_t FeetValid(const maniGraph* g, uint32_t d)
+{
+    uint32_t count = Word(g, d);
+    if (count == 0 || count > MANI_MAX_FEET)
+    {
+        return d;
+    }
+    if (Word(g, d + maniGraphFeetPelvis) >= g->skeletonBoneCount)
+    {
+        return d + maniGraphFeetPelvis;
+    }
+    uint32_t wrong = FiniteFrom(g, d + maniGraphFeetUp, 3);
+    wrong = wrong != UINT32_MAX ? wrong
+                                : ScalarsValid(g, d + maniGraphFeetDrop, 1, 0.0f, HUGE_VALF);
+    wrong = wrong != UINT32_MAX
+                ? wrong
+                : ScalarsValid(g, d + maniGraphFeetTilt, 1, 0.0f, MANI_FEET_MAX_TILT);
+    wrong = wrong != UINT32_MAX ? wrong
+                                : ScalarsValid(g, d + maniGraphFeetSoften, 1, 0.0f, 1.0f);
+    for (uint32_t k = 0; k < MANI_MAX_FEET && wrong == UINT32_MAX; ++k)
+    {
+        uint32_t f = d + maniGraphFeetFeet + k * MANI_GRAPH_FOOT_WORDS;
+        for (uint32_t w = 0; k >= count && w < MANI_GRAPH_FOOT_WORDS && wrong == UINT32_MAX; ++w)
+        {
+            wrong = Word(g, f + w) != 0 ? f + w : UINT32_MAX;
+        }
+        wrong = k < count ? FootValid(g, f) : wrong;
+    }
+    return wrong;
+}
+
 static uint32_t DataValid(const maniGraph* g, const Node* n)
 {
     uint32_t d = n->data;
@@ -462,6 +526,8 @@ static uint32_t DataValid(const maniGraph* g, const Node* n)
         return TwoBoneValid(g, d);
     case maniGraphNodeAim:
         return AimValid(g, d);
+    case maniGraphNodeFeet:
+        return FeetValid(g, d);
     case maniGraphNodeCcd:
     case maniGraphNodeFabrik:
         return maniGraphChainValid(g, d, n->kind == maniGraphNodeFabrik);
@@ -498,10 +564,10 @@ MANI_NODISCARD static bool DifferenceValid(const maniGraph* g, const Node* n)
     {
         return own == 0;
     }
-    // The kinds that take and give poses only: springs, IK, mirrors and
-    // turn limits.
+    // The kinds that take and give poses only: springs, IK, mirrors,
+    // turn limits and foot placements.
     if (n->kind == maniGraphNodeSpring || n->kind == maniGraphNodeMirror ||
-        n->kind == maniGraphNodeTurnLimit ||
+        n->kind == maniGraphNodeTurnLimit || n->kind == maniGraphNodeFeet ||
         ((uint32_t)n->kind >= maniGraphNodeTwoBone && (uint32_t)n->kind <= maniGraphNodeBodySdls))
     {
         return own == 0 && Difference(g, Input(g, n->first)) == 0;
