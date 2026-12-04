@@ -170,16 +170,6 @@ maniTransform maniPose_GetLocal(const maniPose* pose, uint32_t bone)
     return bone < pose->boneCount ? LoadLocal(ConstLocals(pose), bone) : s_identity;
 }
 
-float* maniPoseLocals(maniPose* pose)
-{
-    return Locals(pose);
-}
-
-const float* maniPoseLocalsRead(const maniPose* pose)
-{
-    return ConstLocals(pose);
-}
-
 void maniPoseMarkStale(maniPose* pose)
 {
     pose->modelCurrent = 0;
