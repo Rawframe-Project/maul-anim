@@ -10,6 +10,7 @@
 - [Skinning and morph targets](user/skinning.md): skins, influences, palettes, the skinning jobs.
 - [Retargeting and mirroring](user/retargeting-and-mirroring.md): maps, baked clips, the JSON form.
 - [Motion matching](user/motion-matching.md): databases, the search, learned models and training.
+- [2D characters](user/2d-characters.md): bones in the plane, placing cut-out sprites, weighted deformation.
 - [API reference](https://rawframe-project.github.io/maul-anim/api.html), generated from the headers.
 
 ## How it works
