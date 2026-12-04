@@ -12,6 +12,7 @@
 #include "blend_groups.h"
 #include "blend_lanes.h"
 #include "fpenv.h"
+#include "invariant.h"
 #include "pose_memory.h"
 #include "skeleton_view.h"
 
@@ -23,6 +24,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+
+// The group step inlined into the loop over groups, so its vectors stay
+// in registers.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define FORCE_INLINE __forceinline
+#else
+#define FORCE_INLINE inline __attribute__((always_inline))
+#endif
 
 #define LANES      MANI_POSE_GROUP_BONES
 #define COMPONENTS MANI_POSE_COMPONENTS
@@ -74,17 +84,11 @@ MANI_NODISCARD static bool Valid(const maniSkeleton* skeleton, const maniBlendLa
     return true;
 }
 
-// One layer's eight weights from first: its weight times each bone's
-// (padding lanes take the layer's; Settle rewrites them).
-static void GroupWeights(const maniBlendLayer* layer, uint32_t first, uint32_t lanes,
-                         float w[LANES])
+// GroupWeights for a last group with padding: out of line, so the loop
+// over groups keeps no bounds of its own for it.
+MANI_NOINLINE MANI_COLD static void PartialWeights(const maniBlendLayer* layer, uint32_t first,
+                                                   uint32_t lanes, float w[LANES])
 {
-    if (lanes == LANES)
-    {
-        maniBlendLanesWeights(layer->weight,
-                              layer->boneWeights != NULL ? layer->boneWeights + first : NULL, w);
-        return;
-    }
     for (uint32_t k = 0; k < LANES; ++k)
     {
         w[k] = layer->weight;
@@ -93,6 +97,20 @@ static void GroupWeights(const maniBlendLayer* layer, uint32_t first, uint32_t l
     {
         w[k] = layer->weight * layer->boneWeights[first + k];
     }
+}
+
+// One layer's eight weights from first: its weight times each bone's
+// (padding lanes take the layer's; Settle rewrites them).
+static inline void GroupWeights(const maniBlendLayer* layer, uint32_t first, uint32_t lanes,
+                                float w[LANES])
+{
+    if (lanes != LANES)
+    {
+        PartialWeights(layer, first, lanes, w);
+        return;
+    }
+    maniBlendLanesWeights(layer->weight,
+                          layer->boneWeights != NULL ? layer->boneWeights + first : NULL, w);
 }
 
 // A bone's rest as its ten components: the skeleton's, or for a
@@ -113,9 +131,11 @@ static void Rest(const maniSkeleton* skeleton, uint32_t bone, bool difference, f
 }
 
 // The rest added at its share where a bone's total was under the
-// threshold.
-static void FillRest(float* o, const float* share, const maniSkeleton* skeleton, uint32_t first,
-                     uint32_t lanes, bool difference)
+// threshold. Rare, so out of line and for size: the group loop keeps
+// its registers.
+MANI_NOINLINE MANI_COLD static void FillRest(float* o, const float* share,
+                                             const maniSkeleton* skeleton, uint32_t first,
+                                             uint32_t lanes, bool difference)
 {
     for (uint32_t k = 0; k < lanes; ++k)
     {
@@ -136,29 +156,56 @@ static void FillRest(float* o, const float* share, const maniSkeleton* skeleton,
     }
 }
 
-// The lanes nothing weighed take their rest as it is, and padding bones
-// past the last stay the identity.
-static void Settle(float* o, const float* total, const maniSkeleton* skeleton, uint32_t first,
-                   uint32_t lanes, bool difference)
+// The lanes nothing weighed take their rest as it is. Out of line and for
+// size, as FillRest.
+MANI_NOINLINE MANI_COLD static void SettleRest(float* o, const float* total,
+                                               const maniSkeleton* skeleton, uint32_t first,
+                                               uint32_t lanes, bool difference)
 {
-    bool any = lanes < LANES;
-    for (uint32_t k = 0; k < LANES; ++k)
+    for (uint32_t k = 0; k < lanes; ++k)
     {
-        any |= total[k] == 0.0f;
-    }
-    for (uint32_t k = 0; any && k < LANES; ++k)
-    {
-        if (k < lanes && total[k] != 0.0f)
+        if (total[k] != 0.0f)
         {
             continue;
         }
         float rest[COMPONENTS];
-        // Bones past the skeleton's count have the identity for a rest.
         Rest(skeleton, first + k, difference, rest);
         for (uint32_t c = 0; c < COMPONENTS; ++c)
         {
             o[c * LANES + k] = rest[c];
         }
+    }
+}
+
+// A last group's padding set to the identity: the lanes' selects inline;
+// the scalar build's loop, which the size budget holds, out of line and
+// for size, as it runs once a call.
+#if defined(MANI_SIMD_SCALAR)
+MANI_NOINLINE MANI_COLD static void Pad(float* o, uint32_t lanes)
+#else
+static inline void Pad(float* o, uint32_t lanes)
+#endif
+{
+    maniBlendLanesPad(o, lanes);
+}
+
+// The padding lanes the identity, and SettleRest where a bone has
+// nothing weighed.
+static inline void Settle(float* o, const float* total, const maniSkeleton* skeleton,
+                          uint32_t first, uint32_t lanes, bool difference)
+{
+    if (lanes < LANES)
+    {
+        Pad(o, lanes);
+    }
+    bool any = false;
+    for (uint32_t k = 0; k < LANES; ++k)
+    {
+        any |= total[k] == 0.0f;
+    }
+    if (any)
+    {
+        SettleRest(o, total, skeleton, first, lanes, difference);
     }
 }
 
@@ -181,12 +228,16 @@ MANI_NODISCARD static bool Shares(const maniBlendLayer* layers, uint32_t count, 
         maniBlendLanesAdd(total, w);
     }
     maniBlendLanesShares(total, threshold, inverse, share);
-    bool any = false;
+    // A share is +0 or positive, so a bone takes one exactly where its
+    // bits are not all zero: an integer test, not eight compares.
+    uint32_t bits[LANES];
+    memcpy(bits, share, sizeof bits);
+    uint32_t any = 0;
     for (uint32_t k = 0; k < LANES; ++k)
     {
-        any |= share[k] > 0.0f;
+        any |= bits[k];
     }
-    return any;
+    return any != 0;
 }
 
 maniResult maniSkeleton_BlendPoses(const maniSkeleton* skeleton, const maniBlendLayer* layers,
@@ -196,6 +247,39 @@ maniResult maniSkeleton_BlendPoses(const maniSkeleton* skeleton, const maniBlend
     maniResult result = maniBlendPosesIn(skeleton, layers, count, threshold, poseOut, NULL);
     maniFloatEnvLeave(env);
     return result;
+}
+
+// One group of bones blended into o: each layer at its weights times the
+// bones' reciprocals, the rest filled in where a total is under the
+// threshold, rotations normalized, unweighted and padding lanes settled.
+FORCE_INLINE static void BlendGroup(const maniSkeleton* skeleton, const maniBlendLayer* layers,
+                                    uint32_t count, uint32_t first, uint32_t lanes, bool difference,
+                                    const float* total, const float* inverse, const float* share,
+                                    bool fill, float* o)
+{
+    float w[LANES];
+    bool started = false;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        if (layers[i].weight == 0.0f)
+        {
+            continue;
+        }
+        GroupWeights(&layers[i], first, lanes, w);
+        maniBlendLanesScale(w, inverse);
+        maniBlendLanesAccumulate(o, maniPoseLocalsRead(layers[i].pose) + (size_t)first * COMPONENTS,
+                                 w, !started);
+        started = true;
+    }
+    if (started)
+    {
+        if (fill)
+        {
+            FillRest(o, share, skeleton, first, lanes, difference);
+        }
+        maniBlendLanesNormalize(o);
+    }
+    Settle(o, total, skeleton, first, lanes, difference);
 }
 
 // The public call's worker as well as the graph's.
@@ -208,8 +292,21 @@ MANI_NOINLINE maniResult maniBlendPosesIn(const maniSkeleton* skeleton,
     {
         return mani_errorInvalid;
     }
-    float* locals = maniPoseLocals(out);
+    // Without bone weights every group's totals, reciprocals and shares
+    // are the same (a group's padding lanes take the layers' weights too).
+    bool uniform = true;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        uniform = uniform && layers[i].boneWeights == NULL;
+    }
+    // The first group's, which serve every group without bone weights.
+    float total[LANES];
+    float inverse[LANES];
+    float share[LANES];
     uint32_t bones = skeleton->boneCount;
+    bool fill =
+        Shares(layers, count, 0, bones < LANES ? bones : LANES, threshold, total, inverse, share);
+    float* locals = maniPoseLocals(out);
     for (uint32_t first = 0; first < bones; first += LANES)
     {
         if (groups != NULL && groups[first / LANES] == 0)
@@ -217,34 +314,12 @@ MANI_NOINLINE maniResult maniBlendPosesIn(const maniSkeleton* skeleton,
             continue;
         }
         uint32_t lanes = bones - first < LANES ? bones - first : LANES;
-        float* o = locals + (size_t)first * COMPONENTS;
-        float w[LANES];
-        float total[LANES];
-        float inverse[LANES];
-        float share[LANES];
-        bool fill = Shares(layers, count, first, lanes, threshold, total, inverse, share);
-        bool started = false;
-        for (uint32_t i = 0; i < count; ++i)
+        if (!uniform && first > 0)
         {
-            if (layers[i].weight == 0.0f)
-            {
-                continue;
-            }
-            GroupWeights(&layers[i], first, lanes, w);
-            maniBlendLanesScale(w, inverse);
-            maniBlendLanesAccumulate(
-                o, maniPoseLocalsRead(layers[i].pose) + (size_t)first * COMPONENTS, w, !started);
-            started = true;
+            fill = Shares(layers, count, first, lanes, threshold, total, inverse, share);
         }
-        if (started)
-        {
-            if (fill)
-            {
-                FillRest(o, share, skeleton, first, lanes, difference);
-            }
-            maniBlendLanesNormalize(o);
-        }
-        Settle(o, total, skeleton, first, lanes, difference);
+        BlendGroup(skeleton, layers, count, first, lanes, difference, total, inverse, share, fill,
+                   locals + (size_t)first * COMPONENTS);
     }
     maniPoseSetKind(out, difference);
     maniPoseMarkStale(out);
