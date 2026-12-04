@@ -180,7 +180,13 @@ extern "C"
         // ground its parameters give, the pelvis lowered so the lowest
         // foot reaches and each foot turned toward its ground's normal.
         maniGraphNodeFeet = 26,
+        // A modify node: its input with bone modifiers applied in order,
+        // each by its weight (maniPose_ApplyModifiers).
+        maniGraphNodeModify = 27,
     };
+
+// The most modifiers a modify node applies.
+#define MANI_MAX_GRAPH_MODIFIERS 8u
 
 // The most steps of its model a learned node takes in one update: a
 // longer update plays as this many steps' seconds and loses the rest, as

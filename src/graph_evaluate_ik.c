@@ -13,13 +13,16 @@
 #include "graph_chain.h"
 #include "graph_file.h"
 #include "graph_instance.h"
+#include "graph_modify.h"
 #include "ik_chain.h"
+#include "modify.h"
 #include "pose_memory.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
 #include "maul-anim/bodyik.h"
 #include "maul-anim/ik.h"
+#include "maul-anim/modify.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
@@ -299,4 +302,41 @@ void maniGraphEvaluateFeet(const maniGraphEvaluation* e, const uint8_t* record, 
                        Clamped(e, d + maniGraphFeetTilt, 0.0f, MANI_FEET_MAX_TILT),
                        Clamped(e, d + maniGraphFeetSoften, 0.0f, 1.0f)};
     (void)maniPose_PlaceFeet(out, e->binding->skeleton, &s, NULL, NULL);
+}
+
+// A modify node: its input with its modifiers applied, the weights'
+// parameters clamped to [0, 1]; the input when the modifiers are refused
+// (the bytes changed since the open).
+void maniGraphEvaluateModify(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out)
+{
+    uint32_t d = maniLoadU32(record + 12);
+    const maniPose* input = maniGraphEvalInput(e, record, 0);
+    if (input == NULL)
+    {
+        maniGraphEvalNeutral(e, out, false);
+        return;
+    }
+    maniPoseCopy(out, input);
+    const maniGraph* g = e->graph;
+    uint32_t count = maniGraphWord(g, d);
+    count = count < MANI_MAX_GRAPH_MODIFIERS ? count : MANI_MAX_GRAPH_MODIFIERS;
+    maniModifier modifiers[MANI_MAX_GRAPH_MODIFIERS];
+    maniGraphHeldTwist held[MANI_MAX_GRAPH_MODIFIERS];
+    bool flagsOk = true;
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        uint32_t m = d + 1 + k * MANI_GRAPH_MODIFIER_WORDS;
+        float weight = maniGraphEvalScalar(e, m + maniGraphModifierWeight);
+        weight = weight > 0.0f ? (weight < 1.0f ? weight : 1.0f) : 0.0f;
+        bool ok = true;
+        maniGraphModifierRead(g, m, weight, &modifiers[k], &held[k], &ok);
+        flagsOk = flagsOk && ok;
+    }
+    const maniSkeleton* skeleton = e->binding->skeleton;
+    uint32_t wrong = 0;
+    if (flagsOk && maniModifiersCheck(maniSkeleton_GetBoneCount(skeleton), modifiers, count,
+                                      &wrong) == mani_success)
+    {
+        maniModifiersApply(out, skeleton, modifiers, count);
+    }
 }

@@ -62,6 +62,29 @@ static inline void* GraphPadCopy(GraphPad* pad, const void* p, size_t n, size_t 
 
 static inline const maniGraphSource* GraphPadSource(GraphPad* pad, const maniGraphSource* g);
 
+// A modify node's modifiers, each by the members its kind reads.
+static inline void GraphPadModifiers(GraphPad* pad, maniGraphModifyNodeSource* s)
+{
+    maniGraphModifierSource* m = (maniGraphModifierSource*)GraphPadCopy(
+        pad, s->modifiers, s->count, sizeof(maniGraphModifierSource));
+    for (uint32_t k = 0; m != NULL && k < s->count; ++k)
+    {
+        if (m[k].kind == maniModifierCopy)
+        {
+            TEST_PAD(&m[k], 1, kFieldsGraphModifierSource_copy, pad->pattern);
+        }
+        else if (m[k].kind == maniModifierTwist)
+        {
+            TEST_PAD(&m[k], 1, kFieldsGraphModifierSource_twist, pad->pattern);
+        }
+        else
+        {
+            TEST_PAD(&m[k], 1, kFieldsGraphModifierSource_limit, pad->pattern);
+        }
+    }
+    s->modifiers = m != NULL ? m : s->modifiers;
+}
+
 // A mask node source's chains.
 static inline const maniGraphMaskNodeSource* GraphPadMask(GraphPad* pad,
                                                           const maniGraphMaskNodeSource* mask)
@@ -162,6 +185,10 @@ static inline void GraphPadNode(GraphPad* pad, maniGraphNodeSource* n)
     case maniGraphNodeFeet:
         TEST_PAD(n, 1, kFieldsGraphNodeSource_feet, pad->pattern);
         GRAPH_PAD(pad, maniGraphFootSource, n->feet.feet, n->feet.count, kFieldsGraphFootSource);
+        break;
+    case maniGraphNodeModify:
+        TEST_PAD(n, 1, kFieldsGraphNodeSource_modify, pad->pattern);
+        GraphPadModifiers(pad, &n->modify);
         break;
     case maniGraphNodeTurnLimit:
         TEST_PAD(n, 1, kFieldsGraphNodeSource_turnLimit, pad->pattern);

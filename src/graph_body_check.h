@@ -22,7 +22,9 @@
 // refused by place: effector e's position weight 2e, its rotation
 // weight 2e + 1, the node's weight 2 * effectorCount. A foot placement
 // node as its source's comment says, its scalars refused by place: foot
-// k's weight k, then its drop, tilt and soften.
+// k's weight k, then its drop, tilt and soften. A modify node as its
+// source's comment says, a modifier refused with its index in other,
+// its weights by place.
 maniBuildResult maniCheckGraphBody(const maniGraphSource* source, const maniGraphNodeSource* n,
                                    uint32_t node);
 

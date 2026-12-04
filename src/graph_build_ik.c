@@ -88,6 +88,52 @@ static uint32_t PutLimit(uint8_t* d, uint32_t at, const maniJointLimit* l)
     return maniGraphPutFloats(d, maniGraphPutWords(d, at, &kind, 1), words, 8);
 }
 
+// A modify node's words: its count, then each modifier's kind, weight
+// and its kind's members, a limit's unused words 0, and zeros for the
+// rest of its words and for the modifiers past the count.
+static uint32_t PutModify(uint8_t* d, uint32_t at, const maniGraphModifyNodeSource* s)
+{
+    at = maniGraphPutWords(d, at, &s->count, 1);
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        const maniGraphModifierSource* m = &s->modifiers[k];
+        uint32_t end = at + MANI_GRAPH_MODIFIER_WORDS;
+        const uint32_t kind = (uint32_t)m->kind;
+        at = maniGraphPutScalar(d, maniGraphPutWords(d, at, &kind, 1), m->weight);
+        if (m->kind == maniModifierCopy)
+        {
+            const maniCopyModifier* c = &m->copy;
+            const uint32_t words[4] = {c->source, c->target, c->channels, c->model ? 1u : 0u};
+            const maniTransform* o = &c->offset;
+            const float offset[10] = {
+                o->translation.x, o->translation.y, o->translation.z, o->rotation.x, o->rotation.y,
+                o->rotation.z,    o->rotation.w,    o->scale.x,       o->scale.y,    o->scale.z};
+            (void)maniGraphPutFloats(d, maniGraphPutWords(d, at, words, 4), offset, 10);
+        }
+        else if (m->kind == maniModifierTwist)
+        {
+            const maniGraphTwistSource* t = &m->twist;
+            const float axis[3] = {t->axis.x, t->axis.y, t->axis.z};
+            at = maniGraphPutFloats(d, maniGraphPutWords(d, at, &t->source, 1), axis, 3);
+            at = maniGraphPutWords(d, at, &t->count, 1);
+            at = maniGraphPutWords(d, at, t->bones, t->count) + MANI_MAX_TWIST_BONES - t->count;
+            (void)maniGraphPutFloats(d, at, t->shares, t->count);
+        }
+        else
+        {
+            const maniLimitModifier* l = &m->limit;
+            const float axis[3] = {l->axis.x, l->axis.y, l->axis.z};
+            const uint32_t box = l->box ? 1u : 0u;
+            const float bounds[6] = {l->low.x, l->low.y, l->low.z, l->high.x, l->high.y, l->high.z};
+            at = maniGraphPutFloats(d, maniGraphPutWords(d, at, &l->bone, 1), axis, 3);
+            at = PutLimit(d, at, &l->rotation);
+            (void)maniGraphPutFloats(d, maniGraphPutWords(d, at, &box, 1), bounds, 6);
+        }
+        at = end;
+    }
+    return at + (MANI_MAX_GRAPH_MODIFIERS - s->count) * MANI_GRAPH_MODIFIER_WORDS;
+}
+
 // A chain node's words: its bones, parameters, counts and numbers, its
 // scalars, then its limits (one per turning bone, or none), each with
 // the words its kind leaves unused 0.
@@ -152,6 +198,8 @@ uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* d, uint32_t at,
         return PutAim(d, at, &node->aim);
     case maniGraphNodeFeet:
         return PutFeet(d, at, &node->feet);
+    case maniGraphNodeModify:
+        return PutModify(d, at, &node->modify);
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
         return PutBody(d, at, &node->body);

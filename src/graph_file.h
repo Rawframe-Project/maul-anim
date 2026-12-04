@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANI_GRAPH_FORMAT_VERSION 8u
+#define MANI_GRAPH_FORMAT_VERSION 9u
 #define MANI_GRAPH_SECTIONS       15u
 
 enum
@@ -254,6 +254,28 @@ enum
     maniGraphFootPole = 5,
     maniGraphFootHinge = 6,
     maniGraphFootWeight = 9,
+};
+
+// A modify node's data words (1 and MANI_GRAPH_MODIFIER_WORDS for each
+// of MANI_MAX_GRAPH_MODIFIERS modifiers): its modifier count, then the
+// modifiers, those past the count 0. A modifier: its kind, its weight
+// as a scalar, then its kind's words, the rest of its words 0. A copy:
+// source, target, channels, model (0 or 1), the offset's translation,
+// rotation and scale (ten binary32). A twist: source, axis (three
+// binary32), count, MANI_MAX_TWIST_BONES bones and as many shares
+// (binary32), those past the count 0. A limit: bone, axis (three
+// binary32), the joint limit's kind, axis, cone, low, high, twist low
+// and twist high (eight binary32 after the kind), box (0 or 1), low and
+// high (three binary32 each).
+#define MANI_GRAPH_MODIFIER_WORDS 24u
+#define MANI_GRAPH_MODIFY_WORDS   193u
+enum
+{
+    maniGraphModifierWeight = 1,
+    maniGraphModifierMembers = 3,
+    maniGraphCopyWords = 14,
+    maniGraphTwistWords = 21,
+    maniGraphLimitWords = 20,
 };
 
 // A chain IK node's data words: its root and end bones, its goal (a

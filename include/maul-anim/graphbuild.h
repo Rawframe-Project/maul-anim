@@ -18,6 +18,7 @@
 #include "maul-anim/ik.h"
 #include "maul-anim/match.h"
 #include "maul-anim/mirror.h"
+#include "maul-anim/modify.h"
 #include "maul-anim/skeleton.h"
 
 #include <stdbool.h>
@@ -660,6 +661,41 @@ extern "C"
         maniGraphScalar soften;
     } maniGraphFeetNodeSource;
 
+    // A twist spread of a modify node: maniTwistModifier with its bones
+    // and shares held in place, those past the count 0.
+    typedef struct maniGraphTwistSource
+    {
+        uint32_t source;
+        maniVec3 axis;
+        uint32_t bones[MANI_MAX_TWIST_BONES];
+        float shares[MANI_MAX_TWIST_BONES];
+        uint32_t count;
+    } maniGraphTwistSource;
+
+    // A modifier of a modify node: its kind and members as
+    // maniPose_ApplyModifiers takes them, its weight (in [0, 1]) a number
+    // or a float parameter, a parameter's value clamped to [0, 1].
+    typedef struct maniGraphModifierSource
+    {
+        maniModifierKind kind;
+        maniGraphScalar weight;
+        union
+        {
+            maniCopyModifier copy;
+            maniGraphTwistSource twist;
+            maniLimitModifier limit;
+        };
+    } maniGraphModifierSource;
+
+    // A modify node: one input, a pose of the skeleton (not differences),
+    // given with 1 to MANI_MAX_GRAPH_MODIFIERS modifiers applied in
+    // order.
+    typedef struct maniGraphModifyNodeSource
+    {
+        const maniGraphModifierSource* modifiers;
+        uint32_t count;
+    } maniGraphModifyNodeSource;
+
     typedef struct maniGraphSource maniGraphSource;
 
     // Where a blend space reads its position: a vec2 parameter, or when
@@ -751,6 +787,7 @@ extern "C"
             maniGraphBodyNodeSource body;
             maniGraphSubgraphNodeSource subgraph;
             maniGraphFeetNodeSource feet;
+            maniGraphModifyNodeSource modify;
         };
     } maniGraphNodeSource;
 

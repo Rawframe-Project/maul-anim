@@ -54,6 +54,7 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `turnLimit` | `reset`: none; `mask`: every bone |
 | `footPlacement` | `up`: [0, 1, 0]; `drop`, `tilt`: 0; `soften`: 1 |
 | Foot | `normal`: none (flat ground); `pole`: none; `hinge`: [0, 0, 0]; `weight`: 1 |
+| Modifier | `weight`: 1; a copy's `model`: false, `translation`: [0, 0, 0], `rotation`: [0, 0, 0, 1], `scale`: [1, 1, 1]; a limit's `axis`: [0, 0, 0], `limit`: none, `low` and `high`: no box |
 | `subgraph` | `parameters`: none, for a subgraph without parameters |
 
 ## Playing a graph
@@ -106,6 +107,7 @@ Clips carry float tracks besides bones: a face's expression weights, a material'
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |
 | two-bone, aim, CCD, FABRIK, full-body | IK on the pose ([Inverse kinematics and physics](ik-and-physics.md)) |
 | foot placement | feet on slopes and steps: the pelvis lowered, each leg solved onto its ground, each foot turned toward its normal |
+| modify | bone modifiers in order, each by a weight: a copy of a bone onto another, a twist spread over twist bones, a bone held within limits ([Inverse kinematics and physics](ik-and-physics.md#bone-modifiers)) |
 | spring, pose | spring bones; a pose the program sets, such as a ragdoll's |
 | mirror, turn limit | mirrors the pose; bounds how fast bones may turn |
 | subgraph | a graph inside a graph, inlined when built |
