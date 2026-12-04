@@ -651,6 +651,12 @@ static void EvaluateNode(const maniGraphEvaluation* e, uint32_t p, uint32_t curs
     case maniGraphNodeTurnLimit:
         TurnLimit(e, p, record, out);
         return;
+    case maniGraphNodeFeet:
+        maniGraphEvaluateFeet(e, record, out);
+        return;
+    case maniGraphNodeModify:
+        maniGraphEvaluateModify(e, record, out);
+        return;
     default:
         PassOn(e, record,
                maniLoadU16(record) == maniGraphNodeSelect ? maniGraphEvalState(e, p)->word : 0, out,

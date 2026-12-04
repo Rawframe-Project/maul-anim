@@ -52,6 +52,9 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | Effector | `rotation`: none; `positionWeight`: 1; `rotationWeight`: 1 with a rotation; `strength`: 1; `pullChain`: 0 |
 | Bone setting | `limit`: `{"kind": "none"}`; `preferred`: [0, 0, 0]; `rotationStiffness`, `positionStiffness`: 0 |
 | `turnLimit` | `reset`: none; `mask`: every bone |
+| `footPlacement` | `up`: [0, 1, 0]; `drop`, `tilt`: 0; `soften`: 1 |
+| Foot | `normal`: none (flat ground); `pole`: none; `hinge`: [0, 0, 0]; `weight`: 1 |
+| Modifier | `weight`: 1; a copy's `model`: false, `translation`: [0, 0, 0], `rotation`: [0, 0, 0, 1], `scale`: [1, 1, 1]; a limit's `axis`: [0, 0, 0], `limit`: none, `low` and `high`: no box |
 | `subgraph` | `parameters`: none, for a subgraph without parameters |
 
 ## Playing a graph
@@ -86,6 +89,10 @@ The update is cheap and gives what game logic needs (events, root motion, machin
 
 Both return `mani_errorFormat` when a learned node's model gives a value past the float range, though every weight in it is finite (the update also when a root velocity's move over a long step passes it): the call still completes, and what it writes (events, root motion, the pose) is valid and finite. The failing node holds its last finite state, adds no root motion or events and gives the neutral pose, and `maniGraphInstance_InspectNode` names it with `failed`. The model is untrusted data, so this counts no misuse; a program can keep playing, replace the model, or report it.
 
+## Curves
+
+Clips carry float tracks besides bones: a face's expression weights, a material's or a light's value, any field a program animates. A curves plan (`maniPlanGraphCurves`) names the tracks a program wants, finds each in every clip the binding binds once, and `maniGraphInstance_EvaluateCurves` gives their values as the graph mixes its clips: a blend, blend space or machine by the weights its pose takes, a one-shot by its fade, an additive node adding its layers' values at their weights, a mask taking its inside input's, a select its chosen input's. A clip without a track of a name gives 0 for it. The evaluation reads what the last update left and changes nothing, so it may run before or after the pose's, or on another thread between updates. Feed them to a morph job (`maniMorphTargets_ComputeTargetWeights`, `maniApplyMorphTargets`) or to the fields they name.
+
 ## Node kinds
 
 | Kind | What it does |
@@ -99,6 +106,8 @@ Both return `mani_errorFormat` when a learned node's model gives a value past th
 | inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending) |
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |
 | two-bone, aim, CCD, FABRIK, full-body | IK on the pose ([Inverse kinematics and physics](ik-and-physics.md)) |
+| foot placement | feet on slopes and steps: the pelvis lowered, each leg solved onto its ground, each foot turned toward its normal |
+| modify | bone modifiers in order, each by a weight: a copy of a bone onto another, a twist spread over twist bones, a bone held within limits ([Inverse kinematics and physics](ik-and-physics.md#bone-modifiers)) |
 | spring, pose | spring bones; a pose the program sets, such as a ragdoll's |
 | mirror, turn limit | mirrors the pose; bounds how fast bones may turn |
 | subgraph | a graph inside a graph, inlined when built |

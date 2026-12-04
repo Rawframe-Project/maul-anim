@@ -93,6 +93,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/graph.c
     src/graph_inspect.c
     src/graph_subset.c
+    src/graph_curves.c
     src/graph_bind.c
     src/graph_instance.c
     src/graph_nodes.c
@@ -113,6 +114,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/graph_learned_step.c
     src/graph_spring.c
     src/graph_turn.c
+    src/graph_modify.c
     src/graph_chain.c
     src/graph_body.c
     src/graph_space.c
@@ -138,11 +140,15 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/ik.c
     src/ik_frame.c
     src/ik_aim.c
+    src/ik_aim_batch.c
     src/ik_batch.c
+    src/ik_soa.c
     src/ik_limit.c
     src/ik_chain.c
     src/ik_ccd.c
     src/ik_fabrik.c
+    src/ik_feet.c
+    src/modify.c
     src/body_ik.c
     src/body_xpbd.c
     src/body_sdls.c
@@ -179,7 +185,7 @@ if(MAUL_ANIM_OFFLINE)
                                      src/gltf_rest.c src/gltf_skeleton.c src/gltf_spring.c src/gltf_ragdoll.c src/gltf_ragdoll_joint.c src/json.c src/skeleton_build.c
                                      src/fbx.c src/fbx_anim.c src/fbx_ascii.c src/fbx_binary.c src/fbx_blend.c src/fbx_clip.c src/fbx_clip_state.c src/fbx_curve.c src/fbx_helpers.c src/fbx_influences.c src/fbx_morph.c src/fbx_keys.c src/fbx_legacy.c src/fbx_model.c src/fbx_object.c src/fbx_options.c src/fbx_sample.c src/fbx_skeleton.c src/fbx_skin.c src/fbx_take.c src/fbx_tracks.c src/fbx_transform.c src/fbx_units.c src/fbx_value.c src/fbx_world.c src/sort.c
                                      src/skin_build.c src/influences_build.c src/centers_build.c
-                                     src/morph_build.c src/graph_check.c src/graph_body_check.c src/graph_space_check.c src/graph_machine_check.c src/graph_match_check.c src/graph_learned_check.c src/exact.c src/triangulate.c src/graph_build.c src/graph_build_ik.c src/graph_mirror.c src/graph_inline.c src/graph_json.c src/graph_json_write.c src/graph_json_read.c src/graph_json_graph.c src/graph_json_machine.c src/graph_json_search.c src/graph_json_space.c src/graph_json_ik.c src/graph_json_body.c
+                                     src/morph_build.c src/graph_check.c src/graph_body_check.c src/graph_space_check.c src/graph_machine_check.c src/graph_match_check.c src/graph_learned_check.c src/exact.c src/triangulate.c src/graph_build.c src/graph_build_ik.c src/graph_mirror.c src/graph_inline.c src/graph_json.c src/graph_json_write.c src/graph_json_read.c src/graph_json_graph.c src/graph_json_machine.c src/graph_json_search.c src/graph_json_space.c src/graph_json_ik.c src/graph_json_modify.c src/graph_json_body.c
                                      src/match_sample.c src/match_build.c src/match_tree.c src/learned_build.c src/spring_build.c src/spring_frame.c src/ragdoll_build.c src/retarget_build.c src/clip_bake.c src/retarget_bake.c src/mirror_build.c src/mirror_bake.c src/map_json.c src/retarget_json.c src/mirror_json.c
                                      src/train_random.c src/train_net.c src/train_adam.c src/train_tasks.c
                                      src/train_data.c src/train_decompress.c src/train_decompress_loss.c src/train_kinematics.c
@@ -296,10 +302,13 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(ragdoll_pose WHITEBOX)
         maul_add_test(ik_two_bone)
         maul_add_test(ik_aim)
+        maul_add_test(ik_aim_batch)
         maul_add_test(ik_batch)
         maul_add_test(ik_ccd)
         maul_add_test(ik_limit WHITEBOX)
         maul_add_test(ik_fabrik)
+        maul_add_test(ik_feet)
+        maul_add_test(modify)
         maul_add_test(body_xpbd)
         maul_add_test(body_prepare)
         maul_add_test(body_sdls)
@@ -314,6 +323,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(graph_inspect)
         maul_add_test(guide)
         maul_add_test(graph_subset WHITEBOX)
+        maul_add_test(graph_curves)
         maul_add_test(match_mirror WHITEBOX)
         maul_add_test(mirror_map WHITEBOX)
         maul_add_test(mirror_pose)
@@ -321,6 +331,8 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(retarget_json)
         maul_add_test(mirror_json)
         maul_add_test(graph_ik_node WHITEBOX)
+        maul_add_test(graph_feet WHITEBOX)
+        maul_add_test(graph_modify WHITEBOX)
         maul_add_test(ragdoll_getup WHITEBOX)
         maul_add_test(trajectory WHITEBOX)
         maul_add_test(learned WHITEBOX)

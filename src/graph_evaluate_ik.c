@@ -13,16 +13,20 @@
 #include "graph_chain.h"
 #include "graph_file.h"
 #include "graph_instance.h"
+#include "graph_modify.h"
 #include "ik_chain.h"
+#include "modify.h"
 #include "pose_memory.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
 #include "maul-anim/bodyik.h"
 #include "maul-anim/ik.h"
+#include "maul-anim/modify.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -256,4 +260,83 @@ void maniGraphEvaluateBody(const maniGraphEvaluation* e, const uint8_t* record, 
     const maniSkeleton* skeleton = e->binding->skeleton;
     (void)(sdls ? maniPose_SolveBodySdls(out, skeleton, &s, room + at, have - at, NULL)
                 : maniPose_SolveBodyXpbd(out, skeleton, &s, room + at, have - at, NULL));
+}
+
+// A foot placement node: its input with its feet placed; the input when
+// the placement refuses (a crafted file's bones out of order, an up of
+// length 0). A normal of length 0 (none, or a parameter not yet set)
+// reads as flat ground.
+void maniGraphEvaluateFeet(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out)
+{
+    uint32_t d = maniLoadU32(record + 12);
+    const maniPose* input = maniGraphEvalInput(e, record, 0);
+    if (input == NULL)
+    {
+        maniGraphEvalNeutral(e, out, false);
+        return;
+    }
+    maniPoseCopy(out, input);
+    maniVec3 up = Axis(e, d + maniGraphFeetUp);
+    uint32_t count = maniGraphEvalWord(e, d);
+    count = count < MANI_MAX_FEET ? count : MANI_MAX_FEET;
+    maniFootSolve feet[MANI_MAX_FEET];
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        uint32_t f = d + maniGraphFeetFeet + k * MANI_GRAPH_FOOT_WORDS;
+        maniVec3 normal = Vector(e, maniGraphEvalWord(e, f + maniGraphFootNormal));
+        bool flat = normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f;
+        feet[k] = (maniFootSolve){maniGraphEvalWord(e, f),
+                                  maniGraphEvalWord(e, f + 1),
+                                  maniGraphEvalWord(e, f + 2),
+                                  Vector(e, maniGraphEvalWord(e, f + maniGraphFootGround)),
+                                  flat ? up : normal,
+                                  Vector(e, maniGraphEvalWord(e, f + maniGraphFootPole)),
+                                  Axis(e, f + maniGraphFootHinge),
+                                  Clamped(e, f + maniGraphFootWeight, 0.0f, 1.0f)};
+    }
+    maniFeetSolve s = {maniGraphEvalWord(e, d + maniGraphFeetPelvis),
+                       up,
+                       feet,
+                       count,
+                       Clamped(e, d + maniGraphFeetDrop, 0.0f, HUGE_VALF),
+                       Clamped(e, d + maniGraphFeetTilt, 0.0f, MANI_FEET_MAX_TILT),
+                       Clamped(e, d + maniGraphFeetSoften, 0.0f, 1.0f)};
+    (void)maniPose_PlaceFeet(out, e->binding->skeleton, &s, NULL, NULL);
+}
+
+// A modify node: its input with its modifiers applied, the weights'
+// parameters clamped to [0, 1]; the input when the modifiers are refused
+// (the bytes changed since the open).
+void maniGraphEvaluateModify(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out)
+{
+    uint32_t d = maniLoadU32(record + 12);
+    const maniPose* input = maniGraphEvalInput(e, record, 0);
+    if (input == NULL)
+    {
+        maniGraphEvalNeutral(e, out, false);
+        return;
+    }
+    maniPoseCopy(out, input);
+    const maniGraph* g = e->graph;
+    uint32_t count = maniGraphWord(g, d);
+    count = count < MANI_MAX_GRAPH_MODIFIERS ? count : MANI_MAX_GRAPH_MODIFIERS;
+    maniModifier modifiers[MANI_MAX_GRAPH_MODIFIERS];
+    maniGraphHeldTwist held[MANI_MAX_GRAPH_MODIFIERS];
+    bool flagsOk = true;
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        uint32_t m = d + 1 + k * MANI_GRAPH_MODIFIER_WORDS;
+        float weight = maniGraphEvalScalar(e, m + maniGraphModifierWeight);
+        weight = weight > 0.0f ? (weight < 1.0f ? weight : 1.0f) : 0.0f;
+        bool ok = true;
+        maniGraphModifierRead(g, m, weight, &modifiers[k], &held[k], &ok);
+        flagsOk = flagsOk && ok;
+    }
+    const maniSkeleton* skeleton = e->binding->skeleton;
+    uint32_t wrong = 0;
+    if (flagsOk && maniModifiersCheck(maniSkeleton_GetBoneCount(skeleton), modifiers, count,
+                                      &wrong) == mani_success)
+    {
+        maniModifiersApply(out, skeleton, modifiers, count);
+    }
 }

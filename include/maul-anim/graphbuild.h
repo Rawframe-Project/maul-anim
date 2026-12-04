@@ -18,6 +18,7 @@
 #include "maul-anim/ik.h"
 #include "maul-anim/match.h"
 #include "maul-anim/mirror.h"
+#include "maul-anim/modify.h"
 #include "maul-anim/skeleton.h"
 
 #include <stdbool.h>
@@ -621,6 +622,80 @@ extern "C"
         maniGraphScalar weight;
     } maniGraphBodyNodeSource;
 
+    // A foot of a foot placement node: its leg (hip, knee and ankle, each
+    // an ancestor of the next); its ground point and normal (vec3
+    // parameters in the pose's model space, which the host fills from its
+    // ray down from the foot; the normal MANI_NO_PARAMETER for flat
+    // ground, and a normal of length 0 read as flat); its pole (a vec3
+    // parameter, MANI_NO_PARAMETER for none) and hinge (finite) as a
+    // two-bone node's; its weight (in [0, 1]) a number or a float
+    // parameter, a parameter's value clamped to [0, 1].
+    typedef struct maniGraphFootSource
+    {
+        uint32_t hip;
+        uint32_t knee;
+        uint32_t ankle;
+        uint32_t ground;
+        uint32_t normal;
+        uint32_t pole;
+        maniVec3 hinge;
+        maniGraphScalar weight;
+    } maniGraphFootSource;
+
+    // A foot placement node: one input, a pose of the skeleton (not
+    // differences), given with its feet placed as maniPose_PlaceFeet
+    // places them: the pelvis (a strict ancestor of every hip) and the
+    // model's up (finite, of length above 0); the feet (1 to
+    // MANI_MAX_FEET), no foot's bones another's hip or above it; its
+    // drop (at least 0, finite), tilt (in [0, MANI_FEET_MAX_TILT]) and
+    // soften (in [0, 1]) numbers or float parameters, a parameter's value
+    // clamped. A foot's weight of 0 keeps it where its input has it.
+    typedef struct maniGraphFeetNodeSource
+    {
+        uint32_t pelvis;
+        maniVec3 up;
+        const maniGraphFootSource* feet;
+        uint32_t count;
+        maniGraphScalar drop;
+        maniGraphScalar tilt;
+        maniGraphScalar soften;
+    } maniGraphFeetNodeSource;
+
+    // A twist spread of a modify node: maniTwistModifier with its bones
+    // and shares held in place, those past the count 0.
+    typedef struct maniGraphTwistSource
+    {
+        uint32_t source;
+        maniVec3 axis;
+        uint32_t bones[MANI_MAX_TWIST_BONES];
+        float shares[MANI_MAX_TWIST_BONES];
+        uint32_t count;
+    } maniGraphTwistSource;
+
+    // A modifier of a modify node: its kind and members as
+    // maniPose_ApplyModifiers takes them, its weight (in [0, 1]) a number
+    // or a float parameter, a parameter's value clamped to [0, 1].
+    typedef struct maniGraphModifierSource
+    {
+        maniModifierKind kind;
+        maniGraphScalar weight;
+        union
+        {
+            maniCopyModifier copy;
+            maniGraphTwistSource twist;
+            maniLimitModifier limit;
+        };
+    } maniGraphModifierSource;
+
+    // A modify node: one input, a pose of the skeleton (not differences),
+    // given with 1 to MANI_MAX_GRAPH_MODIFIERS modifiers applied in
+    // order.
+    typedef struct maniGraphModifyNodeSource
+    {
+        const maniGraphModifierSource* modifiers;
+        uint32_t count;
+    } maniGraphModifyNodeSource;
+
     typedef struct maniGraphSource maniGraphSource;
 
     // Where a blend space reads its position: a vec2 parameter, or when
@@ -711,6 +786,8 @@ extern "C"
             maniGraphChainNodeSource chain;
             maniGraphBodyNodeSource body;
             maniGraphSubgraphNodeSource subgraph;
+            maniGraphFeetNodeSource feet;
+            maniGraphModifyNodeSource modify;
         };
     } maniGraphNodeSource;
 

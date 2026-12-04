@@ -16,6 +16,7 @@
 #include "graph_json_body.h"
 #include "graph_json_ik.h"
 #include "graph_json_machine.h"
+#include "graph_json_modify.h"
 #include "graph_json_read.h"
 #include "graph_json_search.h"
 #include "graph_json_space.h"
@@ -710,6 +711,12 @@ static const KindForm kForms[] = {
      31u},
     {"mirror", maniGraphNodeMirror, {"kind", "inputs"}, 2, 3u},
     {"turnLimit", maniGraphNodeTurnLimit, {"kind", "inputs", "speed", "reset", "mask"}, 5, 7u},
+    {"footPlacement",
+     maniGraphNodeFeet,
+     {"kind", "inputs", "pelvis", "feet", "up", "drop", "tilt", "soften"},
+     8,
+     15u},
+    {"modify", maniGraphNodeModify, {"kind", "inputs", "modifiers"}, 3, 7u},
     {"subgraph", maniGraphNodeSubgraph, {"kind", "graph", "parameters"}, 3, 3u},
 };
 
@@ -773,6 +780,10 @@ MANI_NODISCARD static bool Fields(Reader* r, const Scope* scope, uint32_t node, 
         return true;
     case maniGraphNodeTurnLimit:
         return Turn(r, scope, f, &n->turnLimit);
+    case maniGraphNodeFeet:
+        return maniGraphJsonFeet(r, scope, f, &n->feet);
+    case maniGraphNodeModify:
+        return maniGraphJsonModify(r, scope, f, &n->modify);
     case maniGraphNodeSeek:
         n->seek.time = (maniGraphScalar){MANI_NO_PARAMETER, 0.0f};
         return maniGraphJsonRefer(r, &scope->parameters, f[2], &n->seek.trigger) &&
