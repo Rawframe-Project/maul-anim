@@ -583,6 +583,18 @@ static void RemapModify(const Scope* s, Flat* f, maniGraphModifyNodeSource* n, u
     n->modifiers = count > 0 ? to : n->modifiers;
 }
 
+// A blend space's position as the root reads it.
+static void RemapPosition(const Scope* s, maniGraphNodeSource* node)
+{
+    maniGraphPosition* p =
+        node->kind == maniGraphNodeBlendSpace1D      ? &node->blendSpace1D.position
+        : node->kind == maniGraphNodeBlendSpaceBands ? &node->bands.position
+                                                     : &node->triangulated.position;
+    p->vector = Resolve(s, p->vector);
+    p->x = Scalar(s, p->x);
+    p->y = Scalar(s, p->y);
+}
+
 // An IK node's parameters and scalars as the root reads them.
 static void RemapIk(const Scope* s, maniGraphNodeSource* node)
 {
@@ -652,16 +664,8 @@ static void Remap(const Scope* s, Flat* f, maniGraphNodeSource* node)
     case maniGraphNodeBlendSpace1D:
     case maniGraphNodeBlendSpaceTriangles:
     case maniGraphNodeBlendSpaceBands:
-    {
-        maniGraphPosition* p =
-            node->kind == maniGraphNodeBlendSpace1D      ? &node->blendSpace1D.position
-            : node->kind == maniGraphNodeBlendSpaceBands ? &node->bands.position
-                                                         : &node->triangulated.position;
-        p->vector = Resolve(s, p->vector);
-        p->x = Scalar(s, p->x);
-        p->y = Scalar(s, p->y);
+        RemapPosition(s, node);
         return;
-    }
     case maniGraphNodeMachine:
         RemapMachine(s, f, node);
         return;

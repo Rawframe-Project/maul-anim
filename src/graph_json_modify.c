@@ -300,7 +300,8 @@ void maniGraphJsonPutModify(maniGraphWriter* w, const maniGraphSource* source,
     for (uint32_t k = 0; k < s->count; ++k)
     {
         const maniGraphModifierSource* m = &s->modifiers[k];
-        maniGraphJsonPutText(w, k == 0 ? "[{" : ", {");
+        maniGraphJsonPutText(w, k == 0 ? "[" : ", ");
+        maniGraphJsonPutText(w, "{");
         maniGraphJsonPutKey(w, "modifier");
         maniGraphJsonPutString(w, kKinds[m->kind], strlen(kKinds[m->kind]));
         maniGraphJsonPutScalarOr(w, source, "weight", m->weight, 1.0f);
