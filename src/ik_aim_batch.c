@@ -4,8 +4,9 @@
 // Aim solves of one pose, four at a time. A group's parent frames are
 // composed on four lanes below the root path its solves share, each
 // product the scalar's (a scaled frame leaves the group to the walk
-// shared with the solve before it as far as their paths agree). A solve that aims one bone, without a cone, under
-// frames without a scale (a head's look-at, an eye) takes its turn and
+// shared with the solve before it as far as their paths agree). A
+// solve that aims one bone, without a cone, under frames without a
+// scale (a head's look-at, an eye) takes its turn and
 // its correction on four lanes, one solve per lane, every operation the
 // scalar's in its order (src/ik_soa.h), so it gets the single solve's
 // bits. The binary64 shortest arc and the twist are taken by the scalar
