@@ -194,8 +194,20 @@ static MANI_NOINLINE maniResult PlaceFeetWork(maniPose* pose, const maniSkeleton
     for (uint32_t i = 0; i < solve->count; ++i)
     {
         const maniFootSolve* f = &solve->feet[i];
-        maniTwoBoneSolve leg = {f->hip,   f->knee, f->ankle,      goals[i], f->pole,
-                                f->hinge, 0.0f,    solve->soften, 1.0f};
+        // A foot of weight 0 stays where the pose had it: untouched with
+        // the pelvis kept, and its leg unsoftened when the pelvis drops.
+        bool kept = f->weight == 0.0f;
+        if (kept && drop == 0.0f)
+        {
+            if (reachedOut != NULL)
+            {
+                reachedOut[i] = true;
+            }
+            continue;
+        }
+        maniTwoBoneSolve leg = {f->hip,  f->knee,  f->ankle, goals[i],
+                                f->pole, f->hinge, 0.0f,     kept ? 1.0f : solve->soften,
+                                1.0f};
         maniIkFrame hipParent = maniIkParentModel(pose, skeleton, f->hip);
         maniTwoBoneChain chain;
         maniTwoBoneFrames(pose, skeleton, &leg, &hipParent, &chain);
@@ -211,7 +223,10 @@ static MANI_NOINLINE maniResult PlaceFeetWork(maniPose* pose, const maniSkeleton
     }
     for (uint32_t i = 0; i < solve->count; ++i)
     {
-        Tilt(pose, skeleton, &solve->feet[i], up, solve->tilt, rotations[i]);
+        if (solve->feet[i].weight != 0.0f || drop != 0.0f)
+        {
+            Tilt(pose, skeleton, &solve->feet[i], up, solve->tilt, rotations[i]);
+        }
     }
     if (dropOut != NULL)
     {
