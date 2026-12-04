@@ -38,6 +38,18 @@ The graph's IK nodes read their goals from vec3 and quat parameters the program 
 
 A foot placement node (`footPlacement`) does what `maniPose_PlaceFeet` does on its input: each foot's ground point and normal are vec3 parameters the program fills from a ray down from the foot, a normal left unset or of length 0 reads as flat ground, and its drop, tilt, soften and each foot's weight are numbers or float parameters, clamped to their ranges. Fading a foot's weight to 0 as it lifts keeps a swinging foot where the animation has it.
 
+## Bone modifiers
+
+`maniPose_ApplyModifiers` (`maul-anim/modify.h`) runs a list of modifiers on a pose in order, each by its own weight and each seeing the pose the ones before it left:
+
+| Modifier | For |
+|---|---|
+| `maniModifierCopy` | a bone following another: its rotation, translation or scale copied in local space, or its rotation and translation in model space, then an offset (a prop on a hand, a helper bone tracking a limb) |
+| `maniModifierTwist` | forearm and thigh twist bones: one bone's twist about an axis, measured from its rest, spread over up to `MANI_MAX_TWIST_BONES` bones at shares; a share of -1 on the source takes its twist out |
+| `maniModifierLimit` | a bone's rotation held within a cone, twist range or hinge (the chain solvers' `maniJointLimit`) and its translation within a box |
+
+Like the solvers they read the locals, compose the model frames they need and leave the model stale. Every modifier is checked before any runs, so a refused list leaves the pose as it was.
+
 ## Spring bones
 
 Spring bones (hair, tails, cloth strips, the bones VRM avatars carry as `VRMC_springBone`) are a spring set built for a skeleton (`maniBuildSpringSet`, or read from a glTF file with `maniGltf_ReadSprings`) and a state in the program's memory (`maniSpringSet_GetStateSize`, `maniInitSpringState`). Each frame `maniSpringState_Step` moves them against the pose's model and the character's placement in the world, and `maniSpringState_Apply` writes them into the pose; a graph's spring node does both.
