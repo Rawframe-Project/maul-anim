@@ -127,6 +127,7 @@ hashes bytes:
 compares names:
     maniClip_FindDiscreteTrack
     maniClip_FindFloatTrack
+    maniFindHumanoidRole
     maniGraph_FindParameter
     maniMorphTargets_FindChannel
     maniMorphTargets_FindTarget
@@ -138,6 +139,7 @@ returns constants:
 
 returns a name:
     maniGetSimdBackend
+    maniHumanoidRole_GetName
 
 reads CPU features:
     maniCheckCpu

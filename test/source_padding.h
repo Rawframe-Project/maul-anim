@@ -1298,6 +1298,19 @@ static const TestField kFieldsRetargetPelvisSource[] = {
     TEST_FIELD(maniRetargetPelvisSource, rotationWeight),
 };
 
+static const TestField kFieldsRetargetRolesSource[] = {
+    TEST_FIELD(maniRetargetRolesSource, source),
+    TEST_FIELD(maniRetargetRolesSource, target),
+    TEST_FIELD(maniRetargetRolesSource, sourceReference),
+    TEST_FIELD(maniRetargetRolesSource, targetReference),
+    TEST_FIELD(maniRetargetRolesSource, sourceRoles),
+    TEST_FIELD(maniRetargetRolesSource, targetRoles),
+    TEST_FIELD(maniRetargetRolesSource, up.x),
+    TEST_FIELD(maniRetargetRolesSource, up.y),
+    TEST_FIELD(maniRetargetRolesSource, up.z),
+    TEST_FIELD(maniRetargetRolesSource, matchNames),
+};
+
 static const TestField kFieldsRootMotionSource[] = {
     TEST_FIELD(maniRootMotionSource, bone),
     TEST_FIELD(maniRootMotionSource, translationAxes),

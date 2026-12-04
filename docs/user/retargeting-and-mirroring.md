@@ -19,6 +19,8 @@ maniResult carried = maniRetargetMap_RetargetPose(&map, &skeleton, pose, &tall, 
 
 When the rigs' rest poses differ in a way that matters (an A pose against a T pose), the map's source takes a reference pose for either side; the transfer then carries each bone's turn from that reference.
 
+Two humanoids whose bones are named differently map from their roles alone. `maniBuildRetargetMapFromRoles` takes each skeleton's bone for each of the 55 humanoid roles of VRM 1.0 (`maniRoleHips` to `maniRoleRightLittleDistal`, `MANI_NO_BONE` for a role a rig lacks) and builds the map any map is: the hips become the pelvis, scaled along the given up; along the spine, each leg, each arm and each finger, the roles both rigs have are paired where both go from one to the next in a single step, and joined into one interpolated chain where either has bones between them (a spine with no upper chest onto one with an upper chest and two neck bones); the eyes and the jaw pair alone. A role only one rig has is left out, and `matchNames` still pairs what the roles leave. `maniHumanoidRole_GetName` and `maniFindHumanoidRole` give a role's VRM name and back, for reading a role table from a file. A bone given two roles, a role outside the skeleton, or a run whose roles are not each below the one before is refused with `maniBuildReasonRetargetRole`, the role in `item` and the side (0 for the source, 1 for the target) in `other`.
+
 `maniBuildRetargetedClip` bakes a whole clip for the target, root motion, events and tracks included. A graph's clip slot may also name a map and play the source's clip live; that costs about three native clip samples more a frame, so a crowd that shares clips bakes them. `maniRetargetMap_RetargetRootMotion` scales a move the same way.
 
 ## Mirroring

@@ -355,6 +355,11 @@ extern "C"
         // from an earlier one. Give each way its own copy of the nodes
         // beneath (a second subgraph instance).
         maniBuildReasonMirrorParity = 63,
+        // A humanoid role assignment (other 0 the source's, 1 the
+        // target's): the role's (item) bone out of range or given another
+        // role too, or a role's bone not below the bone of the role before
+        // it in its limb, spine or finger.
+        maniBuildReasonRetargetRole = 64,
         // The list a refused float track, discrete track, event or marker
         // is in: the reason's item indexes it. Bone tracks report plainly.
         maniBuildReasonFloatTrack = 0x100,

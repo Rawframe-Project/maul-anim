@@ -16,6 +16,7 @@
 #include "maul-anim/skeleton.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -169,6 +170,133 @@ extern "C"
                                                                      size_t length,
                                                                      const maniSkeleton* source,
                                                                      const maniSkeleton* target);
+
+    // A humanoid bone role: VRM 1.0's humanoid bones, by their names
+    // there (maniHumanoidRole_GetName).
+    typedef int32_t maniHumanoidRole;
+    enum
+    {
+        maniRoleHips = 0,
+        maniRoleSpine = 1,
+        maniRoleChest = 2,
+        maniRoleUpperChest = 3,
+        maniRoleNeck = 4,
+        maniRoleHead = 5,
+        maniRoleLeftEye = 6,
+        maniRoleRightEye = 7,
+        maniRoleJaw = 8,
+        maniRoleLeftUpperLeg = 9,
+        maniRoleLeftLowerLeg = 10,
+        maniRoleLeftFoot = 11,
+        maniRoleLeftToes = 12,
+        maniRoleRightUpperLeg = 13,
+        maniRoleRightLowerLeg = 14,
+        maniRoleRightFoot = 15,
+        maniRoleRightToes = 16,
+        maniRoleLeftShoulder = 17,
+        maniRoleLeftUpperArm = 18,
+        maniRoleLeftLowerArm = 19,
+        maniRoleLeftHand = 20,
+        maniRoleRightShoulder = 21,
+        maniRoleRightUpperArm = 22,
+        maniRoleRightLowerArm = 23,
+        maniRoleRightHand = 24,
+        // Each hand's fingers, thumb to little, three bones each from the
+        // hand outward; the left hand's, then the right's.
+        maniRoleLeftThumbMetacarpal = 25,
+        maniRoleLeftThumbProximal = 26,
+        maniRoleLeftThumbDistal = 27,
+        maniRoleLeftIndexProximal = 28,
+        maniRoleLeftIndexIntermediate = 29,
+        maniRoleLeftIndexDistal = 30,
+        maniRoleLeftMiddleProximal = 31,
+        maniRoleLeftMiddleIntermediate = 32,
+        maniRoleLeftMiddleDistal = 33,
+        maniRoleLeftRingProximal = 34,
+        maniRoleLeftRingIntermediate = 35,
+        maniRoleLeftRingDistal = 36,
+        maniRoleLeftLittleProximal = 37,
+        maniRoleLeftLittleIntermediate = 38,
+        maniRoleLeftLittleDistal = 39,
+        maniRoleRightThumbMetacarpal = 40,
+        maniRoleRightThumbProximal = 41,
+        maniRoleRightThumbDistal = 42,
+        maniRoleRightIndexProximal = 43,
+        maniRoleRightIndexIntermediate = 44,
+        maniRoleRightIndexDistal = 45,
+        maniRoleRightMiddleProximal = 46,
+        maniRoleRightMiddleIntermediate = 47,
+        maniRoleRightMiddleDistal = 48,
+        maniRoleRightRingProximal = 49,
+        maniRoleRightRingIntermediate = 50,
+        maniRoleRightRingDistal = 51,
+        maniRoleRightLittleProximal = 52,
+        maniRoleRightLittleIntermediate = 53,
+        maniRoleRightLittleDistal = 54,
+    };
+
+// How many humanoid roles there are.
+#define MANI_HUMANOID_ROLES 55u
+
+    /// Returns a humanoid role's name in VRM 1.0 ("hips", "upperChest",
+    /// "leftThumbMetacarpal", ...).
+    ///
+    /// @param role  The role.
+    /// @return The name, NUL-terminated and static; NULL past the roles.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API const char* maniHumanoidRole_GetName(maniHumanoidRole role);
+
+    /// Finds a humanoid role by its VRM 1.0 name.
+    ///
+    /// @param name    The name's UTF-8 bytes; may be NULL when length is 0.
+    /// @param length  Its length in bytes.
+    /// @return The role, or -1 for a name no role has.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API maniHumanoidRole maniFindHumanoidRole(const char* name, size_t length);
+
+    // A map between two humanoids from their roles: each skeleton's bone
+    // for each role (MANI_HUMANOID_ROLES, MANI_NO_BONE for a role it
+    // lacks), each one's reference pose as maniRetargetMapSource takes it,
+    // the model's up and whether unmapped bones follow names.
+    typedef struct maniRetargetRolesSource
+    {
+        const maniSkeleton* source;
+        const maniSkeleton* target;
+        const maniTransform* sourceReference;
+        const maniTransform* targetReference;
+        const uint32_t* sourceRoles;
+        const uint32_t* targetRoles;
+        maniVec3 up;
+        bool matchNames;
+    } maniRetargetRolesSource;
+
+    /// Builds a retargeting map between two humanoids from their roles,
+    /// as maniBuildRetargetMap builds the map these make:
+    /// - the hips, when both have them, as the pelvis: up as given,
+    ///   factors 1, no blends, weights 1;
+    /// - along the spine (spine to head), each leg (upper leg to toes),
+    ///   each arm (shoulder to hand) and each finger, the roles both
+    ///   skeletons have, in order: where either skeleton has bones
+    ///   between two of them (its own roles the other lacks, or bones of
+    ///   no role), the run of such steps as one interpolated chain from
+    ///   its first role to its last; every other one a pair. Pairs and
+    ///   chains take their bones' rotations at weight 1, their own
+    ///   translations and no scale;
+    /// - the eyes and the jaw, when both have them, as pairs.
+    /// A role either skeleton lacks is left out.
+    ///
+    /// @param builder  The builder.
+    /// @param source   The roles.
+    /// @return As maniBuildRetargetMap; also `mani_errorInvalid` with
+    /// `maniBuildReasonNone` for NULL roles, and
+    /// `maniBuildReasonRetargetRole` for a role's bone out of range or
+    /// given two roles, or not below the role before it.
+    /// @par Thread safety
+    /// Safe from any thread; the builder is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniBuildResult
+    maniBuildRetargetMapFromRoles(maniBuilder* builder, const maniRetargetRolesSource* source);
 
     // A clip to retarget: an opened map, its two skeletons and an opened
     // clip of its source; and the target bone that takes the clip's
