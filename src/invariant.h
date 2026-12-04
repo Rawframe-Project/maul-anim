@@ -20,7 +20,8 @@
 #endif
 
 // MANI_COLD marks a function that runs once for a file or a saved state
-// (opening, checking, restoring) rather than every frame: GCC and Clang
+// (opening, checking, restoring) rather than every frame, or a per-frame
+// call's rare step kept out of its loop (a blend's padding lanes): GCC and Clang
 // compile it for size and treat calls to it as unlikely. A hint to the
 // optimizer only, which changes no result (the build allows no fast math
 // and no contraction); empty on MSVC.
