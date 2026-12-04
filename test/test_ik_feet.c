@@ -143,7 +143,8 @@ static void TestStep(void)
 }
 
 // The right foot over a hole 0.1 deep: the pelvis drops 0.1, the right
-// ankle reaches it, the left keeps its place, its knee bending.
+// ankle reaches it, the left keeps its place, its knee bending; both
+// feet keep their rotations as the legs bend.
 static void TestDrop(void)
 {
     maniFeetSolve solve = Flat();
@@ -154,6 +155,7 @@ static void TestDrop(void)
     CHECK(drop == 0.1f && reached[0] && reached[1], "dropped by the hole");
     CHECK(At(kPelvis, 0.0, 0.9, 0.0), "the pelvis lowered");
     CHECK(At(kAnkleL, -0.1, 0.1, 0.0) && At(kAnkleR, 0.1, 0.0, 0.0), "both feet placed");
+    CHECK(TurnedAboutZ(kAnkleL, 0.0) && TurnedAboutZ(kAnkleR, 0.0), "the feet kept level");
 }
 
 // A hole 0.2 deep with a drop limit of 0.05: the leg short of it.
