@@ -231,7 +231,8 @@ static bool Same(const maniAimSolve* solves, uint32_t count)
         ok = ok && maniPose_SolveAim(s_single, &s_skeleton, &solves[i], &singleReached[i]) ==
                        mani_success;
     }
-    ok = ok && maniPose_SolveAims(s_batch, &s_skeleton, solves, count, batchReached) == mani_success;
+    ok =
+        ok && maniPose_SolveAims(s_batch, &s_skeleton, solves, count, batchReached) == mani_success;
     for (uint32_t b = 0; b < kBones; ++b)
     {
         maniTransform x = maniPose_GetLocal(s_single, b);
@@ -343,7 +344,8 @@ static void TestFarScales(void)
         for (uint32_t b = 0; !scaledRoot && b < kBones; ++b)
         {
             maniTransform t = maniPose_GetLocal(s_single, b);
-            t.translation = (maniVec3){t.translation.x * k, t.translation.y * k, t.translation.z * k};
+            t.translation =
+                (maniVec3){t.translation.x * k, t.translation.y * k, t.translation.z * k};
             maniPose_SetLocal(s_single, b, t);
             maniPose_SetLocal(s_batch, b, t);
         }

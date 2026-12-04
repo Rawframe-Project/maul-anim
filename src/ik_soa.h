@@ -257,7 +257,8 @@ static inline maniIkV4 maniIkNormalizeBad(maniIkV4 v, maniIkV4 fallback, manif4*
 }
 
 // maniIkPlane on four lanes, for the lanes taken.
-static inline maniIkQ4 maniIkQ4Plane(maniIkV4 u, maniIkV4 n, maniIkV4 pole, manif4 taken, manif4* bad)
+static inline maniIkQ4 maniIkQ4Plane(maniIkV4 u, maniIkV4 n, maniIkV4 pole, manif4 taken,
+                                     manif4* bad)
 {
     manif4 zero = maniF4Zero();
     maniIkV4 none = maniIkV4Set(0.0f, 0.0f, 0.0f);

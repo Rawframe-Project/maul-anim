@@ -424,7 +424,8 @@ static void Turns(Group* g, bool served)
         manif4 la = maniIkV4Length(a, &bad);
         manif4 lb = maniIkV4Length(b, &bad);
         manif4 within;
-        maniIkV4 goal = Soften(maniIkLoadVec(g->goal), la, lb, maniF4Load(g->soften), &within, &bad);
+        maniIkV4 goal =
+            Soften(maniIkLoadVec(g->goal), la, lb, maniF4Load(g->soften), &within, &bad);
         manif4 goalLength = maniIkV4Length(goal, &bad);
         // maniIkRotation of the middle, taken unconditionally by Hinge.
         maniIkQ4 r = maniIkQ4Normalize(maniIkLoadQuat(g->middle), &bad);
@@ -435,7 +436,8 @@ static void Turns(Group* g, bool served)
         manif4 aimed =
             maniF4And(maniF4GT(goalLength, zero), maniF4GT(maniIkV4Dot(reach, reach), zero));
         maniIkV4 u = maniIkV4Scale(goal, maniF4Div(maniF4Set1(1.0f), goalLength));
-        maniIkQ4 plane = maniIkQ4Plane(u, maniIkQ4Rotate(start, h), maniIkLoadVec(g->pole), aimed, &bad);
+        maniIkQ4 plane =
+            maniIkQ4Plane(u, maniIkQ4Rotate(start, h), maniIkLoadVec(g->pole), aimed, &bad);
         start = maniIkQ4Select(aimed, maniIkQ4Mul(plane, start), maniIkQ4Identity());
         Finish(g, start, middle, u, aimed, bad, within);
     }
@@ -500,12 +502,13 @@ static void Apply(maniPose* pose, Group* g, bool served)
     manif4 bad = maniF4Zero();
     manif4 weight = maniF4Load(g->weight);
     float rotations[2][4][LANES];
-    maniIkQ4 c = Correction(maniIkLoadQuat(g->turnStart), maniIkLoadQuat(g->startParent), weight, &bad);
+    maniIkQ4 c =
+        Correction(maniIkLoadQuat(g->turnStart), maniIkLoadQuat(g->startParent), weight, &bad);
     maniIkStoreQuat(rotations[0],
-              maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[0].rotation)), &bad));
+                    maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[0].rotation)), &bad));
     c = Correction(maniIkLoadQuat(g->turnMiddle), maniIkLoadQuat(g->middleParent), weight, &bad);
     maniIkStoreQuat(rotations[1],
-              maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[1].rotation)), &bad));
+                    maniIkQ4Normalize(maniIkQ4Mul(c, maniIkLoadQuat(g->locals[1].rotation)), &bad));
     float bads[LANES];
     maniF4Store(bads, bad);
     for (int k = 0; k < g->count; ++k)

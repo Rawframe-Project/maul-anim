@@ -401,8 +401,8 @@ static MANI_NOINLINE maniResult SolveAimsWork(maniPose* pose, const maniSkeleton
             uint32_t bone = g.solves[k]->bones[0];
             const maniIkFrame* cached =
                 maniIkPathCacheFind(&cache, maniSkeletonParentInline(skeleton, bone));
-            g.parents[k] = cached != NULL ? *cached
-                                          : maniIkParentModelShared(pose, skeleton, bone, &cache);
+            g.parents[k] =
+                cached != NULL ? *cached : maniIkParentModelShared(pose, skeleton, bone, &cache);
         }
         g.first = Gather(pose, &g);
         Solve(pose, skeleton, &g, reachedOut != NULL ? &reachedOut[first] : NULL);
