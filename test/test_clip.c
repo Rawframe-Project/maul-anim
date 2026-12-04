@@ -693,6 +693,123 @@ static void TestCubicSpan(void)
     }
 }
 
+// A cubic Bezier's coordinate at s (binary64).
+static double BezierRef(double p0, double p1, double p2, double p3, double s)
+{
+    double r = 1.0 - s;
+    return r * r * r * p0 + 3.0 * r * r * s * p1 + 3.0 * r * s * s * p2 + s * s * s * p3;
+}
+
+// Bezier keys (in time, in value, value, out time, out value) at a time:
+// the segment holding it, its curve's parameter where its time reaches
+// the time (bisected, the time component rising), its value there.
+static double BezierCurve(const float* times, const float* keys, uint32_t count, double time)
+{
+    if (time <= (double)times[0])
+    {
+        return (double)keys[2];
+    }
+    if (time >= (double)times[count - 1])
+    {
+        return (double)keys[(count - 1) * 5 + 2];
+    }
+    uint32_t k = 0;
+    while ((double)times[k + 1] <= time)
+    {
+        ++k;
+    }
+    const float* a = keys + k * 5;
+    const float* b = a + 5;
+    double t0 = (double)times[k];
+    double t1 = (double)times[k + 1];
+    double lo = 0.0;
+    double hi = 1.0;
+    for (int i = 0; i < 200; ++i)
+    {
+        double s = 0.5 * (lo + hi);
+        if (BezierRef(t0, t0 + (double)a[3], t1 + (double)b[0], t1, s) < time)
+        {
+            lo = s;
+        }
+        else
+        {
+            hi = s;
+        }
+    }
+    double y0 = (double)a[2];
+    double y1 = (double)b[2];
+    return BezierRef(y0, y0 + (double)a[4], y1 + (double)b[1], y1, 0.5 * (lo + hi));
+}
+
+// A float track of Bezier keys: its samples on the curve, playback
+// between them within the measured error; handles running backward or
+// past a neighbouring key refused with the key, as is Bezier on a bone.
+static void TestBezier(void)
+{
+    OpenSkeleton();
+    static const float times[3] = {0.0f, 0.5f, 1.0f};
+    // The first key's in handle and the last's out handle are not read;
+    // the last key's in handle spans its whole segment.
+    float keys[15] = {3.0f,  9.0f, 0.0f,  0.2f, 1.0f, -0.1f, -0.5f, 2.0f,
+                      0.25f, 0.0f, -0.5f, 0.0f, 1.0f, -7.0f, 4.0f};
+    maniFloatTrackSource curve = {"curve", 5, {times, keys, 3, maniInterpolationBezier}};
+    maniClipSource source = {
+        .skeleton = &s_skeleton, .floatTracks = &curve, .floatTrackCount = 1, .sampleRate = 10.0f};
+    CHECK(BuildFrom(&source).result == mani_success, "builds");
+    maniClip clip;
+    CHECK(maniOpenClip(s_file, s_size, &clip).result == mani_success, "opens");
+    for (int k = 0; k <= 10; ++k)
+    {
+        float value = 0.0f;
+        float time = (float)k / 10.0f;
+        CHECK(maniClip_SampleFloats(&clip, time, &value, 1, NULL) == mani_success, "samples");
+        CHECK(Near(value, BezierCurve(times, keys, 3, (double)time), 1e-6), "on the curve");
+    }
+    maniBuilder* builder = NewBuilder();
+    maniClipReport report;
+    CHECK(maniBuilder_MeasureClip(builder, &source, &clip, &report) == mani_success, "measures");
+    maniDestroyBuilder(builder);
+    CHECK(report.sampleFloat.error < 1e-6 && report.midFloat.error > 1e-4, "the error between");
+    for (int k = 0; k < 10; ++k)
+    {
+        float value = 0.0f;
+        float time = ((float)k + 0.5f) / 10.0f;
+        CHECK(maniClip_SampleFloats(&clip, time, &value, 1, NULL) == mani_success, "samples");
+        CHECK(Near(value, BezierCurve(times, keys, 3, (double)time), report.midFloat.error + 1e-6),
+              "within the measured error");
+    }
+    // Each handle's time past its limit by a little, then back.
+    static const struct
+    {
+        int at;
+        float value;
+        uint32_t key;
+    } kBad[4] = {{3, 0.5001f, 0}, {5, 0.0001f, 1}, {8, 0.5001f, 1}, {10, -0.5001f, 2}};
+    for (int i = 0; i < 4; ++i)
+    {
+        float kept = keys[kBad[i].at];
+        keys[kBad[i].at] = kBad[i].value;
+        maniBuildResult r = BuildFrom(&source);
+        CHECK(r.result == mani_errorInvalid &&
+                  r.reason == (maniBuildReasonFloatTrack | maniBuildReasonKeyTime) && r.item == 0 &&
+                  r.other == kBad[i].key,
+              "a handle past its span, with its key");
+        keys[kBad[i].at] = kept;
+    }
+    keys[0] = INFINITY;
+    CHECK(BuildFrom(&source).reason == (maniBuildReasonFloatTrack | maniBuildReasonNotFinite),
+          "an unread handle still finite");
+    keys[0] = 3.0f;
+    static const float position[15] = {0};
+    maniBoneTrackSource track = {0, {times, position, 1, maniInterpolationBezier}, kNone, kNone};
+    maniClipSource bone = {
+        .skeleton = &s_skeleton, .boneTracks = &track, .boneTrackCount = 1, .sampleRate = 10.0f};
+    CHECK(BuildFrom(&bone).reason == maniBuildReasonKind, "Bezier keys on a bone");
+    curve.keys.interpolation = maniInterpolationBezier + 1;
+    CHECK(BuildFrom(&source).reason == (maniBuildReasonFloatTrack | maniBuildReasonKind),
+          "an interpolation past Bezier");
+}
+
 static void TestNamedItemsAlone(void)
 {
     OpenSkeleton();
@@ -1497,6 +1614,7 @@ int main(int argc, char** argv)
     TestHemispheres();
     TestTinyLerp();
     TestCubicSpan();
+    TestBezier();
     TestNamedItemsAlone();
     TestWrongSkeleton();
     TestBuildRefusals();

@@ -40,7 +40,7 @@ maniFileResult opened = maniOpenSkeleton(file, size, &skeleton);
 
 ## Clips
 
-A clip holds bone tracks (translation, rotation and scale channels of keys), float and discrete tracks, events and markers, and root motion, sampled on a uniform grid. Keys may be at any times, with step, linear or cubic spline interpolation; the builder resamples them at the clip's rate.
+A clip holds bone tracks (translation, rotation and scale channels of keys), float and discrete tracks, events and markers, and root motion, sampled on a uniform grid. Keys may be at any times, with step, linear or cubic spline interpolation, and a float track's keys also as Bezier curves with in and out handles, as editors draw property curves; the builder resamples them at the clip's rate, and `maniBuilder_MeasureClip` reports how far the samples are from the keys' curve. A Bezier handle reaches no farther than its neighbouring key: a host shortens a longer one to the span before building.
 
 ```c
 static const float times[2] = {0.0f, 1.0f};
