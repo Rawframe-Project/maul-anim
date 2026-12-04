@@ -23,7 +23,7 @@ skeleton: bytes container fpenv invariant skeleton_file skeleton_view text view
 builder: allocator container host_code
 skeleton_build: allocator builder bytes container fpenv skeleton_file text
 elementary_float:
-pose: bytes decompose fpenv invariant pose_memory skeleton_view vecmath
+pose: bytes decompose fpenv invariant pose_memory simd skeleton_view vecmath
 decompose: vecmath
 basis:
 pose_memory:
