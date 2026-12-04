@@ -3,7 +3,9 @@
 //
 // Poses: memory, locals, and the model pass against glTF's matrix
 // composition computed in binary64, over random hierarchies with mirrors
-// and non-uniform scales; the results pinned.
+// and non-uniform scales; the model pass's lanes against the scalar
+// composition bit for bit, at every count from 1 bone, with several
+// roots, and the last bone's model at the end of the pose's memory.
 
 #include "test_harness.h"
 
@@ -13,6 +15,7 @@
 #include "maul-anim/skeleton.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <string.h>
 
 enum
@@ -25,6 +28,9 @@ enum
 static _Alignas(16) uint8_t s_file[kFileCapacity];
 static _Alignas(32) uint8_t s_poseMemory[kPoseCapacity];
 static _Alignas(32) uint8_t s_otherMemory[kPoseCapacity];
+// Exactly a pose of 14 bones, so a store past its models is out of the
+// object for AddressSanitizer.
+static _Alignas(32) uint8_t s_exactMemory[1376];
 static char s_names[kBones][8];
 
 static uint64_t s_random = 0x9E3779B97F4A7C15ull;
@@ -68,9 +74,10 @@ static maniTransform RandomTransform(void)
     return t;
 }
 
-// A random hierarchy (each bone's parent any earlier bone), built and
+// A random hierarchy (each bone's parent any earlier bone; with
+// rootEvery, about one bone in rootEvery a root as well), built and
 // opened.
-static maniSkeleton BuildRandomSkeleton(uint32_t count, uint8_t* file, size_t capacity)
+static maniSkeleton BuildForest(uint32_t count, uint8_t* file, size_t capacity, uint32_t rootEvery)
 {
     maniBoneSource bones[kBones];
     for (uint32_t i = 0; i < count; ++i)
@@ -80,7 +87,8 @@ static maniSkeleton BuildRandomSkeleton(uint32_t count, uint8_t* file, size_t ca
         s_names[i][2] = (char)('a' + i % 26);
         bones[i].name = s_names[i];
         bones[i].nameLength = 3;
-        bones[i].parent = i == 0 ? -1 : (int32_t)(Next() % i);
+        bool root = i == 0 || (rootEvery > 0 && Next() % rootEvery == 0);
+        bones[i].parent = root ? -1 : (int32_t)(Next() % i);
         bones[i].rest = RandomTransform();
     }
     maniBuilderDef def = maniDefaultBuilderDef();
@@ -94,6 +102,11 @@ static maniSkeleton BuildRandomSkeleton(uint32_t count, uint8_t* file, size_t ca
     maniSkeleton skeleton;
     CHECK(maniOpenSkeleton(file, size, &skeleton).result == mani_success, "opens");
     return skeleton;
+}
+
+static maniSkeleton BuildRandomSkeleton(uint32_t count, uint8_t* file, size_t capacity)
+{
+    return BuildForest(count, file, capacity, 0);
 }
 
 // glTF's composition in binary64: column-major 3x4, scale, rotation,
@@ -255,6 +268,115 @@ static void TestModelAgainstBinary64(void)
     }
 }
 
+// The scalar composition in binary32, maniAffineFromTrs's and
+// maniAffineMul's expressions in their order.
+typedef struct Matrix32
+{
+    float m[12];
+} Matrix32;
+
+static Matrix32 FromTransform32(const maniTransform* t)
+{
+    float x = t->rotation.x;
+    float y = t->rotation.y;
+    float z = t->rotation.z;
+    float w = t->rotation.w;
+    float xx = x * x;
+    float yy = y * y;
+    float zz = z * z;
+    float xy = x * y;
+    float xz = x * z;
+    float yz = y * z;
+    float wx = w * x;
+    float wy = w * y;
+    float wz = w * z;
+    return (Matrix32){{
+        (1.0f - 2.0f * (yy + zz)) * t->scale.x,
+        2.0f * (xy + wz) * t->scale.x,
+        2.0f * (xz - wy) * t->scale.x,
+        2.0f * (xy - wz) * t->scale.y,
+        (1.0f - 2.0f * (xx + zz)) * t->scale.y,
+        2.0f * (yz + wx) * t->scale.y,
+        2.0f * (xz + wy) * t->scale.z,
+        2.0f * (yz - wx) * t->scale.z,
+        (1.0f - 2.0f * (xx + yy)) * t->scale.z,
+        t->translation.x,
+        t->translation.y,
+        t->translation.z,
+    }};
+}
+
+static Matrix32 Multiply32(const Matrix32* a, const Matrix32* b)
+{
+    const float* m = a->m;
+    Matrix32 out;
+    for (int c = 0; c < 4; ++c)
+    {
+        const float* v = b->m + 3 * c;
+        for (int k = 0; k < 3; ++k)
+        {
+            out.m[3 * c + k] = m[k] * v[0] + m[3 + k] * v[1] + m[6 + k] * v[2];
+            out.m[3 * c + k] = c == 3 ? out.m[3 * c + k] + m[9 + k] : out.m[3 * c + k];
+        }
+    }
+    return out;
+}
+
+// Whether every model is the scalar composition's, bit for bit.
+static bool ScalarBits(const maniPose* pose, const maniSkeleton* s, uint32_t count)
+{
+    Matrix32 reference[kBones];
+    bool same = true;
+    for (uint32_t bone = 0; bone < count; ++bone)
+    {
+        maniTransform local = maniPose_GetLocal(pose, bone);
+        Matrix32 m = FromTransform32(&local);
+        uint32_t parent = maniSkeleton_GetParent(s, bone);
+        reference[bone] = parent == MANI_NO_BONE ? m : Multiply32(&reference[parent], &m);
+        maniAffine model = maniPose_GetModel(pose, bone);
+        same = same && memcmp(model.m, reference[bone].m, sizeof model.m) == 0;
+    }
+    return same;
+}
+
+// Every count from 1 bone to kBones, so each lane and each partial group
+// holds a last bone, with one root or several.
+static void TestModelBits(void)
+{
+    bool same = true;
+    for (uint32_t round = 0; round < 4; ++round)
+    {
+        for (uint32_t count = 1; count <= kBones; ++count)
+        {
+            maniSkeleton s = BuildForest(count, s_file, sizeof s_file, round % 2 == 0 ? 0u : 5u);
+            maniPose* pose = NULL;
+            CHECK(maniInitPose(&s, s_poseMemory, sizeof s_poseMemory, &pose) == mani_success,
+                  "inits");
+            for (uint32_t bone = 0; bone < count; ++bone)
+            {
+                maniPose_SetLocal(pose, bone, RandomTransform());
+            }
+            same = same && maniPose_ComputeModel(pose, &s) == mani_success &&
+                   ScalarBits(pose, &s, count);
+        }
+    }
+    CHECK(same, "the scalar composition's bits");
+}
+
+static void TestModelAtEnd(void)
+{
+    maniSkeleton s = BuildRandomSkeleton(14, s_file, sizeof s_file);
+    CHECK(maniSkeleton_GetPoseSize(&s) == sizeof s_exactMemory, "a pose of 14 bones");
+    maniPose* pose = NULL;
+    CHECK(maniInitPose(&s, s_exactMemory, sizeof s_exactMemory, &pose) == mani_success, "inits");
+    for (uint32_t bone = 0; bone < 14; ++bone)
+    {
+        maniPose_SetLocal(pose, bone, RandomTransform());
+    }
+    CHECK(maniPose_ComputeModel(pose, &s) == mani_success && ScalarBits(pose, &s, 14),
+          "the last model at the end of the memory");
+}
+
 static void TestIdentityRefused(void)
 {
     static _Alignas(16) uint8_t other[kFileCapacity];
@@ -302,6 +424,8 @@ int main(void)
     TestLocals();
     TestFullGroupEdge();
     TestModelAgainstBinary64();
+    TestModelBits();
+    TestModelAtEnd();
     TestIdentityRefused();
     TestCopiedBytes();
     return s_failures == 0 ? 0 : 1;

@@ -14,6 +14,7 @@
 #include "fpenv.h"
 #include "invariant.h"
 #include "pose_memory.h"
+#include "simd.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
 
@@ -270,6 +271,93 @@ maniResult maniPose_SetRest(maniPose* pose, const maniSkeleton* skeleton)
     return result;
 }
 
+// Four locals' affine matrices on four lanes, lane k the bone at slot
+// first + k of a group: maniAffineFromTrs's expressions, each lane's in
+// the scalar's order, so each matrix has the scalar's bits. Entry i of
+// lane k into out[i][k].
+static void LocalLanes(const float* group, uint32_t first, float out[kModelFloats][4])
+{
+    const float* g = group + first;
+    manif4 x = maniF4Load(g + 3 * kGroupBones);
+    manif4 y = maniF4Load(g + 4 * kGroupBones);
+    manif4 z = maniF4Load(g + 5 * kGroupBones);
+    manif4 w = maniF4Load(g + 6 * kGroupBones);
+    manif4 sx = maniF4Load(g + 7 * kGroupBones);
+    manif4 sy = maniF4Load(g + 8 * kGroupBones);
+    manif4 sz = maniF4Load(g + 9 * kGroupBones);
+    manif4 xx = maniF4Mul(x, x);
+    manif4 yy = maniF4Mul(y, y);
+    manif4 zz = maniF4Mul(z, z);
+    manif4 xy = maniF4Mul(x, y);
+    manif4 xz = maniF4Mul(x, z);
+    manif4 yz = maniF4Mul(y, z);
+    manif4 wx = maniF4Mul(w, x);
+    manif4 wy = maniF4Mul(w, y);
+    manif4 wz = maniF4Mul(w, z);
+    manif4 one = maniF4Set1(1.0f);
+    manif4 two = maniF4Set1(2.0f);
+    maniF4Store(out[0], maniF4Mul(maniF4Sub(one, maniF4Mul(two, maniF4Add(yy, zz))), sx));
+    maniF4Store(out[1], maniF4Mul(maniF4Mul(two, maniF4Add(xy, wz)), sx));
+    maniF4Store(out[2], maniF4Mul(maniF4Mul(two, maniF4Sub(xz, wy)), sx));
+    maniF4Store(out[3], maniF4Mul(maniF4Mul(two, maniF4Sub(xy, wz)), sy));
+    maniF4Store(out[4], maniF4Mul(maniF4Sub(one, maniF4Mul(two, maniF4Add(xx, zz))), sy));
+    maniF4Store(out[5], maniF4Mul(maniF4Mul(two, maniF4Add(yz, wx)), sy));
+    maniF4Store(out[6], maniF4Mul(maniF4Mul(two, maniF4Add(xz, wy)), sz));
+    maniF4Store(out[7], maniF4Mul(maniF4Mul(two, maniF4Sub(yz, wx)), sz));
+    maniF4Store(out[8], maniF4Mul(maniF4Sub(one, maniF4Mul(two, maniF4Add(xx, yy))), sz));
+    maniF4Store(out[9], maniF4Load(g));
+    maniF4Store(out[10], maniF4Load(g + kGroupBones));
+    maniF4Store(out[11], maniF4Load(g + 2 * kGroupBones));
+}
+
+// A model's three columns and translation on four lanes, loaded from its
+// twelve floats; the fourth lane of each is not used.
+static void Columns(const float* model, manif4 a[4])
+{
+    a[0] = maniF4Load(model);
+    a[1] = maniF4Load(model + 3);
+    a[2] = maniF4Load(model + 6);
+    a[3] = MANI_F4_SHUFFLE(maniF4Load(model + 8), 1, 2, 3, 3);
+}
+
+// maniAffineMul of a parent's columns a and lane k's local into c, a
+// column at a time: each column the parent's three columns times the
+// local's entries, summed in the scalar's order, the translation's then
+// plus the parent's.
+static void Compose(const manif4 a[4], const float local[kModelFloats][4], int k, manif4 c[4])
+{
+    for (int j = 0; j < 4; ++j)
+    {
+        c[j] = maniF4Add(maniF4Add(maniF4Mul(a[0], maniF4Set1(local[3 * j][k])),
+                                   maniF4Mul(a[1], maniF4Set1(local[3 * j + 1][k]))),
+                         maniF4Mul(a[2], maniF4Set1(local[3 * j + 2][k])));
+    }
+    c[3] = maniF4Add(c[3], a[3]);
+}
+
+// Columns c into a model's twelve floats at to, each store's fourth lane
+// overwritten by the next. The last bone's translation goes through a
+// copy, so no store passes the models' end.
+static void StoreColumns(const manif4 c[4], float* to, bool last)
+{
+    maniF4Store(to, c[0]);
+    maniF4Store(to + 3, c[1]);
+    maniF4Store(to + 6, c[2]);
+    if (!last)
+    {
+        maniF4Store(to + 9, c[3]);
+        return;
+    }
+    float t[4];
+    maniF4Store(t, c[3]);
+    memcpy(to + 9, t, 3 * sizeof(float));
+}
+
+// The model pass: each bone's local matrix taken four bones at a time,
+// then composed onto its parent's model, the parent's columns on four
+// lanes. Every entry is the scalar maniAffineFromTrs and maniAffineMul's.
+// A parent composed just before its child is taken from the registers,
+// not loaded back across the overlapping stores that wrote it.
 MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkeleton* skeleton)
 {
     if (!maniPoseMatches(pose, skeleton) || pose->difference != 0)
@@ -279,27 +367,53 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
     const float* locals = Locals(pose);
     float* models = Models(pose);
     const uint8_t* parents = maniSkeletonSection(skeleton, maniSkeletonParents);
+    float local[kModelFloats][4];
+    manif4 held[4] = {maniF4Zero(), maniF4Zero(), maniF4Zero(), maniF4Zero()};
+    uint32_t heldBone = MANI_NO_BONE;
     for (uint32_t bone = 0; bone < pose->boneCount; ++bone)
     {
-        maniTransform t = LoadLocal(locals, bone);
-        maniAffine local = maniAffineFromTrs(t.translation, t.rotation, t.scale);
-        uint32_t parent = maniLoadU16(parents + 2 * (size_t)bone);
-        maniAffine model = local;
-        if (parent != MANI_NO_BONE)
+        int k = (int)(bone % 4u);
+        if (k == 0)
         {
-            // Opening the skeleton checked depth-first order, but the
-            // bytes may have changed since: a parent not composed before
-            // its child refuses the pose.
-            if (parent >= bone)
-            {
-                pose->modelCurrent = 0;
-                return mani_errorFormat;
-            }
-            maniAffine parentModel;
-            memcpy(parentModel.m, models + (size_t)parent * kModelFloats, sizeof parentModel.m);
-            model = maniAffineMul(&parentModel, &local);
+            LocalLanes(locals + (size_t)(bone / kGroupBones) * kGroupFloats, bone % kGroupBones,
+                       local);
         }
-        memcpy(models + (size_t)bone * kModelFloats, model.m, sizeof model.m);
+        uint32_t parent = maniLoadU16(parents + 2 * (size_t)bone);
+        float* to = models + (size_t)bone * kModelFloats;
+        if (parent == MANI_NO_BONE)
+        {
+            for (int i = 0; i < kModelFloats; ++i)
+            {
+                to[i] = local[i][k];
+            }
+            for (int j = 0; j < 4; ++j)
+            {
+                held[j] =
+                    maniF4Set(local[3 * j][k], local[3 * j + 1][k], local[3 * j + 2][k], 0.0f);
+            }
+            heldBone = bone;
+            continue;
+        }
+        // Opening the skeleton checked depth-first order, but the bytes
+        // may have changed since: a parent not composed before its child
+        // refuses the pose.
+        if (parent >= bone)
+        {
+            pose->modelCurrent = 0;
+            return mani_errorFormat;
+        }
+        manif4 columns[4];
+        if (parent == heldBone)
+        {
+            memcpy(columns, held, sizeof columns);
+        }
+        else
+        {
+            Columns(models + (size_t)parent * kModelFloats, columns);
+        }
+        Compose(columns, local, k, held);
+        heldBone = bone;
+        StoreColumns(held, to, bone + 1 == pose->boneCount);
     }
     pose->modelCurrent = 1;
     return mani_success;
