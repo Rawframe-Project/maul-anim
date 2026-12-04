@@ -387,7 +387,7 @@ bool maniGraphJsonFootLock(maniGraphReader* r, const maniGraphScope* scope, cons
 void maniGraphJsonPutFootLock(maniGraphWriter* w, const maniGraphSource* source,
                               const maniGraphFootLockNodeSource* s)
 {
-    static const char* const kBones[3] = {"hip", "knee", "ankle"};
+    static const char* const kLegBones[3] = {"hip", "knee", "ankle"};
     static const char* const kOutputKeys[3] = {"reset", "position", "rotation"};
     maniGraphJsonPutText(w, ", ");
     maniGraphJsonPutKey(w, "feet");
@@ -400,7 +400,7 @@ void maniGraphJsonPutFootLock(maniGraphWriter* w, const maniGraphSource* source,
         for (uint32_t b = 0; b < 3; ++b)
         {
             maniGraphJsonPutText(w, b == 0 ? "" : ", ");
-            maniGraphJsonPutKey(w, kBones[b]);
+            maniGraphJsonPutKey(w, kLegBones[b]);
             maniGraphJsonPutBone(w, bones[b]);
         }
         maniGraphJsonPutText(w, ", ");
