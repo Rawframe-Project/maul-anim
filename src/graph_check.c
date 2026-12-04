@@ -591,8 +591,7 @@ static maniBuildResult CheckTwoBone(const maniGraphSource* source, const maniGra
               : maniGraphRefuse(maniBuildReasonNode, node, 0);
 }
 
-// Shares at least 0, finite, not all 0 and of a finite sum; NULL for
-// equal ones.
+// Shares at least 0, finite, not all 0, of a finite sum; NULL: equal.
 MANI_NODISCARD static bool SharesValid(const float* shares, uint32_t count)
 {
     if (shares == NULL)
@@ -724,6 +723,8 @@ static maniBuildResult CheckFields(const maniGraphSource* source, const maniGrap
     case maniGraphNodeCcd:
     case maniGraphNodeFabrik:
         return CheckChain(source, n, node);
+    case maniGraphNodeFeet:
+    case maniGraphNodeModify:
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
         return maniCheckGraphBody(source, n, node);

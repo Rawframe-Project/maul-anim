@@ -23,7 +23,7 @@ skeleton: bytes container fpenv invariant skeleton_file skeleton_view text view
 builder: allocator container host_code
 skeleton_build: allocator builder bytes container fpenv skeleton_file text
 elementary_float:
-pose: bytes decompose fpenv invariant pose_memory skeleton_view vecmath
+pose: bytes decompose fpenv invariant pose_memory simd skeleton_view vecmath
 decompose: vecmath
 basis:
 pose_memory:
@@ -80,11 +80,14 @@ ik_two_bone: ik_frame
 ik_batch: fpenv ik_frame ik_lanes ik_soa ik_two_bone pose_memory simd skeleton_view vecmath
 ik_soa: simd
 ik_frame: decompose ik_lanes pose_memory skeleton_view vecmath
+ik_feet: fpenv ik_frame ik_two_bone scalar skeleton_view vecmath
 ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath
+ik_aim_batch: fpenv ik_aim ik_frame ik_lanes ik_soa pose_memory simd skeleton_view vecmath
 ik_limit: scalar vecmath
 ik_chain: ik_frame ik_limit skeleton_view vecmath
 ik_ccd: fpenv ik_chain ik_frame scalar vecmath
 ik_fabrik: fpenv ik_chain ik_frame vecmath
+modify: fpenv ik_frame ik_limit scalar skeleton_view vecmath
 body_ik: fpenv ik_frame ik_limit skeleton_view vecmath
 body_xpbd: body_ik fpenv vecmath
 body_sdls: body_ik fpenv jacobi_svd vecmath
@@ -127,7 +130,7 @@ learned_restore: allocator bytes container fpenv host_code learned_file learned_
 clip_file:
 root_motion: bytes clip_file clip_view fpenv invariant vecmath
 graph_file: bytes
-graph_nodes: bytes graph_body graph_chain graph_file graph_inertia graph_learned graph_machine_file graph_match graph_shot graph_spring graph_turn invariant vecmath
+graph_nodes: bytes graph_body graph_chain graph_file graph_inertia graph_learned graph_machine_file graph_match graph_modify graph_shot graph_spring graph_turn invariant vecmath
 graph_machine_file: bytes graph_file
 graph: bytes container fpenv graph_file graph_nodes invariant text
 graph_instance: bytes fpenv graph_body graph_file graph_inertia graph_learned graph_machine graph_match graph_nodes graph_shot graph_spring graph_turn graph_values invariant learned_eval learned_view match_view pose_memory spring_view state_prefix
@@ -139,6 +142,7 @@ graph_values: bytes graph_file
 graph_learned: bytes graph_file graph_match
 graph_spring: bytes graph_file pose_memory spring_state
 graph_turn: bytes graph_file pose_memory scalar vecmath
+graph_modify: bytes graph_chain graph_file modify
 graph_learned_check: graph_match
 graph_inertia: bytes graph_file pose_memory vecmath
 graph_dead_blend: elementary_float graph_file graph_inertia pose_memory scalar vecmath
@@ -155,7 +159,8 @@ graph_machine_listen: bytes clip_view graph_file graph_instance graph_machine gr
 graph_clip_step: bytes graph_emit graph_file graph_instance invariant retarget_motion root_motion
 graph_update: bytes fpenv graph_clip_step graph_emit graph_file graph_inertia graph_instance graph_learned_step graph_machine graph_machine_listen graph_machine_step graph_match_step graph_shot graph_shot_step graph_space graph_spring graph_turn invariant root_motion
 graph_evaluation: bytes graph_file graph_instance graph_subset invariant
-graph_evaluate_ik: bytes graph_body graph_chain graph_evaluation graph_file graph_instance ik_chain pose_memory vecmath
+graph_evaluate_ik: bytes graph_body graph_chain graph_evaluation graph_file graph_instance graph_modify ik_chain modify pose_memory vecmath
+graph_curves: bytes clip_view fpenv graph_evaluation graph_file graph_instance graph_machine graph_match graph_shot graph_space invariant
 graph_evaluate: blend_groups bytes clip_view fpenv graph_evaluate_ik graph_evaluation graph_file graph_inertia graph_inertia_apply graph_instance graph_learned graph_machine graph_match graph_shot graph_space graph_spring graph_subset graph_turn invariant learned_eval pose_memory vecmath
 clip: bytes clip_codec clip_file clip_view container fpenv invariant pose_memory root_motion vecmath
 clip_view: bytes clip_file pose_memory skeleton_view view
@@ -170,7 +175,7 @@ root_motion_build: allocator bytes clip_file quat64
 clip_build: allocator builder bytes clip_file container fpenv invariant quat64 root_motion root_motion_build skeleton_view
 graph_check: allocator container graph_body_check graph_file graph_inertia graph_learned graph_learned_check graph_machine_check graph_match graph_match_check graph_space_check graph_spring graph_turn ik_chain ik_frame invariant mirror_view retarget_view sort text vecmath
 graph_space_check: exact graph_file
-graph_body_check: body_ik graph_file
+graph_body_check: body_ik graph_file ik_feet modify
 graph_machine_check: bytes graph_file sort text
 graph_match_check: graph_match
 exact:
@@ -180,12 +185,13 @@ graph_mirror: graph_check
 graph_build_words: bytes
 graph_build_ik: bytes graph_build_words graph_file ik_chain
 graph_build: allocator builder bytes container fpenv graph_build_ik graph_build_words graph_check graph_file graph_inertia graph_inline graph_learned graph_machine_check graph_match graph_match_check graph_mirror graph_spring graph_turn invariant skeleton_view sort triangulate
-graph_json: allocator builder fpenv graph_json_body graph_json_ik graph_json_search graph_json_write invariant
+graph_json: allocator builder fpenv graph_json_body graph_json_ik graph_json_modify graph_json_search graph_json_write invariant
+graph_json_modify: arena graph_json_ik graph_json_read graph_json_write json
 graph_json_ik: arena graph_json_read graph_json_write ik_chain json
 graph_json_body: arena graph_json_ik graph_json_read graph_json_write json
 graph_json_write: decimal_format
 graph_json_read: arena container decimal json sort
-graph_json_graph: arena builder fpenv graph_json_body graph_json_ik graph_json_machine graph_json_read graph_json_search graph_json_space json skeleton_view
+graph_json_graph: arena builder fpenv graph_json_body graph_json_ik graph_json_machine graph_json_modify graph_json_read graph_json_search graph_json_space json skeleton_view
 graph_json_space: arena graph_json_read json
 graph_json_machine: arena graph_json_read json
 graph_json_search: arena graph_json_read graph_json_write invariant json

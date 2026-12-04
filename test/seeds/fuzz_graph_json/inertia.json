@@ -2,8 +2,8 @@
   "format": "maul-anim graph",
   "version": 1,
   "parameters": [
-    {"name": "go", "type": "trigger", "default": false},
-    {"name": "push", "type": "trigger", "default": false},
+    {"name": "go", "type": "trigger"},
+    {"name": "push", "type": "trigger"},
     {"name": "d", "type": "float", "default": 0.2}
   ],
   "clips": [
@@ -17,12 +17,11 @@
     "turnA",
     "turnB"
   ],
-  "syncGroups": [],
   "nodes": [
-    {"kind": "inertialize", "inputs": [1], "trigger": "push", "method": "deadBlending", "duration": {"parameter": "d"}, "halfLifeScale": 0.3, "halfLifeMin": 0.1, "halfLifeMax": 0.75},
-    {"kind": "machine", "inputs": [2, 3], "entry": 0, "chainLimit": 0, "transitions": [{"from": 0, "to": 1, "priority": 0, "interruption": "none", "entry": "restart", "fade": "inertial", "duration": 0.5, "cooldown": 0, "conditions": [{"trigger": "go"}]}], "finals": []},
-    {"kind": "clip", "clip": "walk", "syncGroup": null, "speed": 1, "loop": "repeat", "leader": false},
-    {"kind": "clip", "clip": "run", "syncGroup": null, "speed": 1, "loop": "repeat", "leader": false}
+    {"kind": "inertialize", "inputs": [1], "trigger": "push", "method": "deadBlending", "duration": {"parameter": "d"}, "halfLifeMax": 0.75},
+    {"kind": "machine", "inputs": [2, 3], "transitions": [{"from": 0, "to": 1, "fade": "inertial", "duration": 0.5, "conditions": [{"trigger": "go"}]}]},
+    {"kind": "clip", "clip": "walk", "loop": "repeat"},
+    {"kind": "clip", "clip": "run", "loop": "repeat"}
   ],
   "output": 0
 }

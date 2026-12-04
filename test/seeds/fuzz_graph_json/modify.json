@@ -1,0 +1,14 @@
+{
+  "format": "maul-anim graph",
+  "version": 1,
+  "parameters": [
+    {"name": "body", "type": "pose"},
+    {"name": "weight", "type": "float", "default": 0.75},
+    {"name": "lean", "type": "bool"}
+  ],
+  "nodes": [
+    {"kind": "pose", "parameter": "body"},
+    {"kind": "modify", "inputs": [0], "modifiers": [{"modifier": "copy", "weight": {"parameter": "weight"}, "source": "hand", "target": "prop", "channels": ["rotation", "translation"], "model": true, "translation": [0, 0.1, 0], "rotation": [0, 0.09983342, 0, 0.9950042]}, {"modifier": "twist", "source": "lower", "axis": [1, 0, 0], "bones": ["twistA", "lower"], "shares": [0.5, -0.5]}, {"modifier": "limit", "weight": 0.5, "bone": "lower", "axis": [1, 0, 0], "limit": {"kind": "hinge", "axis": [0, 0, 1], "range": [-0.5, 0.5]}}]}
+  ],
+  "output": 1
+}

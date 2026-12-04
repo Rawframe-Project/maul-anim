@@ -182,6 +182,41 @@ extern "C"
                                                          const maniAimSolve* solve,
                                                          bool* reachedOut);
 
+    /// Aims several bones of one pose, as many single aims would one
+    /// after another, with each aim's bits the same: the frames of a root
+    /// path shared with the aim before it as far as both paths go, and
+    /// aims at a single bone, without a cone, under frames without a
+    /// scale (a head's look-at, eyes, a turret's barrels) four at a time.
+    /// Solves are taken in order, four to a group; for the most sharing,
+    /// list aims whose root paths share the most together.
+    ///
+    /// No aim may turn a bone on another aim's root path: none of an
+    /// aim's bones is another's aiming bone or one of its ancestors. So
+    /// no aim sees another's corrections and their order changes nothing.
+    /// The check walks each aiming bone to the root against every other
+    /// aim, a cost growing with count squared. The solves and the flags
+    /// must not lie in the pose's memory.
+    ///
+    /// @param pose       A pose of the skeleton (not a difference); every
+    ///                   aim's bones' locals are written.
+    /// @param skeleton   Its skeleton.
+    /// @param solves     count aims; may be NULL when count is 0.
+    /// @param count      How many aims.
+    /// @param reachedOut Receives count flags, as maniPose_SolveAim's
+    ///                   reachedOut for each aim; may be NULL.
+    /// @return `mani_success`; for the first aim that maniPose_SolveAim
+    /// refuses, its status (`mani_errorLimit` or `mani_errorInvalid`);
+    /// `mani_errorInvalid` for a NULL pose or skeleton, a pose of another
+    /// skeleton or a difference (even with no aims), NULL solves with a
+    /// count, or an aim turning a bone on another aim's root path. Nothing
+    /// is written when it refuses.
+    /// @par Thread safety
+    /// Safe from any thread; the pose is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPose_SolveAims(maniPose* pose,
+                                                          const maniSkeleton* skeleton,
+                                                          const maniAimSolve* solves,
+                                                          uint32_t count, bool* reachedOut);
+
 // The most bones a CCD or FABRIK chain holds, its end included.
 #define MANI_MAX_IK_CHAIN_BONES 32u
 // The most iterations a chain solve takes.
@@ -314,6 +349,97 @@ extern "C"
                                                             const maniSkeleton* skeleton,
                                                             const maniChainSolve* solve,
                                                             bool* reachedOut);
+
+// The most feet a placement takes.
+#define MANI_MAX_FEET 8u
+// The most a placement turns a foot toward its ground's normal, pi
+// radians.
+#define MANI_FEET_MAX_TILT 3.14159265358979f
+
+    // A foot of a placement: its leg as a two-bone chain (hip, knee and
+    // ankle, each an ancestor of the next) and the ground below it, in
+    // the pose's model space, as the program's ray down from the foot
+    // found it.
+    typedef struct maniFootSolve
+    {
+        uint32_t hip;
+        uint32_t knee;
+        uint32_t ankle;
+        // A point of the ground below the foot, and the ground's normal
+        // there (any length above 0).
+        maniVec3 ground;
+        maniVec3 normal;
+        // As maniTwoBoneSolve's pole and hinge.
+        maniVec3 pole;
+        maniVec3 hinge;
+        // In [0, 1]: the share of the ground's height and tilt the foot
+        // takes; 0 keeps the foot where the pose has it.
+        float weight;
+    } maniFootSolve;
+
+    // Feet placed on uneven ground: the pose's ground is the plane
+    // through the model's origin across up, and each foot moves up by the
+    // height of the ground below it, at its weight; the pelvis drops so
+    // the lowest foot can reach, within a limit; each leg is solved onto
+    // its foot's place; each foot keeps the rotation the pose gave it and
+    // turns toward its ground's normal about its ankle, within a tilt.
+    typedef struct maniFeetSolve
+    {
+        // A strict ancestor of every hip: the bone lowered.
+        uint32_t pelvis;
+        // The model's up (any length above 0).
+        maniVec3 up;
+        const maniFootSolve* feet;
+        uint32_t count;
+        // At least 0: the most the pelvis drops.
+        float drop;
+        // In [0, MANI_FEET_MAX_TILT]: the most a foot turns toward its
+        // ground's normal, radians.
+        float tilt;
+        // In [0, 1]: each leg's soften, as maniTwoBoneSolve's.
+        float soften;
+    } maniFeetSolve;
+
+    /// Places feet on uneven ground (slopes, steps, stairs). With up u,
+    /// each foot's ankle at A in the input pose and its ground point G,
+    /// the foot's height h = weight * dot(G, u). The pelvis drops along u
+    /// by the largest -h, at least 0 and at most the drop limit. Then, in
+    /// order, each leg is bent as maniPose_SolveTwoBone bends it (twist 0,
+    /// weight 1) to put its ankle at A + h u. Then, in order, each ankle
+    /// takes back the model rotation it had in the input pose (bending the
+    /// leg does not turn the foot), turned about its origin, in model
+    /// space, by its weight times the angle from u to the foot's normal,
+    /// that angle at most the tilt, about the axis cross(u, normal) (no
+    /// turn for a normal along u or against it). A foot of weight 0 stays
+    /// where the pose had it: with the pelvis kept, its leg and ankle are
+    /// not written and it counts as reached; with the pelvis dropped, its
+    /// leg is bent without soften.
+    ///
+    /// No foot's hip, knee or ankle may be another foot's hip or an
+    /// ancestor of it, so each step of a foot changes no other foot's
+    /// chain.
+    ///
+    /// @param pose       A pose of the skeleton (not a difference); the
+    ///                   pelvis's local translation and every hip's, knee's
+    ///                   and ankle's local rotation are written.
+    /// @param skeleton   Its skeleton.
+    /// @param solve      The placement.
+    /// @param reachedOut Receives count flags, as maniPose_SolveTwoBone's
+    ///                   reachedOut for each leg; may be NULL.
+    /// @param dropOut    Receives how far the pelvis dropped; may be NULL.
+    /// @return `mani_success`; `mani_errorInvalid`, with nothing written,
+    /// for a NULL pose, skeleton or solve, a pose of another skeleton or a
+    /// difference, a count of 0 or past MANI_MAX_FEET, NULL feet, bones out
+    /// of range or not in the order above, a foot's chain on another's,
+    /// a vector not finite, an up or a normal of length 0, a weight or
+    /// soften outside [0, 1], a drop below 0 or not finite, a tilt outside
+    /// [0, MANI_FEET_MAX_TILT].
+    /// @par Thread safety
+    /// Safe from any thread; the pose is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPose_PlaceFeet(maniPose* pose,
+                                                          const maniSkeleton* skeleton,
+                                                          const maniFeetSolve* solve,
+                                                          bool* reachedOut, float* dropOut);
 
 #ifdef __cplusplus
 }

@@ -58,6 +58,9 @@ sums integer sizes:
     maniGraphBinding_GetInstanceSize
     maniGraphBinding_GetScratchSize
     maniGraphBinding_GetSubsetSize
+    maniGraphBinding_GetCurvesSize
+    maniGraphCurves_GetCount
+    maniGraphCurves_GetScratchSize
     maniLearnedModel_GetScratchSize
     maniSkeleton_GetPoseSize
     maniRetargetMap_GetScratchSize
@@ -129,6 +132,7 @@ compares names:
     maniClip_FindFloatTrack
     maniFindHumanoidRole
     maniGraph_FindParameter
+    maniPlanGraphCurves
     maniMorphTargets_FindChannel
     maniMorphTargets_FindTarget
     maniSkeleton_FindBone

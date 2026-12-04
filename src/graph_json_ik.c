@@ -152,6 +152,71 @@ bool maniGraphJsonAim(maniGraphReader* r, const maniGraphScope* scope, const uin
     return ok;
 }
 
+MANI_NODISCARD static bool Foot(maniGraphReader* r, const maniGraphScope* scope, uint32_t object,
+                                maniGraphFootSource* f)
+{
+    static const char* const kKeys[] = {"hip",    "knee", "ankle", "ground",
+                                        "normal", "pole", "hinge", "weight"};
+    uint32_t m[8];
+    if (!maniGraphJsonMembers(r, object, kKeys, 8, 15u, m))
+    {
+        return false;
+    }
+    *f = (maniGraphFootSource){.normal = MANI_NO_PARAMETER,
+                               .pole = MANI_NO_PARAMETER,
+                               .weight = {MANI_NO_PARAMETER, 1.0f}};
+    const maniNameTable* parameters = &scope->parameters;
+    return maniGraphJsonBone(r, m[0], &f->hip) && maniGraphJsonBone(r, m[1], &f->knee) &&
+           maniGraphJsonBone(r, m[2], &f->ankle) &&
+           maniGraphJsonRefer(r, parameters, m[3], &f->ground) &&
+           (m[4] == ABSENT || maniGraphJsonRefer(r, parameters, m[4], &f->normal)) &&
+           (m[5] == ABSENT || maniGraphJsonRefer(r, parameters, m[5], &f->pole)) &&
+           maniGraphJsonVector(r, m[6], &f->hinge) &&
+           (m[7] == ABSENT || maniGraphJsonScalar(r, scope, m[7], &f->weight));
+}
+
+bool maniGraphJsonFeet(maniGraphReader* r, const maniGraphScope* scope, const uint32_t* members,
+                       maniGraphFeetNodeSource* s)
+{
+    const uint32_t* f = members;
+    *s = (maniGraphFeetNodeSource){.up = {0.0f, 1.0f, 0.0f},
+                                   .drop = {MANI_NO_PARAMETER, 0.0f},
+                                   .tilt = {MANI_NO_PARAMETER, 0.0f},
+                                   .soften = {MANI_NO_PARAMETER, 1.0f}};
+    if (!maniGraphJsonBone(r, f[2], &s->pelvis) || !maniGraphJsonArray(r, f[3], &s->count))
+    {
+        return false;
+    }
+    if (s->count == 0 || s->count > MANI_MAX_FEET)
+    {
+        return maniGraphJsonFault(r, f[3], maniGraphFormValue);
+    }
+    maniGraphFootSource* feet = maniArenaTake(&r->arena, s->count, sizeof(maniGraphFootSource));
+    if (feet == NULL)
+    {
+        return maniGraphJsonNoMemory(r);
+    }
+    uint32_t e = f[3];
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        e = maniGraphJsonNext(r->json, e, k == 0);
+        if (!Foot(r, scope, e, &feet[k]))
+        {
+            return false;
+        }
+    }
+    s->feet = feet;
+    maniGraphScalar* scalars[3] = {&s->drop, &s->tilt, &s->soften};
+    for (uint32_t k = 0; k < 3; ++k)
+    {
+        if (f[5 + k] != ABSENT && !maniGraphJsonScalar(r, scope, f[5 + k], scalars[k]))
+        {
+            return false;
+        }
+    }
+    return maniGraphJsonVector(r, f[4], &s->up);
+}
+
 void maniGraphJsonPutBone(maniGraphWriter* w, uint32_t bone)
 {
     size_t length = 0;
@@ -258,12 +323,62 @@ static void PutAim(maniGraphWriter* w, const maniGraphSource* source,
     PutScalars(w, source, kKeys, scalars, kFallbacks);
 }
 
+static void PutFeet(maniGraphWriter* w, const maniGraphSource* source,
+                    const maniGraphFeetNodeSource* s)
+{
+    static const char* const kBones[3] = {"hip", "knee", "ankle"};
+    static const char* const kKeys[3] = {"drop", "tilt", "soften"};
+    const maniGraphScalar scalars[3] = {s->drop, s->tilt, s->soften};
+    // As the reader gives them when left out.
+    static const float kFallbacks[3] = {0.0f, 0.0f, 1.0f};
+    maniGraphJsonPutText(w, ", ");
+    maniGraphJsonPutKey(w, "pelvis");
+    maniGraphJsonPutBone(w, s->pelvis);
+    maniGraphJsonPutText(w, ", ");
+    maniGraphJsonPutKey(w, "feet");
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        const maniGraphFootSource* f = &s->feet[k];
+        const uint32_t bones[3] = {f->hip, f->knee, f->ankle};
+        maniGraphJsonPutText(w, k == 0 ? "[" : ", ");
+        maniGraphJsonPutText(w, "{");
+        for (uint32_t b = 0; b < 3; ++b)
+        {
+            maniGraphJsonPutText(w, b == 0 ? "" : ", ");
+            maniGraphJsonPutKey(w, kBones[b]);
+            maniGraphJsonPutBone(w, bones[b]);
+        }
+        const char* const keys[3] = {"ground", "normal", "pole"};
+        const uint32_t parameters[3] = {f->ground, f->normal, f->pole};
+        for (uint32_t p = 0; p < 3; ++p)
+        {
+            if (parameters[p] != MANI_NO_PARAMETER)
+            {
+                maniGraphJsonPutText(w, ", ");
+                maniGraphJsonPutKey(w, keys[p]);
+                maniGraphJsonPutParameterName(w, source, parameters[p]);
+            }
+        }
+        maniGraphJsonPutVectorOr(w, "hinge", f->hinge);
+        maniGraphJsonPutScalarOr(w, source, "weight", f->weight, 1.0f);
+        maniGraphJsonPutText(w, "}");
+    }
+    maniGraphJsonPutText(w, "]");
+    maniGraphJsonPutVector(w, "up", s->up);
+    PutScalars(w, source, kKeys, scalars, kFallbacks);
+}
+
 void maniGraphJsonPutIk(maniGraphWriter* w, const maniGraphSource* source,
                         const maniGraphNodeSource* n)
 {
     if (n->kind == maniGraphNodeAim)
     {
         PutAim(w, source, &n->aim);
+        return;
+    }
+    if (n->kind == maniGraphNodeFeet)
+    {
+        PutFeet(w, source, &n->feet);
         return;
     }
     PutTwoBone(w, source, &n->twoBone);

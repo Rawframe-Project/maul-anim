@@ -28,4 +28,10 @@ void maniGraphEvaluateChain(const maniGraphEvaluation* e, const uint8_t* record,
 void maniGraphEvaluateBody(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out,
                            bool sdls);
 
+// A foot placement node into out.
+void maniGraphEvaluateFeet(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out);
+
+// A modify node into out.
+void maniGraphEvaluateModify(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out);
+
 #endif // MAUL_ANIM_SRC_GRAPH_EVALUATE_IK_H
