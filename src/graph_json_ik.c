@@ -340,7 +340,8 @@ static void PutFeet(maniGraphWriter* w, const maniGraphSource* source,
     {
         const maniGraphFootSource* f = &s->feet[k];
         const uint32_t bones[3] = {f->hip, f->knee, f->ankle};
-        maniGraphJsonPutText(w, k == 0 ? "[{" : ", {");
+        maniGraphJsonPutText(w, k == 0 ? "[" : ", ");
+        maniGraphJsonPutText(w, "{");
         for (uint32_t b = 0; b < 3; ++b)
         {
             maniGraphJsonPutText(w, b == 0 ? "" : ", ");
