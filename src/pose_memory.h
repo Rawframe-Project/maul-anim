@@ -31,9 +31,19 @@ maniResult maniPoseSetRestLocals(maniPose* pose, const maniSkeleton* skeleton);
 #define MANI_POSE_GROUP_BONES 8u
 #define MANI_POSE_COMPONENTS  10u
 
-// The locals' first float, and the model marked stale once they change.
-float* maniPoseLocals(maniPose* pose);
-const float* maniPoseLocalsRead(const maniPose* pose);
+// The locals' first float, right after the header. Inline, so a loop over
+// a pose's groups keeps its vectors in registers.
+static inline float* maniPoseLocals(maniPose* pose)
+{
+    return (float*)((unsigned char*)pose + MANI_POSE_HEADER_SIZE);
+}
+
+static inline const float* maniPoseLocalsRead(const maniPose* pose)
+{
+    return (const float*)((const unsigned char*)pose + MANI_POSE_HEADER_SIZE);
+}
+
+// The model marked stale once the locals change.
 void maniPoseMarkStale(maniPose* pose);
 
 // Copies the locals and kind of a pose of the same skeleton, marking the
