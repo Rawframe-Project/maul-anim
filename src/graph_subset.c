@@ -25,6 +25,7 @@
 #include "maul-anim/graph.h"
 #include "maul-anim/ik.h"
 #include "maul-anim/mirror.h"
+#include "maul-anim/modify.h"
 #include "maul-anim/skeleton.h"
 #include "maul-anim/spring.h"
 
@@ -156,6 +157,33 @@ static void Springs(Visit* v, const maniSpringSet* set, bool reads)
     }
 }
 
+// A modify node's bones: each copy's target and twist's bones, each
+// limit's bone, and with reads each copy's and twist's source.
+static void Modified(Visit* v, const maniGraph* graph, uint32_t d, bool reads)
+{
+    for (uint32_t k = 0; k < AtMost(Word(graph, d), MANI_MAX_GRAPH_MODIFIERS); ++k)
+    {
+        uint32_t m = d + 1 + k * MANI_GRAPH_MODIFIER_WORDS;
+        uint32_t a = m + maniGraphModifierMembers;
+        uint32_t kind = Word(graph, m);
+        if (kind == maniModifierCopy)
+        {
+            See(v, Word(graph, a + 1));
+        }
+        for (uint32_t b = 0; kind == maniModifierTwist &&
+                             b < AtMost(Word(graph, a + 4), MANI_MAX_TWIST_BONES);
+             ++b)
+        {
+            See(v, Word(graph, a + 5 + b));
+        }
+        if (kind == maniModifierLimit ||
+            (reads && (kind == maniModifierCopy || kind == maniModifierTwist)))
+        {
+            See(v, Word(graph, a));
+        }
+    }
+}
+
 // A node's bones (those it writes, or with reads those it reads too);
 // false for a kind that writes each bone from the same bone.
 MANI_NODISCARD static bool Bones(Visit* v, const maniGraph* graph, uint32_t p, bool reads)
@@ -198,6 +226,10 @@ MANI_NODISCARD static bool Bones(Visit* v, const maniGraph* graph, uint32_t p, b
         {
             Path(v, Word(graph, d + maniGraphFeetFeet + k * MANI_GRAPH_FOOT_WORDS + 2), pelvis);
         }
+    }
+    else if (kind == maniGraphNodeModify)
+    {
+        Modified(v, graph, d, reads);
     }
     else if (kind == maniGraphNodeSpring)
     {

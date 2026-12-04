@@ -6,6 +6,7 @@
 #include "body_ik.h"
 #include "graph_file.h"
 #include "ik_feet.h"
+#include "modify.h"
 
 #include "maul-anim/base.h"
 #include "maul-anim/bodyik.h"
@@ -13,6 +14,8 @@
 #include "maul-anim/graph.h"
 #include "maul-anim/graphbuild.h"
 #include "maul-anim/ik.h"
+#include "maul-anim/modify.h"
+#include "maul-anim/skeleton.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -139,12 +142,67 @@ static maniBuildResult CheckFeet(const maniGraphSource* source, const maniGraphN
     return kOk;
 }
 
+// A modify node: 1 to MANI_MAX_GRAPH_MODIFIERS modifiers, each as
+// maniPose_ApplyModifiers takes it on the skeleton (refused with the
+// node and its index); its weights refused by place.
+static maniBuildResult CheckModify(const maniGraphSource* source, const maniGraphNodeSource* n,
+                                   uint32_t node)
+{
+    const maniGraphModifyNodeSource* s = &n->modify;
+    if (s->count > MANI_MAX_GRAPH_MODIFIERS)
+    {
+        return PastLimit(maniBuildReasonNode, node, 0);
+    }
+    if (s->modifiers == NULL || s->count == 0)
+    {
+        return Refuse(maniBuildReasonNode, node, 0);
+    }
+    uint32_t bones = maniSkeleton_GetBoneCount(source->skeleton);
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        const maniGraphModifierSource* g = &s->modifiers[k];
+        maniModifier m = {.kind = g->kind, .weight = 1.0f};
+        if (g->kind == maniModifierCopy)
+        {
+            m.copy = g->copy;
+        }
+        else if (g->kind == maniModifierTwist)
+        {
+            m.twist = (maniTwistModifier){g->twist.source, g->twist.axis, g->twist.bones,
+                                          g->twist.shares, g->twist.count};
+        }
+        else if (g->kind == maniModifierLimit)
+        {
+            m.limit = g->limit;
+        }
+        uint32_t wrong = 0;
+        maniResult r = maniModifiersCheck(bones, &m, 1, &wrong);
+        if (r != mani_success)
+        {
+            return r == mani_errorLimit ? PastLimit(maniBuildReasonNode, node, k)
+                                        : Refuse(maniBuildReasonNode, node, k);
+        }
+    }
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        if (!WeightValid(source, s->modifiers[k].weight))
+        {
+            return Refuse(maniBuildReasonScalar, node, k);
+        }
+    }
+    return kOk;
+}
+
 maniBuildResult maniCheckGraphBody(const maniGraphSource* source, const maniGraphNodeSource* n,
                                    uint32_t node)
 {
     if (n->kind == maniGraphNodeFeet)
     {
         return CheckFeet(source, n, node);
+    }
+    if (n->kind == maniGraphNodeModify)
+    {
+        return CheckModify(source, n, node);
     }
     const maniGraphBodyNodeSource* s = &n->body;
     if (s->effectorCount > MANI_MAX_BODY_IK_EFFECTORS)

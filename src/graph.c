@@ -55,6 +55,8 @@ uint32_t maniGraphDataWords(uint32_t kind, uint32_t inputCount)
         return MANI_GRAPH_AIM_WORDS;
     case maniGraphNodeFeet:
         return MANI_GRAPH_FEET_WORDS;
+    case maniGraphNodeModify:
+        return MANI_GRAPH_MODIFY_WORDS;
     case maniGraphNodeBlendSpace1D:
     case maniGraphNodeBlendSpaceBands:
         return MANI_GRAPH_SPACE_WORDS + 2 * inputCount;
@@ -101,6 +103,7 @@ uint32_t maniGraphInputRange(uint32_t kind, uint32_t* minOut)
     case maniGraphNodeBodyXpbd:
     case maniGraphNodeBodySdls:
     case maniGraphNodeFeet:
+    case maniGraphNodeModify:
         *minOut = 1;
         return 1;
     case maniGraphNodeBlendSpace1D:

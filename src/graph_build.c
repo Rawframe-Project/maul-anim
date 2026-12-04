@@ -148,6 +148,7 @@ static maniBuildResult Kind(const maniGraphSource* source, uint32_t v, Work* w)
     bool additive = node->kind == maniGraphNodeAdditive;
     bool posesOnly = node->kind == maniGraphNodeSpring || node->kind == maniGraphNodeMirror ||
                      node->kind == maniGraphNodeTurnLimit || node->kind == maniGraphNodeFeet ||
+                     node->kind == maniGraphNodeModify ||
                      ((uint32_t)node->kind >= maniGraphNodeTwoBone &&
                       (uint32_t)node->kind <= maniGraphNodeBodySdls);
     // Every kind but the four above takes an input.
@@ -588,7 +589,7 @@ static void PutData(const maniGraphSource* source, const maniGraphNodeSource* no
     }
     else if (((uint32_t)node->kind >= maniGraphNodeTwoBone &&
               (uint32_t)node->kind <= maniGraphNodeBodySdls) ||
-             node->kind == maniGraphNodeFeet)
+             node->kind == maniGraphNodeFeet || node->kind == maniGraphNodeModify)
     {
         at = maniGraphPutIk(source, d, at, node);
     }

@@ -16,6 +16,7 @@
 #include "graph_learned.h"
 #include "graph_machine_file.h"
 #include "graph_match.h"
+#include "graph_modify.h"
 #include "graph_shot.h"
 #include "graph_spring.h"
 #include "graph_turn.h"
@@ -528,6 +529,8 @@ static uint32_t DataValid(const maniGraph* g, const Node* n)
         return AimValid(g, d);
     case maniGraphNodeFeet:
         return FeetValid(g, d);
+    case maniGraphNodeModify:
+        return maniGraphModifyValid(g, d);
     case maniGraphNodeCcd:
     case maniGraphNodeFabrik:
         return maniGraphChainValid(g, d, n->kind == maniGraphNodeFabrik);
@@ -565,9 +568,10 @@ MANI_NODISCARD static bool DifferenceValid(const maniGraph* g, const Node* n)
         return own == 0;
     }
     // The kinds that take and give poses only: springs, IK, mirrors,
-    // turn limits and foot placements.
+    // turn limits, foot placements and modifiers.
     if (n->kind == maniGraphNodeSpring || n->kind == maniGraphNodeMirror ||
         n->kind == maniGraphNodeTurnLimit || n->kind == maniGraphNodeFeet ||
+        n->kind == maniGraphNodeModify ||
         ((uint32_t)n->kind >= maniGraphNodeTwoBone && (uint32_t)n->kind <= maniGraphNodeBodySdls))
     {
         return own == 0 && Difference(g, Input(g, n->first)) == 0;

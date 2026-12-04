@@ -13,6 +13,7 @@
 #include "fpenv.h"
 #include "graph_json_body.h"
 #include "graph_json_ik.h"
+#include "graph_json_modify.h"
 #include "graph_json_search.h"
 #include "graph_json_write.h"
 #include "invariant.h"
@@ -662,6 +663,9 @@ static void PutFields(Writer* w, const maniGraphSource* source, const maniGraphN
     case maniGraphNodeFeet:
         PutIkNode(w, source, n);
         return;
+    case maniGraphNodeModify:
+        maniGraphJsonPutModify(w, source, &n->modify);
+        return;
     case maniGraphNodeSelect:
     case maniGraphNodePose:
         maniGraphJsonPutText(w, ", ");
@@ -723,7 +727,8 @@ static const char* KindName(maniGraphNodeKind kind)
                                          "bodySdls",
                                          "mirror",
                                          "turnLimit",
-                                         "footPlacement"};
+                                         "footPlacement",
+                                         "modify"};
     // The build refused any other kind.
     MANI_ASSERT(kind == maniGraphNodeSubgraph ||
                 (uint32_t)(kind - maniGraphNodeClip) < sizeof kKinds / sizeof kKinds[0]);
