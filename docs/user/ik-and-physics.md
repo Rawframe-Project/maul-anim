@@ -50,6 +50,8 @@ A foot placement node (`footPlacement`) does what `maniPose_PlaceFeet` does on i
 
 Like the solvers they read the locals, compose the model frames they need and leave the model stale. Every modifier is checked before any runs, so a refused list leaves the pose as it was.
 
+A graph's modify node (`modify`) applies up to `MANI_MAX_GRAPH_MODIFIERS` modifiers to its input, each weight a number or a float parameter clamped to [0, 1], so a curve evaluated alongside the graph, or the program, fades a modifier in and out. In its JSON form each modifier is an object naming its kind under `"modifier"` (`"copy"`, `"twist"` or `"limit"`), bones by name and a copy's channels as a list of `"rotation"`, `"translation"` and `"scale"`.
+
 ## Spring bones
 
 Spring bones (hair, tails, cloth strips, the bones VRM avatars carry as `VRMC_springBone`) are a spring set built for a skeleton (`maniBuildSpringSet`, or read from a glTF file with `maniGltf_ReadSprings`) and a state in the program's memory (`maniSpringSet_GetStateSize`, `maniInitSpringState`). Each frame `maniSpringState_Step` moves them against the pose's model and the character's placement in the world, and `maniSpringState_Apply` writes them into the pose; a graph's spring node does both.
