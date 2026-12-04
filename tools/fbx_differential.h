@@ -121,4 +121,9 @@ void CompareSkinsAt(Context* c, uint32_t clip, const maniPose* pose, const ufbx_
 // Every set of morph targets against ufbx's blend deformers.
 void CompareMorphs(Context* c);
 
+// The opening times of the count files at paths, reps opens each, side 0
+// Maul Anim's, 1 ufbx's, 2 both (fbx_differential_open.c). 0 when a file
+// opened both ways.
+int FbxOpenTimes(long reps, int side, char** paths, int count);
+
 #endif // MAUL_ANIM_TOOLS_FBX_DIFFERENTIAL_H
