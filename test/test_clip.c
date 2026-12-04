@@ -750,7 +750,7 @@ static void TestBezier(void)
     static const float times[3] = {0.0f, 0.5f, 1.0f};
     // The first key's in handle and the last's out handle are not read;
     // the last key's in handle spans its whole segment.
-    float keys[15] = {3.0f, 9.0f,  0.0f, 0.2f, 1.0f, -0.1f, -0.5f, 2.0f,
+    float keys[15] = {3.0f,  9.0f, 0.0f,  0.2f, 1.0f, -0.1f, -0.5f, 2.0f,
                       0.25f, 0.0f, -0.5f, 0.0f, 1.0f, -7.0f, 4.0f};
     maniFloatTrackSource curve = {"curve", 5, {times, keys, 3, maniInterpolationBezier}};
     maniClipSource source = {
@@ -791,8 +791,8 @@ static void TestBezier(void)
         keys[kBad[i].at] = kBad[i].value;
         maniBuildResult r = BuildFrom(&source);
         CHECK(r.result == mani_errorInvalid &&
-                  r.reason == (maniBuildReasonFloatTrack | maniBuildReasonKeyTime) &&
-                  r.item == 0 && r.other == kBad[i].key,
+                  r.reason == (maniBuildReasonFloatTrack | maniBuildReasonKeyTime) && r.item == 0 &&
+                  r.other == kBad[i].key,
               "a handle past its span, with its key");
         keys[kBad[i].at] = kept;
     }
