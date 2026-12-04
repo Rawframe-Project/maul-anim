@@ -9,7 +9,7 @@
 // chains of bones; goals at the bone, nearer than its offset and far
 // away; scaled and mirrored parents and a scaled aiming bone; the body
 // scaled by 2^-80 and 2^80, whose lengths the lanes leave to the scalar
-// code; the refusals, with nothing written.
+// code; the refusals, with nothing written; aims under two roots.
 
 #include "test_harness.h"
 
@@ -407,6 +407,92 @@ static void TestRefusals(void)
           "the arms and the tail aimed together");
 }
 
+// Two roots, so the aims' paths share no bone: aims under each root, at
+// a root's child and at a root, in every order; random poses, the
+// single aims' bits.
+static void TestRoots(void)
+{
+    // a0 -> a1 -> a2, b0 -> b1.
+    static const char* const kNames[5] = {"a0", "a1", "a2", "b0", "b1"};
+    static const int kParents[5] = {-1, 0, 1, -1, 3};
+    static _Alignas(16) uint8_t file[2048];
+    static _Alignas(MANI_POSE_ALIGNMENT) uint8_t memory[2][2048];
+    maniBoneSource bones[5];
+    for (int b = 0; b < 5; ++b)
+    {
+        bones[b] = (maniBoneSource){
+            kNames[b],
+            2,
+            kParents[b],
+            {{0.1f * (float)b, 0.3f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}}};
+    }
+    maniBuilderDef def = maniDefaultBuilderDef();
+    maniBuilder* builder = NULL;
+    maniSkeletonSource source = {bones, 5};
+    size_t size = 0;
+    maniSkeleton skeleton;
+    maniPose* single = NULL;
+    maniPose* batch = NULL;
+    bool made = maniCreateBuilder(&def, &builder) == mani_success &&
+                maniBuildSkeleton(builder, &source).result == mani_success &&
+                maniBuilder_CopyBuilt(builder, file, sizeof file, &size) == mani_success &&
+                maniOpenSkeleton(file, size, &skeleton).result == mani_success &&
+                maniInitPose(&skeleton, memory[0], sizeof memory[0], &single) == mani_success &&
+                maniInitPose(&skeleton, memory[1], sizeof memory[1], &batch) == mani_success;
+    maniDestroyBuilder(builder);
+    CHECK(made, "a skeleton of two roots");
+    if (!made)
+    {
+        return;
+    }
+    // Bones by the order kNames gives them; each set aims at bones none
+    // of the others' paths hold.
+    static const uint32_t kSets[4][4] = {{2, 4, 0, 0}, {4, 2, 0, 0}, {1, 4, 0, 0}, {2, 3, 0, 0}};
+    static const uint32_t kCounts[4] = {2, 2, 2, 2};
+    bool same = true;
+    for (int round = 0; round < 400; ++round)
+    {
+        int set = round % 4;
+        uint32_t ids[4];
+        for (uint32_t k = 0; k < kCounts[set]; ++k)
+        {
+            ids[k] = maniSkeleton_FindBone(&skeleton, kNames[kSets[set][k]], 2);
+        }
+        for (uint32_t b = 0; b < 5; ++b)
+        {
+            maniTransform t = maniPose_GetLocal(single, b);
+            t.rotation = RandomTurn(0.8);
+            maniPose_SetLocal(single, b, t);
+            maniPose_SetLocal(batch, b, t);
+        }
+        maniAimSolve solves[4];
+        bool singleReached[4] = {false};
+        bool batchReached[4] = {false};
+        for (uint32_t k = 0; k < kCounts[set]; ++k)
+        {
+            solves[k] = (maniAimSolve){.count = 1,
+                                       .forward = RandomUnit(),
+                                       .goal = RandomVec(1.0),
+                                       .up = RandomUnit(),
+                                       .weight = 1.0f};
+            solves[k].bones[0] = ids[k];
+            solves[k].shares[0] = 1.0f;
+            same = same && maniPose_SolveAim(single, &skeleton, &solves[k], &singleReached[k]) ==
+                               mani_success;
+        }
+        same = same && maniPose_SolveAims(batch, &skeleton, solves, kCounts[set], batchReached) ==
+                           mani_success;
+        for (uint32_t b = 0; b < 5; ++b)
+        {
+            maniTransform x = maniPose_GetLocal(single, b);
+            maniTransform y = maniPose_GetLocal(batch, b);
+            same = same && memcmp(&x, &y, sizeof x) == 0;
+        }
+        same = same && memcmp(singleReached, batchReached, sizeof singleReached) == 0;
+    }
+    CHECK(same, "the single aims' bits under two roots");
+}
+
 int main(void)
 {
     Setup();
@@ -414,5 +500,6 @@ int main(void)
     TestEdges();
     TestFarScales();
     TestRefusals();
+    TestRoots();
     return s_failures == 0 ? 0 : 1;
 }
