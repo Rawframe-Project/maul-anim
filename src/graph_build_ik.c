@@ -108,7 +108,7 @@ static uint32_t PutModify(uint8_t* d, uint32_t at, const maniGraphModifyNodeSour
             const float offset[10] = {
                 o->translation.x, o->translation.y, o->translation.z, o->rotation.x, o->rotation.y,
                 o->rotation.z,    o->rotation.w,    o->scale.x,       o->scale.y,    o->scale.z};
-            at = maniGraphPutFloats(d, maniGraphPutWords(d, at, words, 4), offset, 10);
+            (void)maniGraphPutFloats(d, maniGraphPutWords(d, at, words, 4), offset, 10);
         }
         else if (m->kind == maniModifierTwist)
         {
@@ -117,7 +117,7 @@ static uint32_t PutModify(uint8_t* d, uint32_t at, const maniGraphModifyNodeSour
             at = maniGraphPutFloats(d, maniGraphPutWords(d, at, &t->source, 1), axis, 3);
             at = maniGraphPutWords(d, at, &t->count, 1);
             at = maniGraphPutWords(d, at, t->bones, t->count) + MANI_MAX_TWIST_BONES - t->count;
-            at = maniGraphPutFloats(d, at, t->shares, t->count);
+            (void)maniGraphPutFloats(d, at, t->shares, t->count);
         }
         else
         {
@@ -127,7 +127,7 @@ static uint32_t PutModify(uint8_t* d, uint32_t at, const maniGraphModifyNodeSour
             const float bounds[6] = {l->low.x, l->low.y, l->low.z, l->high.x, l->high.y, l->high.z};
             at = maniGraphPutFloats(d, maniGraphPutWords(d, at, &l->bone, 1), axis, 3);
             at = PutLimit(d, at, &l->rotation);
-            at = maniGraphPutFloats(d, maniGraphPutWords(d, at, &box, 1), bounds, 6);
+            (void)maniGraphPutFloats(d, maniGraphPutWords(d, at, &box, 1), bounds, 6);
         }
         at = end;
     }
