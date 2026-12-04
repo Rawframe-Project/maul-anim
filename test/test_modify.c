@@ -71,7 +71,7 @@ static maniQuat ToQuat(Q q)
 
 static Q FromQuat(maniQuat q)
 {
-    return (Q){q.x, q.y, q.z, q.w};
+    return (Q){(double)q.x, (double)q.y, (double)q.z, (double)q.w};
 }
 
 static Q Mul(Q a, Q b)
@@ -105,22 +105,24 @@ static V Rotate(Q q, V v)
 
 static V FromVec(maniVec3 v)
 {
-    return (V){v.x, v.y, v.z};
+    return (V){(double)v.x, (double)v.y, (double)v.z};
 }
 
 // Whether a rotation lies within tolerance of the reference, either sign.
 static bool NearQ(maniQuat got, Q want, double tolerance)
 {
-    double d = got.x * want.x + got.y * want.y + got.z * want.z + got.w * want.w;
+    Q g = FromQuat(got);
+    double d = g.x * want.x + g.y * want.y + g.z * want.z + g.w * want.w;
     double s = d < 0.0 ? -1.0 : 1.0;
-    return fabs(got.x - s * want.x) <= tolerance && fabs(got.y - s * want.y) <= tolerance &&
-           fabs(got.z - s * want.z) <= tolerance && fabs(got.w - s * want.w) <= tolerance;
+    return fabs(g.x - s * want.x) <= tolerance && fabs(g.y - s * want.y) <= tolerance &&
+           fabs(g.z - s * want.z) <= tolerance && fabs(g.w - s * want.w) <= tolerance;
 }
 
 static bool NearV(maniVec3 got, V want, double tolerance)
 {
-    return fabs(got.x - want.x) <= tolerance && fabs(got.y - want.y) <= tolerance &&
-           fabs(got.z - want.z) <= tolerance;
+    V g = FromVec(got);
+    return fabs(g.x - want.x) <= tolerance && fabs(g.y - want.y) <= tolerance &&
+           fabs(g.z - want.z) <= tolerance;
 }
 
 static bool Same(const maniTransform* a, const maniTransform* b)
@@ -354,7 +356,7 @@ static void TestLimit(void)
     maniTransform t = Local(s_pose, kProp);
     t.translation = (maniVec3){0.5f, -0.2f, 0.0625f};
     maniPose_SetLocal(s_pose, s_bone[kProp], t);
-    m = Limited(kProp, (maniJointLimit){maniJointLimitNone});
+    m = Limited(kProp, (maniJointLimit){.kind = maniJointLimitNone});
     m.weight = 0.5f;
     m.limit.box = true;
     m.limit.low = (maniVec3){-0.125f, -0.125f, -0.125f};
