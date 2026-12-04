@@ -346,8 +346,8 @@ extern "C"
     // through the model's origin across up, and each foot moves up by the
     // height of the ground below it, at its weight; the pelvis drops so
     // the lowest foot can reach, within a limit; each leg is solved onto
-    // its foot's place; each foot turns toward its ground's normal about
-    // its ankle, within a tilt.
+    // its foot's place; each foot keeps the rotation the pose gave it and
+    // turns toward its ground's normal about its ankle, within a tilt.
     typedef struct maniFeetSolve
     {
         // A strict ancestor of every hip: the bone lowered.
@@ -371,10 +371,11 @@ extern "C"
     /// by the largest -h, at least 0 and at most the drop limit. Then, in
     /// order, each leg is bent as maniPose_SolveTwoBone bends it (twist 0,
     /// weight 1) to put its ankle at A + h u. Then, in order, each ankle
-    /// turns about its origin, in model space, by its weight times the
-    /// angle from u to the foot's normal, that angle at most the tilt, about
-    /// the axis cross(u, normal) (no turn for a normal along u or against
-    /// it).
+    /// takes back the model rotation it had in the input pose (bending the
+    /// leg does not turn the foot), turned about its origin, in model
+    /// space, by its weight times the angle from u to the foot's normal,
+    /// that angle at most the tilt, about the axis cross(u, normal) (no
+    /// turn for a normal along u or against it).
     ///
     /// No foot's hip, knee or ankle may be another foot's hip or an
     /// ancestor of it, so each step of a foot changes no other foot's
