@@ -177,6 +177,37 @@ static void GuideModel(void)
           "the model snippet places the head");
 }
 
+static _Alignas(MANI_POSE_ALIGNMENT) uint8_t s_planeMemory[2048];
+
+static void GuidePlane(void)
+{
+    maniSkeleton skeleton = s_skeleton;
+    maniPose* pose = NULL;
+    CHECK(maniInitPose(&skeleton, s_planeMemory, sizeof s_planeMemory, &pose) == mani_success &&
+              maniPose_SetRest(pose, &skeleton) == mani_success,
+          "a pose at rest");
+    // clang-format off
+    // A bone turned in the plane: the spine by 0.3 radians about z.
+    maniTransform spine = maniPose_GetLocal(pose, 1);
+    spine.rotation = (maniQuat){0.0f, 0.0f, sinf(0.15f), cosf(0.15f)};
+    maniPose_SetLocal(pose, 1, spine);
+
+    maniResult placed = maniPose_ComputeModel(pose, &skeleton);
+    maniTransform head = maniPose_GetModelTransform(pose, 2);   // where the head's sprite goes
+    float x = head.translation.x;
+    float y = head.translation.y;
+    float angle = 2.0f * atan2f(head.rotation.z, head.rotation.w);   // radians, counterclockwise
+    float scaleX = head.scale.x;
+    float scaleY = head.scale.y;
+    // clang-format on
+    // The head 0.4 from a spine at 1.2, turned 0.3 counterclockwise; its
+    // scale 1 within the model pass's rounding.
+    CHECK(placed == mani_success && fabs(x + 0.4 * sin(0.3)) < 1e-6 &&
+              fabs(y - (1.2 + 0.4 * cos(0.3))) < 1e-6 && fabs(angle - 0.3) < 1e-6 &&
+              fabsf(scaleX - 1.0f) < 1e-6f && fabsf(scaleY - 1.0f) < 1e-6f,
+          "the plane snippet places the head's sprite");
+}
+
 static void GuideSkin(void)
 {
     maniBuilder* builder = s_builder;
@@ -405,6 +436,7 @@ int main(void)
     GuideSample();
     GuideBlend();
     GuideModel();
+    GuidePlane();
     GuideSkin();
     GuideGraph();
     GuideIk();
