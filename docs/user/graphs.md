@@ -54,6 +54,8 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `turnLimit` | `reset`: none; `mask`: every bone |
 | `footPlacement` | `up`: [0, 1, 0]; `drop`, `tilt`: 0; `soften`: 1 |
 | Foot | `normal`: none (flat ground); `pole`: none; `hinge`: [0, 0, 0]; `weight`: 1 |
+| `footLock` | `release`: 0.2; `reset`, `position`, `rotation`: none |
+| Locked foot | `pole`: none; `hinge`: [0, 0, 0] |
 | Modifier | `weight`: 1; a copy's `model`: false, `translation`: [0, 0, 0], `rotation`: [0, 0, 0, 1], `scale`: [1, 1, 1]; a limit's `axis`: [0, 0, 0], `limit`: none, `low` and `high`: no box |
 | `subgraph` | `parameters`: none, for a subgraph without parameters |
 
@@ -103,6 +105,7 @@ Both return `mani_errorFormat` when a learned node's model gives a value past th
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |
 | two-bone, aim, CCD, FABRIK, full-body | IK on the pose ([Inverse kinematics and physics](ik-and-physics.md)) |
 | foot placement | feet on slopes and steps: the pelvis lowered, each leg solved onto its ground, each foot turned toward its normal |
+| foot lock | planted feet held where they were planted in the world while the character moves, faded out as they lift ([Inverse kinematics and physics](ik-and-physics.md)) |
 | modify | bone modifiers in order, each by a weight: a copy of a bone onto another, a twist spread over twist bones, a bone held within limits ([Inverse kinematics and physics](ik-and-physics.md#bone-modifiers)) |
 | spring, pose | spring bones; a pose the program sets, such as a ragdoll's |
 | mirror, turn limit | mirrors the pose; bounds how fast bones may turn |

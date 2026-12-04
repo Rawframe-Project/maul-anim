@@ -38,6 +38,8 @@ The graph's IK nodes read their goals from vec3 and quat parameters the program 
 
 A foot placement node (`footPlacement`) does what `maniPose_PlaceFeet` does on its input: each foot's ground point and normal are vec3 parameters the program fills from a ray down from the foot, a normal left unset or of length 0 reads as flat ground, and its drop, tilt, soften and each foot's weight are numbers or float parameters, clamped to their ranges. Fading a foot's weight to 0 as it lifts keeps a swinging foot where the animation has it.
 
+A foot lock node (`footLock`) stops planted feet from sliding. Each foot names its leg and a float parameter that says it is planted at 0.5 or above, which the program feeds from a clip's curve through `maniGraphInstance_EvaluateCurves` or from its own contact test. As a foot plants, the node keeps its ankle's place and rotation in the world, through the character's placement (a vec3 `position` and a quat `rotation` parameter the program sets each frame), and solves the leg back onto it as the character moves; as it lifts, the hold fades over `release` seconds, and a foot planted again while fading is held where the fade had it. Its reset trigger, a seek above it and an update that does not reach it drop every hold, and the holds are part of the instance's saved state. Place it after a foot placement node, so a foot lands on the ground before it is held there.
+
 ## Bone modifiers
 
 `maniPose_ApplyModifiers` (`maul-anim/modify.h`) runs a list of modifiers on a pose in order, each by its own weight and each seeing the pose the ones before it left:
