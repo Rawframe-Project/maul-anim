@@ -132,10 +132,8 @@ static maniGraphValue Vec(float x, float y, float z)
 static maniGraphParameterSource Parameter(const char* name, maniGraphParameterType type,
                                           maniGraphValue value)
 {
-    return (maniGraphParameterSource){.name = name,
-                                      .nameLength = strlen(name),
-                                      .type = type,
-                                      .defaultValue = value};
+    return (maniGraphParameterSource){
+        .name = name, .nameLength = strlen(name), .type = type, .defaultValue = value};
 }
 
 // The feet: the left on its ground, normal and weight parameters, the
@@ -143,10 +141,9 @@ static maniGraphParameterSource Parameter(const char* name, maniGraphParameterTy
 // the drop parameter, the feet tilt by 0.5 at most, soften 1.
 static maniGraphFeetNodeSource Feet(void)
 {
-    s_feet[0] = (maniGraphFootSource){kHipL,    kKneeL,
-                                      kAnkleL,  kGroundL,
-                                      kNormalL, MANI_NO_PARAMETER,
-                                      {0.0f, 0.0f, 0.0f}, {kWeightL, 0.0f}};
+    s_feet[0] = (maniGraphFootSource){
+        kHipL,           kKneeL, kAnkleL, kGroundL, kNormalL, MANI_NO_PARAMETER, {0.0f, 0.0f, 0.0f},
+        {kWeightL, 0.0f}};
     s_feet[1] = (maniGraphFootSource){kHipR,
                                       kKneeR,
                                       kAnkleR,
@@ -155,8 +152,8 @@ static maniGraphFeetNodeSource Feet(void)
                                       MANI_NO_PARAMETER,
                                       {0.0f, 0.0f, 0.0f},
                                       LITERAL(1.0f)};
-    return (maniGraphFeetNodeSource){
-        kPelvis, {0.0f, 1.0f, 0.0f}, s_feet, 2, {kDrop, 0.0f}, LITERAL(0.5f), LITERAL(1.0f)};
+    return (maniGraphFeetNodeSource){kPelvis,       {0.0f, 1.0f, 0.0f}, s_feet,       2,
+                                     {kDrop, 0.0f}, LITERAL(0.5f),      LITERAL(1.0f)};
 }
 
 static maniGraphSource Source(maniGraphNodeSource* nodes, maniGraphFeetNodeSource feet)
@@ -247,14 +244,10 @@ static maniFeetSolve Solve(void)
     static const uint32_t kLegs[2][3] = {{kHipL, kKneeL, kAnkleL}, {kHipR, kKneeR, kAnkleR}};
     for (int i = 0; i < 2; ++i)
     {
-        s_solveFeet[i] = (maniFootSolve){kLegs[i][0],
-                                         kLegs[i][1],
-                                         kLegs[i][2],
-                                         {i == 0 ? -0.1f : 0.1f, 0.0f, 0.0f},
-                                         {0.0f, 1.0f, 0.0f},
-                                         {0.0f, 0.0f, 0.0f},
-                                         {0.0f, 0.0f, 0.0f},
-                                         1.0f};
+        s_solveFeet[i] = (maniFootSolve){kLegs[i][0],        kLegs[i][1],
+                                         kLegs[i][2],        {i == 0 ? -0.1f : 0.1f, 0.0f, 0.0f},
+                                         {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+                                         {0.0f, 0.0f, 0.0f}, 1.0f};
     }
     return (maniFeetSolve){kPelvis, {0.0f, 1.0f, 0.0f}, s_solveFeet, 2, 0.3f, 0.5f, 1.0f};
 }
@@ -428,7 +421,8 @@ static void TestJson(void)
               maniBuilder_CopyBuilt(builder, again, sizeof again, &againSize) == mani_success,
           "written and read back");
     CHECK(againSize == size && memcmp(again, s_file, size) == 0, "the same file");
-    CHECK(strstr(text, "\"footPlacement\"") != NULL && strstr(text, "\"pole\": \"groundL\"") != NULL &&
+    CHECK(strstr(text, "\"footPlacement\"") != NULL &&
+              strstr(text, "\"pole\": \"groundL\"") != NULL &&
               strstr(text, "\"normal\": \"normalL\"") != NULL,
           "the kind, a pole and a normal by name");
     maniDestroyBuilder(builder);
@@ -474,14 +468,11 @@ static void TestRefusals(void)
         int field;
         uint32_t value;
         const char* what;
-    } kWords[] = {{0, 0, kBones, "a hip past the skeleton"},
-                  {1, 2, kBones, "an ankle past the skeleton"},
-                  {0, 1, kHipL, "a knee above its hip"},
-                  {1, 0, kKneeL, "a leg out of order"},
-                  {0, 3, kDrop, "a ground reading a float"},
-                  {0, 3, MANI_NO_PARAMETER, "no ground"},
-                  {1, 4, kLean, "a normal reading a bool"},
-                  {1, 5, kBody, "a pole reading a pose"}};
+    } kWords[] = {
+        {0, 0, kBones, "a hip past the skeleton"}, {1, 2, kBones, "an ankle past the skeleton"},
+        {0, 1, kHipL, "a knee above its hip"},     {1, 0, kKneeL, "a leg out of order"},
+        {0, 3, kDrop, "a ground reading a float"}, {0, 3, MANI_NO_PARAMETER, "no ground"},
+        {1, 4, kLean, "a normal reading a bool"},  {1, 5, kBody, "a pole reading a pose"}};
     for (size_t k = 0; k < sizeof kWords / sizeof kWords[0]; ++k)
     {
         f = Feet();

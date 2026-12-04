@@ -57,8 +57,9 @@ bool maniFeetShapeValid(const maniSkeleton* skeleton, uint32_t pelvis, maniVec3 
     for (uint32_t i = 0; i < count; ++i)
     {
         const maniFootSolve* f = &feet[i];
-        if (f->hip >= n || f->knee >= n || f->ankle >= n || !maniIkAbove(skeleton, pelvis, f->hip) ||
-            !maniIkAbove(skeleton, f->hip, f->knee) || !maniIkAbove(skeleton, f->knee, f->ankle))
+        if (f->hip >= n || f->knee >= n || f->ankle >= n ||
+            !maniIkAbove(skeleton, pelvis, f->hip) || !maniIkAbove(skeleton, f->hip, f->knee) ||
+            !maniIkAbove(skeleton, f->knee, f->ankle))
         {
             return false;
         }
@@ -84,9 +85,8 @@ MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skele
 {
     if (pose == NULL || !maniSkeletonValid(skeleton) || s == NULL ||
         !maniIkPoseUsable(pose, skeleton) ||
-        !maniFeetShapeValid(skeleton, s->pelvis, s->up, s->feet, s->count) ||
-        !(s->drop >= 0.0f) || !isfinite(s->drop) ||
-        !(s->tilt >= 0.0f && s->tilt <= MANI_FEET_MAX_TILT) ||
+        !maniFeetShapeValid(skeleton, s->pelvis, s->up, s->feet, s->count) || !(s->drop >= 0.0f) ||
+        !isfinite(s->drop) || !(s->tilt >= 0.0f && s->tilt <= MANI_FEET_MAX_TILT) ||
         !(s->soften >= 0.0f && s->soften <= 1.0f))
     {
         return false;
@@ -194,8 +194,8 @@ static MANI_NOINLINE maniResult PlaceFeetWork(maniPose* pose, const maniSkeleton
     for (uint32_t i = 0; i < solve->count; ++i)
     {
         const maniFootSolve* f = &solve->feet[i];
-        maniTwoBoneSolve leg = {f->hip,  f->knee,        f->ankle, goals[i], f->pole,
-                                f->hinge, 0.0f, solve->soften, 1.0f};
+        maniTwoBoneSolve leg = {f->hip,   f->knee, f->ankle,      goals[i], f->pole,
+                                f->hinge, 0.0f,    solve->soften, 1.0f};
         maniIkFrame hipParent = maniIkParentModel(pose, skeleton, f->hip);
         maniTwoBoneChain chain;
         maniTwoBoneFrames(pose, skeleton, &leg, &hipParent, &chain);
