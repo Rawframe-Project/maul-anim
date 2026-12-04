@@ -114,6 +114,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/graph_spring.c
     src/graph_turn.c
     src/graph_modify.c
+    src/graph_lock.c
     src/graph_chain.c
     src/graph_body.c
     src/graph_space.c
@@ -328,6 +329,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(graph_ik_node WHITEBOX)
         maul_add_test(graph_feet WHITEBOX)
         maul_add_test(graph_modify WHITEBOX)
+        maul_add_test(graph_foot_lock WHITEBOX)
         maul_add_test(ragdoll_getup WHITEBOX)
         maul_add_test(trajectory WHITEBOX)
         maul_add_test(learned WHITEBOX)

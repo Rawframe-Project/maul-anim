@@ -186,6 +186,11 @@ static inline void GraphPadNode(GraphPad* pad, maniGraphNodeSource* n)
         TEST_PAD(n, 1, kFieldsGraphNodeSource_feet, pad->pattern);
         GRAPH_PAD(pad, maniGraphFootSource, n->feet.feet, n->feet.count, kFieldsGraphFootSource);
         break;
+    case maniGraphNodeFootLock:
+        TEST_PAD(n, 1, kFieldsGraphNodeSource_footLock, pad->pattern);
+        GRAPH_PAD(pad, maniGraphLockedFootSource, n->footLock.feet, n->footLock.count,
+                  kFieldsGraphLockedFootSource);
+        break;
     case maniGraphNodeModify:
         TEST_PAD(n, 1, kFieldsGraphNodeSource_modify, pad->pattern);
         GraphPadModifiers(pad, &n->modify);

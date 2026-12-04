@@ -183,6 +183,10 @@ extern "C"
         // A modify node: its input with bone modifiers applied in order,
         // each by its weight (maniPose_ApplyModifiers).
         maniGraphNodeModify = 27,
+        // A foot lock node: its input with each foot held where it was
+        // planted, in the world, while a parameter says it is planted,
+        // blended out over a release time when it lifts.
+        maniGraphNodeFootLock = 28,
     };
 
 // The most modifiers a modify node applies.

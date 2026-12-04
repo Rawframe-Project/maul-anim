@@ -193,6 +193,63 @@ static maniBuildResult CheckModify(const maniGraphSource* source, const maniGrap
     return kOk;
 }
 
+// Whether a skeleton's bone a is a strict ancestor of bone b.
+MANI_NODISCARD static bool Above(const maniSkeleton* skeleton, uint32_t a, uint32_t b)
+{
+    uint32_t n = maniSkeleton_GetBoneCount(skeleton);
+    if (a >= n || b >= n)
+    {
+        return false;
+    }
+    uint32_t at = maniSkeleton_GetParent(skeleton, b);
+    while (at != MANI_NO_BONE && at != a)
+    {
+        at = maniSkeleton_GetParent(skeleton, at);
+    }
+    return at == a;
+}
+
+// A parameter of the type, or none.
+MANI_NODISCARD static bool OptionalIs(const maniGraphSource* source, uint32_t parameter,
+                                      maniGraphParameterType type)
+{
+    return parameter == MANI_NO_PARAMETER || ParameterIs(source, parameter, type);
+}
+
+// A foot lock node: 1 to MANI_MAX_FEET feet, each a leg of the skeleton
+// (hip above knee above ankle), a float planted, a vec3 pole or none and
+// a finite hinge (refused with its index); a reset trigger, a vec3
+// position and a quat rotation, each or none; its release, scalar 0.
+static maniBuildResult CheckFootLock(const maniGraphSource* source, const maniGraphNodeSource* n,
+                                     uint32_t node)
+{
+    const maniGraphFootLockNodeSource* s = &n->footLock;
+    if (s->count > MANI_MAX_FEET)
+    {
+        return PastLimit(maniBuildReasonNode, node, 0);
+    }
+    if (s->feet == NULL || s->count == 0 ||
+        !OptionalIs(source, s->reset, maniGraphParameterTrigger) ||
+        !OptionalIs(source, s->position, maniGraphParameterVec3) ||
+        !OptionalIs(source, s->rotation, maniGraphParameterQuat))
+    {
+        return Refuse(maniBuildReasonNode, node, 0);
+    }
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        const maniGraphLockedFootSource* f = &s->feet[k];
+        if (!Above(source->skeleton, f->hip, f->knee) ||
+            !Above(source->skeleton, f->knee, f->ankle) ||
+            !ParameterIs(source, f->planted, maniGraphParameterFloat) ||
+            !OptionalIs(source, f->pole, maniGraphParameterVec3) || !FiniteVector(f->hinge))
+        {
+            return Refuse(maniBuildReasonNode, node, k);
+        }
+    }
+    return ScalarIn(source, s->release, 0.0f, HUGE_VALF) ? kOk
+                                                         : Refuse(maniBuildReasonScalar, node, 0);
+}
+
 maniBuildResult maniCheckGraphBody(const maniGraphSource* source, const maniGraphNodeSource* n,
                                    uint32_t node)
 {
@@ -203,6 +260,10 @@ maniBuildResult maniCheckGraphBody(const maniGraphSource* source, const maniGrap
     if (n->kind == maniGraphNodeModify)
     {
         return CheckModify(source, n, node);
+    }
+    if (n->kind == maniGraphNodeFootLock)
+    {
+        return CheckFootLock(source, n, node);
     }
     const maniGraphBodyNodeSource* s = &n->body;
     if (s->effectorCount > MANI_MAX_BODY_IK_EFFECTORS)

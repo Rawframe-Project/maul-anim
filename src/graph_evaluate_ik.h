@@ -34,4 +34,8 @@ void maniGraphEvaluateFeet(const maniGraphEvaluation* e, const uint8_t* record, 
 // A modify node into out.
 void maniGraphEvaluateModify(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out);
 
+// A foot lock node p into out, its block stepped.
+void maniGraphEvaluateFootLock(const maniGraphEvaluation* e, uint32_t p, const uint8_t* record,
+                               maniPose* out);
+
 #endif // MAUL_ANIM_SRC_GRAPH_EVALUATE_IK_H

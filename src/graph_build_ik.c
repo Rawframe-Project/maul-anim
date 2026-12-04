@@ -208,3 +208,19 @@ uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* d, uint32_t at,
         return PutChain(source, d, at, &node->chain);
     }
 }
+
+uint32_t maniGraphPutFootLock(uint8_t* d, uint32_t at, const maniGraphFootLockNodeSource* s,
+                              uint32_t block)
+{
+    at = maniGraphPutScalar(d, maniGraphPutWords(d, at, &s->count, 1), s->release);
+    const uint32_t words[4] = {s->reset, s->position, s->rotation, block};
+    at = maniGraphPutWords(d, at, words, 4);
+    for (uint32_t k = 0; k < s->count; ++k)
+    {
+        const maniGraphLockedFootSource* f = &s->feet[k];
+        const uint32_t leg[5] = {f->hip, f->knee, f->ankle, f->planted, f->pole};
+        const float hinge[3] = {f->hinge.x, f->hinge.y, f->hinge.z};
+        at = maniGraphPutFloats(d, maniGraphPutWords(d, at, leg, 5), hinge, 3);
+    }
+    return at + (MANI_MAX_FEET - s->count) * MANI_GRAPH_LOCKED_FOOT_WORDS;
+}

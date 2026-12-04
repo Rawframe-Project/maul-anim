@@ -13,6 +13,7 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_learned.h"
+#include "graph_lock.h"
 #include "graph_machine.h"
 #include "graph_match.h"
 #include "graph_nodes.h"
@@ -322,8 +323,8 @@ static uint32_t Kind(const maniGraph* graph, uint32_t p)
     return maniLoadU16(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE);
 }
 
-// The one-shot, inertialize, motion matching, learned, spring or turn
-// limit node p's block's first word, or UINT32_MAX for another kind.
+// The one-shot, inertialize, motion matching, learned, spring, turn
+// limit or foot lock node p's block's first word, or UINT32_MAX for another kind.
 static uint32_t ShotBlockAt(const maniGraph* graph, uint32_t p)
 {
     static const uint32_t kBlockWord[][2] = {{maniGraphNodeOneShot, maniGraphShotBlock},
@@ -331,7 +332,8 @@ static uint32_t ShotBlockAt(const maniGraph* graph, uint32_t p)
                                              {maniGraphNodeMatch, maniGraphMatchBlock},
                                              {maniGraphNodeLearned, maniGraphLearnedBlock},
                                              {maniGraphNodeSpring, maniGraphSpringBlock},
-                                             {maniGraphNodeTurnLimit, maniGraphTurnBlock}};
+                                             {maniGraphNodeTurnLimit, maniGraphTurnBlock},
+                                             {maniGraphNodeFootLock, maniGraphLockBlock}};
     uint32_t data = maniLoadU32(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12);
     for (size_t k = 0; k < sizeof kBlockWord / sizeof kBlockWord[0]; ++k)
     {
@@ -423,6 +425,10 @@ static void ResetMachines(maniGraphInstance* instance)
         else if (kind == maniGraphNodeTurnLimit)
         {
             maniGraphResetTurn(block, graph->skeletonBoneCount);
+        }
+        else if (kind == maniGraphNodeFootLock)
+        {
+            maniGraphResetLock(block);
         }
         else
         {
@@ -809,6 +815,7 @@ static uint32_t SavedBlockValid(const maniGraphBinding* binding, uint32_t p,
            : kind == maniGraphNodeSpring      ? SavedSpringValid(binding, p, block)
            : kind == maniGraphNodeTurnLimit
                ? maniGraphSavedTurnValid(block, graph->skeletonBoneCount)
+           : kind == maniGraphNodeFootLock ? maniGraphSavedLockValid(block)
            : kind == maniGraphNodeLearned ? SavedLearnedValid(binding, p, block)
                                           : maniGraphSavedShotValid(block);
 }

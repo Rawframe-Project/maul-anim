@@ -14,6 +14,7 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_learned.h"
+#include "graph_lock.h"
 #include "graph_machine_file.h"
 #include "graph_match.h"
 #include "graph_modify.h"
@@ -568,10 +569,10 @@ MANI_NODISCARD static bool DifferenceValid(const maniGraph* g, const Node* n)
         return own == 0;
     }
     // The kinds that take and give poses only: springs, IK, mirrors,
-    // turn limits, foot placements and modifiers.
+    // turn limits, foot placements, modifiers and foot locks.
     if (n->kind == maniGraphNodeSpring || n->kind == maniGraphNodeMirror ||
         n->kind == maniGraphNodeTurnLimit || n->kind == maniGraphNodeFeet ||
-        n->kind == maniGraphNodeModify ||
+        n->kind == maniGraphNodeModify || n->kind == maniGraphNodeFootLock ||
         ((uint32_t)n->kind >= maniGraphNodeTwoBone && (uint32_t)n->kind <= maniGraphNodeBodySdls))
     {
         return own == 0 && Difference(g, Input(g, n->first)) == 0;
@@ -756,6 +757,8 @@ static uint32_t WordsValid(const maniGraph* g, const Node* n, uint32_t p, uint32
         return maniGraphSpringValid(g, n->data, blockAt);
     case maniGraphNodeTurnLimit:
         return maniGraphTurnValid(g, n->data, blockAt);
+    case maniGraphNodeFootLock:
+        return maniGraphLockValid(g, n->data, blockAt);
     default:
         return DataValid(g, n);
     }
@@ -781,6 +784,8 @@ uint64_t maniGraphBlockWords(const maniGraph* g, uint32_t kind, uint32_t count, 
         return maniGraphSpringBlockWords(g, data);
     case maniGraphNodeTurnLimit:
         return maniGraphTurnBlockWords(g->skeletonBoneCount);
+    case maniGraphNodeFootLock:
+        return MANI_GRAPH_LOCK_BLOCK_WORDS;
     default:
         return 0;
     }

@@ -15,4 +15,9 @@
 uint32_t maniGraphPutIk(const maniGraphSource* source, uint8_t* data, uint32_t at,
                         const maniGraphNodeSource* node);
 
+// A foot lock node's words, its block at block, written into data from
+// word at; the word after them.
+uint32_t maniGraphPutFootLock(uint8_t* data, uint32_t at, const maniGraphFootLockNodeSource* s,
+                              uint32_t block);
+
 #endif // MAUL_ANIM_SRC_GRAPH_BUILD_IK_H

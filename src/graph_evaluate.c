@@ -657,6 +657,9 @@ static void EvaluateNode(const maniGraphEvaluation* e, uint32_t p, uint32_t curs
     case maniGraphNodeModify:
         maniGraphEvaluateModify(e, record, out);
         return;
+    case maniGraphNodeFootLock:
+        maniGraphEvaluateFootLock(e, p, record, out);
+        return;
     default:
         PassOn(e, record,
                maniLoadU16(record) == maniGraphNodeSelect ? maniGraphEvalState(e, p)->word : 0, out,
