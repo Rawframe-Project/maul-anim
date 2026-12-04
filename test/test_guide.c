@@ -202,8 +202,8 @@ static void GuidePlane(void)
     // clang-format on
     // The head 0.4 from a spine at 1.2, turned 0.3 counterclockwise; its
     // scale 1 within the model pass's rounding.
-    CHECK(placed == mani_success && fabs(x + 0.4 * sin(0.3)) < 1e-6 &&
-              fabs(y - (1.2 + 0.4 * cos(0.3))) < 1e-6 && fabs(angle - 0.3) < 1e-6 &&
+    CHECK(placed == mani_success && fabs((double)x + 0.4 * sin(0.3)) < 1e-6 &&
+              fabs((double)y - (1.2 + 0.4 * cos(0.3))) < 1e-6 && fabs((double)angle - 0.3) < 1e-6 &&
               fabsf(scaleX - 1.0f) < 1e-6f && fabsf(scaleY - 1.0f) < 1e-6f,
           "the plane snippet places the head's sprite");
 }
