@@ -101,12 +101,11 @@ MANI_NODISCARD static bool Valid(const maniPose* pose, const maniSkeleton* skele
     return true;
 }
 
-static maniVec3 AnkleAt(const maniPose* pose, const maniSkeleton* skeleton, uint32_t ankle)
+static maniIkFrame AnkleFrame(const maniPose* pose, const maniSkeleton* skeleton, uint32_t ankle)
 {
     maniIkFrame parent = maniIkParentModel(pose, skeleton, ankle);
     maniIkFrame local = maniIkLocal(pose, ankle);
-    maniIkFrame model = maniIkMul(&parent, &local);
-    return maniIkOrigin(&model);
+    return maniIkMul(&parent, &local);
 }
 
 // A model-space vector in a frame's space (its linear part undone);
@@ -144,21 +143,24 @@ MANI_NODISCARD static bool Lower(maniPose* pose, const maniSkeleton* skeleton, u
     return true;
 }
 
-// The ankle turned about its origin toward the normal: the angle from
-// up to it, at most the tilt, times the weight.
+// The ankle given its model rotation before the leg bent, turned about
+// its origin toward the normal: the angle from up to it, at most the
+// tilt, times the weight.
 static void Tilt(maniPose* pose, const maniSkeleton* skeleton, const maniFootSolve* f, maniVec3 up,
-                 float tilt)
+                 float tilt, maniQuat before)
 {
     maniVec3 normal = maniIkNormalize(f->normal, up);
     maniVec3 axis = maniVec3Cross(up, normal);
     float sine = maniIkLength(axis);
-    if (!(sine > 0.0f) || f->weight == 0.0f)
+    maniQuat goal = before;
+    if (sine > 0.0f && f->weight != 0.0f)
     {
-        return;
+        float angle = maniAtan2(sine, maniVec3Dot(up, normal));
+        angle = (angle < tilt ? angle : tilt) * f->weight;
+        goal = maniQuatMul(maniQuatFromAxisAngle(maniVec3Scale(axis, 1.0f / sine), angle), before);
     }
-    float angle = maniAtan2(sine, maniVec3Dot(up, normal));
-    angle = (angle < tilt ? angle : tilt) * f->weight;
-    maniQuat turn = maniQuatFromAxisAngle(maniVec3Scale(axis, 1.0f / sine), angle);
+    maniIkFrame frame = AnkleFrame(pose, skeleton, f->ankle);
+    maniQuat turn = maniQuatNormalize(maniQuatMul(goal, maniQuatConjugate(maniIkRotation(&frame))));
     maniIkFrame parent = maniIkParentModel(pose, skeleton, f->ankle);
     maniIkCorrect(pose, f->ankle, maniIkInParent(turn, &parent));
 }
@@ -173,13 +175,16 @@ static MANI_NOINLINE maniResult PlaceFeetWork(maniPose* pose, const maniSkeleton
     }
     maniVec3 up = maniIkNormalize(solve->up, maniVec3Make(0.0f, 1.0f, 0.0f));
     maniVec3 goals[MANI_MAX_FEET];
+    maniQuat rotations[MANI_MAX_FEET];
     float lowest = 0.0f;
     for (uint32_t i = 0; i < solve->count; ++i)
     {
         const maniFootSolve* f = &solve->feet[i];
         float height = f->weight * maniVec3Dot(f->ground, up);
         lowest = height < lowest ? height : lowest;
-        goals[i] = maniVec3Add(AnkleAt(pose, skeleton, f->ankle), maniVec3Scale(up, height));
+        maniIkFrame ankle = AnkleFrame(pose, skeleton, f->ankle);
+        goals[i] = maniVec3Add(maniIkOrigin(&ankle), maniVec3Scale(up, height));
+        rotations[i] = maniIkRotation(&ankle);
     }
     float drop = 0.0f - lowest < solve->drop ? 0.0f - lowest : solve->drop;
     if (drop > 0.0f && !Lower(pose, skeleton, solve->pelvis, maniVec3Scale(up, -drop)))
@@ -206,7 +211,7 @@ static MANI_NOINLINE maniResult PlaceFeetWork(maniPose* pose, const maniSkeleton
     }
     for (uint32_t i = 0; i < solve->count; ++i)
     {
-        Tilt(pose, skeleton, &solve->feet[i], up, solve->tilt);
+        Tilt(pose, skeleton, &solve->feet[i], up, solve->tilt, rotations[i]);
     }
     if (dropOut != NULL)
     {
