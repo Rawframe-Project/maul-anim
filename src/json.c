@@ -74,7 +74,7 @@ static void Emit(Scanner* s, maniJsonKind kind, size_t start, size_t length)
     if (s->values != NULL)
     {
         s->values[s->count] =
-            (maniJsonValue){kind, (uint32_t)start, (uint32_t)length, 0, s->count + 1};
+            (maniJsonValue){kind, (uint32_t)start, (uint32_t)length, 0, s->count + 1, 0};
     }
     ++s->count;
 }
@@ -157,10 +157,11 @@ static maniJsonResult ScanEscape(Scanner* s)
 }
 
 // A string at s->at (its opening quote), emitted as the span between the
-// quotes.
+// quotes, marked when it holds an escape.
 static maniJsonResult ScanString(Scanner* s)
 {
     size_t start = ++s->at;
+    uint32_t escaped = 0;
     while (s->at < s->size)
     {
         // A run of printable ASCII but the quote and backslash, read with
@@ -181,6 +182,10 @@ static maniJsonResult ScanString(Scanner* s)
         if (c == '"')
         {
             Emit(s, maniJsonString, start, s->at - start);
+            if (s->values != NULL)
+            {
+                s->values[s->count - 1].escaped = escaped;
+            }
             ++s->at;
             return Success();
         }
@@ -190,6 +195,7 @@ static maniJsonResult ScanString(Scanner* s)
         }
         if (c == '\\')
         {
+            escaped = 1;
             maniJsonResult r = ScanEscape(s);
             if (r.result != mani_success)
             {
@@ -524,7 +530,7 @@ bool maniJsonStringEquals(const maniJson* json, uint32_t string, const char* byt
     {
         return false;
     }
-    if (memchr(raw, '\\', v->length) == NULL)
+    if (v->escaped == 0)
     {
         return v->length == length && memcmp(raw, bytes, length) == 0;
     }
@@ -588,7 +594,15 @@ uint32_t maniJsonFind(const maniJson* json, uint32_t object, const char* name, s
     uint32_t key = object + 1;
     for (uint32_t m = 0; m < json->values[object].count; ++m)
     {
-        if (maniJsonStringEquals(json, key, name, length))
+        // A key without an escape is its bytes: its length, its first
+        // byte, then the rest; one with an escape is decoded to compare.
+        const maniJsonValue* k = &json->values[key];
+        const uint8_t* raw = json->text + k->start;
+        bool equal = k->escaped != 0 ? maniJsonStringEquals(json, key, name, length)
+                                     : k->kind == maniJsonString && k->length == length &&
+                                           (length == 0 || (raw[0] == (uint8_t)name[0] &&
+                                                            memcmp(raw, name, length) == 0));
+        if (equal)
         {
             found = key + 1;
         }
