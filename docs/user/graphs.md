@@ -86,6 +86,10 @@ The update is cheap and gives what game logic needs (events, root motion, machin
 
 Both return `mani_errorFormat` when a learned node's model gives a value past the float range, though every weight in it is finite (the update also when a root velocity's move over a long step passes it): the call still completes, and what it writes (events, root motion, the pose) is valid and finite. The failing node holds its last finite state, adds no root motion or events and gives the neutral pose, and `maniGraphInstance_InspectNode` names it with `failed`. The model is untrusted data, so this counts no misuse; a program can keep playing, replace the model, or report it.
 
+## Curves
+
+Clips carry float tracks besides bones: a face's expression weights, a material's or a light's value, any field a program animates. A curves plan (`maniPlanGraphCurves`) names the tracks a program wants, finds each in every clip the binding binds once, and `maniGraphInstance_EvaluateCurves` gives their values as the graph mixes its clips: a blend, blend space or machine by the weights its pose takes, a one-shot by its fade, an additive node adding its layers' values at their weights, a mask taking its inside input's, a select its chosen input's. A clip without a track of a name gives 0 for it. The evaluation reads what the last update left and changes nothing, so it may run before or after the pose's, or on another thread between updates. Feed them to a morph job (`maniMorphTargets_ComputeTargetWeights`, `maniApplyMorphTargets`) or to the fields they name.
+
 ## Node kinds
 
 | Kind | What it does |
