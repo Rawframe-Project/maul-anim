@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANI_GRAPH_FORMAT_VERSION 9u
+#define MANI_GRAPH_FORMAT_VERSION 10u
 #define MANI_GRAPH_SECTIONS       15u
 
 enum
@@ -276,6 +276,28 @@ enum
     maniGraphCopyWords = 14,
     maniGraphTwistWords = 21,
     maniGraphLimitWords = 20,
+};
+
+// A foot lock node's data words (7 and MANI_GRAPH_LOCKED_FOOT_WORDS for
+// each of MANI_MAX_FEET feet): its foot count, its release as a scalar,
+// its reset trigger, position and rotation parameters (each or
+// MANI_NO_PARAMETER), its block's first word, then the feet, those past
+// the count 0: a foot's hip, knee and ankle, its planted and pole
+// parameters (the pole MANI_NO_PARAMETER for none) and its hinge (three
+// binary32).
+#define MANI_GRAPH_LOCKED_FOOT_WORDS 8u
+#define MANI_GRAPH_FOOT_LOCK_WORDS   71u
+enum
+{
+    maniGraphLockRelease = 1,
+    maniGraphLockReset = 3,
+    maniGraphLockPosition = 4,
+    maniGraphLockRotation = 5,
+    maniGraphLockBlock = 6,
+    maniGraphLockFeet = 7,
+    maniGraphLockedPlanted = 3,
+    maniGraphLockedPole = 4,
+    maniGraphLockedHinge = 5,
 };
 
 // A chain IK node's data words: its root and end bones, its goal (a

@@ -1,0 +1,17 @@
+{
+  "format": "maul-anim graph",
+  "version": 1,
+  "parameters": [
+    {"name": "body", "type": "pose"},
+    {"name": "planted", "type": "float", "default": 1},
+    {"name": "position", "type": "vec3"},
+    {"name": "rotation", "type": "quat"},
+    {"name": "reset", "type": "trigger"},
+    {"name": "lean", "type": "bool"}
+  ],
+  "nodes": [
+    {"kind": "pose", "parameter": "body"},
+    {"kind": "footLock", "inputs": [0], "feet": [{"hip": "hip", "knee": "knee", "ankle": "ankle", "planted": "planted"}], "release": 0.5, "reset": "reset", "position": "position", "rotation": "rotation"}
+  ],
+  "output": 1
+}

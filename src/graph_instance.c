@@ -13,6 +13,7 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_learned.h"
+#include "graph_lock.h"
 #include "graph_machine.h"
 #include "graph_match.h"
 #include "graph_nodes.h"
@@ -322,27 +323,6 @@ static uint32_t Kind(const maniGraph* graph, uint32_t p)
     return maniLoadU16(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE);
 }
 
-// The one-shot, inertialize, motion matching, learned, spring or turn
-// limit node p's block's first word, or UINT32_MAX for another kind.
-static uint32_t ShotBlockAt(const maniGraph* graph, uint32_t p)
-{
-    static const uint32_t kBlockWord[][2] = {{maniGraphNodeOneShot, maniGraphShotBlock},
-                                             {maniGraphNodeInertialize, maniGraphInertiaBlock},
-                                             {maniGraphNodeMatch, maniGraphMatchBlock},
-                                             {maniGraphNodeLearned, maniGraphLearnedBlock},
-                                             {maniGraphNodeSpring, maniGraphSpringBlock},
-                                             {maniGraphNodeTurnLimit, maniGraphTurnBlock}};
-    uint32_t data = maniLoadU32(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12);
-    for (size_t k = 0; k < sizeof kBlockWord / sizeof kBlockWord[0]; ++k)
-    {
-        if (Kind(graph, p) == kBlockWord[k][0])
-        {
-            return maniGraphWord(graph, data + kBlockWord[k][1]);
-        }
-    }
-    return UINT32_MAX;
-}
-
 static uint32_t DataOf(const maniGraph* graph, uint32_t p)
 {
     return maniLoadU32(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12);
@@ -355,30 +335,10 @@ static maniGraphInertia InertiaAt(const maniGraph* graph, uint32_t p)
                               maniLoadU32(graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12));
 }
 
-// Node p's block's first word, or UINT32_MAX for a kind without one.
-static uint32_t BlockFirst(const maniGraph* graph, uint32_t p)
-{
-    maniGraphMachine m = MachineAt(graph, p);
-    return m.states > 0 ? maniGraphMachineBlockAt(&m) : ShotBlockAt(graph, p);
-}
-
-// Node p's block's first word when its block, as its kind and data size
-// it now, fits in the machines' words; UINT32_MAX otherwise.
-static uint32_t FittingBlock(const maniGraph* graph, uint32_t p)
-{
-    const uint8_t* e = graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE;
-    uint32_t first = BlockFirst(graph, p);
-    uint64_t words =
-        maniGraphBlockWords(graph, maniLoadU16(e), maniLoadU32(e + 8), maniLoadU32(e + 12));
-    bool fits = first != UINT32_MAX && first <= graph->machineWords &&
-                words <= (uint64_t)graph->machineWords - first;
-    return fits ? first : UINT32_MAX;
-}
-
 uint32_t* maniGraphNodeBlock(maniGraphInstance* instance, uint32_t p)
 {
     const maniGraph* graph = &instance->binding->graph;
-    uint32_t first = p < graph->nodeCount ? FittingBlock(graph, p) : UINT32_MAX;
+    uint32_t first = p < graph->nodeCount ? maniGraphFittingBlock(graph, p) : UINT32_MAX;
     return first != UINT32_MAX ? Blocks(instance) + first : NULL;
 }
 
@@ -393,40 +353,9 @@ static void ResetMachines(maniGraphInstance* instance)
     for (uint32_t p = 0; p < graph->nodeCount; ++p)
     {
         uint32_t* block = maniGraphNodeBlock(instance, p);
-        maniGraphMachine m = MachineAt(graph, p);
-        uint32_t kind = Kind(graph, p);
-        if (block == NULL)
+        if (block != NULL)
         {
-            continue;
-        }
-        if (m.states > 0)
-        {
-            maniGraphResetMachine(&m, block);
-        }
-        else if (kind == maniGraphNodeInertialize)
-        {
-            maniGraphInertia node = InertiaAt(graph, p);
-            maniGraphResetInertia(block, &node);
-        }
-        else if (kind == maniGraphNodeMatch)
-        {
-            maniGraphResetMatch(block);
-        }
-        else if (kind == maniGraphNodeLearned)
-        {
-            maniGraphResetLearned(graph, DataOf(graph, p), block);
-        }
-        else if (kind == maniGraphNodeSpring)
-        {
-            maniGraphResetSpring(graph, DataOf(graph, p), block);
-        }
-        else if (kind == maniGraphNodeTurnLimit)
-        {
-            maniGraphResetTurn(block, graph->skeletonBoneCount);
-        }
-        else
-        {
-            maniGraphResetShot(block);
+            maniGraphResetNodeBlock(graph, p, block);
         }
     }
 }
@@ -801,16 +730,30 @@ static uint32_t SavedBlockValid(const maniGraphBinding* binding, uint32_t p,
                                 const maniGraphMachine* m, const uint8_t* b, const uint8_t* block)
 {
     const maniGraph* graph = &binding->graph;
-    maniGraphInertia node = InertiaAt(graph, p);
-    uint32_t kind = Kind(graph, p);
-    return m->states > 0                      ? maniGraphSavedBlockValid(m, block)
-           : kind == maniGraphNodeInertialize ? maniGraphSavedInertiaValid(block, &node)
-           : kind == maniGraphNodeMatch       ? SavedMatchValid(binding, p, b, block)
-           : kind == maniGraphNodeSpring      ? SavedSpringValid(binding, p, block)
-           : kind == maniGraphNodeTurnLimit
-               ? maniGraphSavedTurnValid(block, graph->skeletonBoneCount)
-           : kind == maniGraphNodeLearned ? SavedLearnedValid(binding, p, block)
-                                          : maniGraphSavedShotValid(block);
+    if (m->states > 0)
+    {
+        return maniGraphSavedBlockValid(m, block);
+    }
+    switch (Kind(graph, p))
+    {
+    case maniGraphNodeInertialize:
+    {
+        maniGraphInertia node = InertiaAt(graph, p);
+        return maniGraphSavedInertiaValid(block, &node);
+    }
+    case maniGraphNodeMatch:
+        return SavedMatchValid(binding, p, b, block);
+    case maniGraphNodeSpring:
+        return SavedSpringValid(binding, p, block);
+    case maniGraphNodeTurnLimit:
+        return maniGraphSavedTurnValid(block, graph->skeletonBoneCount);
+    case maniGraphNodeFootLock:
+        return maniGraphSavedLockValid(block);
+    case maniGraphNodeLearned:
+        return SavedLearnedValid(binding, p, block);
+    default:
+        return maniGraphSavedShotValid(block);
+    }
 }
 
 // Every node's block in a saved state, the blocks starting at at.
@@ -822,7 +765,7 @@ static maniFileResult CheckBlocks(const maniGraphInstance* instance, const uint8
         maniGraphMachine m = MachineAt(graph, p);
         // A block that does not fit (the bytes changed since the open) is
         // never read, so its saved words are not checked.
-        uint32_t first = FittingBlock(graph, p);
+        uint32_t first = maniGraphFittingBlock(graph, p);
         if (first == UINT32_MAX)
         {
             continue;

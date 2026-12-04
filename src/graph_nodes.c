@@ -14,6 +14,8 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_learned.h"
+#include "graph_lock.h"
+#include "graph_machine.h"
 #include "graph_machine_file.h"
 #include "graph_match.h"
 #include "graph_modify.h"
@@ -567,10 +569,10 @@ MANI_NODISCARD static bool DifferenceValid(const maniGraph* g, const Node* n)
         return own == 0;
     }
     // The kinds that take and give poses only: springs, IK, mirrors,
-    // turn limits, foot placements and modifiers.
+    // turn limits, foot placements, modifiers and foot locks.
     if (n->kind == maniGraphNodeSpring || n->kind == maniGraphNodeMirror ||
         n->kind == maniGraphNodeTurnLimit || n->kind == maniGraphNodeFeet ||
-        n->kind == maniGraphNodeModify ||
+        n->kind == maniGraphNodeModify || n->kind == maniGraphNodeFootLock ||
         ((uint32_t)n->kind >= maniGraphNodeTwoBone && (uint32_t)n->kind <= maniGraphNodeBodySdls))
     {
         return own == 0 && Difference(g, Input(g, n->first)) == 0;
@@ -755,6 +757,8 @@ static uint32_t WordsValid(const maniGraph* g, const Node* n, uint32_t p, uint32
         return maniGraphSpringValid(g, n->data, blockAt);
     case maniGraphNodeTurnLimit:
         return maniGraphTurnValid(g, n->data, blockAt);
+    case maniGraphNodeFootLock:
+        return maniGraphLockValid(g, n->data, blockAt);
     default:
         return DataValid(g, n);
     }
@@ -780,6 +784,8 @@ uint64_t maniGraphBlockWords(const maniGraph* g, uint32_t kind, uint32_t count, 
         return maniGraphSpringBlockWords(g, data);
     case maniGraphNodeTurnLimit:
         return maniGraphTurnBlockWords(g->skeletonBoneCount);
+    case maniGraphNodeFootLock:
+        return MANI_GRAPH_LOCK_BLOCK_WORDS;
     default:
         return 0;
     }
@@ -832,4 +838,95 @@ maniFileResult maniCheckGraphNodes(const maniGraph* g, uint64_t nodesAt, uint64_
         return Fail(inputsAt);
     }
     return wordAt == g->dataWords ? kOk : Fail(dataAt);
+}
+
+static uint32_t Kind(const maniGraph* g, uint32_t p)
+{
+    return maniLoadU16(g->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE);
+}
+
+static uint32_t DataOf(const maniGraph* g, uint32_t p)
+{
+    return maniLoadU32(g->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12);
+}
+
+// The machine node p's view, or none (states 0) for another kind.
+static maniGraphMachine MachineAt(const maniGraph* g, uint32_t p)
+{
+    const uint8_t* e = g->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE;
+    bool machine = maniLoadU16(e) == maniGraphNodeMachine;
+    return (maniGraphMachine){g, maniLoadU32(e + 12), machine ? maniLoadU32(e + 8) : 0u};
+}
+
+// Node p's block's first word, or UINT32_MAX for a kind without one.
+static uint32_t BlockFirst(const maniGraph* g, uint32_t p)
+{
+    static const uint32_t kBlockWord[][2] = {{maniGraphNodeOneShot, maniGraphShotBlock},
+                                             {maniGraphNodeInertialize, maniGraphInertiaBlock},
+                                             {maniGraphNodeMatch, maniGraphMatchBlock},
+                                             {maniGraphNodeLearned, maniGraphLearnedBlock},
+                                             {maniGraphNodeSpring, maniGraphSpringBlock},
+                                             {maniGraphNodeTurnLimit, maniGraphTurnBlock},
+                                             {maniGraphNodeFootLock, maniGraphLockBlock}};
+    maniGraphMachine m = MachineAt(g, p);
+    if (m.states > 0)
+    {
+        return maniGraphMachineBlockAt(&m);
+    }
+    for (size_t k = 0; k < sizeof kBlockWord / sizeof kBlockWord[0]; ++k)
+    {
+        if (Kind(g, p) == kBlockWord[k][0])
+        {
+            return maniGraphWord(g, DataOf(g, p) + kBlockWord[k][1]);
+        }
+    }
+    return UINT32_MAX;
+}
+
+uint32_t maniGraphFittingBlock(const maniGraph* g, uint32_t p)
+{
+    const uint8_t* e = g->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE;
+    uint32_t first = BlockFirst(g, p);
+    uint64_t words =
+        maniGraphBlockWords(g, maniLoadU16(e), maniLoadU32(e + 8), maniLoadU32(e + 12));
+    bool fits = first != UINT32_MAX && first <= g->machineWords &&
+                words <= (uint64_t)g->machineWords - first;
+    return fits ? first : UINT32_MAX;
+}
+
+void maniGraphResetNodeBlock(const maniGraph* g, uint32_t p, uint32_t* block)
+{
+    maniGraphMachine m = MachineAt(g, p);
+    if (m.states > 0)
+    {
+        maniGraphResetMachine(&m, block);
+        return;
+    }
+    switch (Kind(g, p))
+    {
+    case maniGraphNodeInertialize:
+    {
+        maniGraphInertia node = maniGraphInertiaOf(g, DataOf(g, p));
+        maniGraphResetInertia(block, &node);
+        break;
+    }
+    case maniGraphNodeMatch:
+        maniGraphResetMatch(block);
+        break;
+    case maniGraphNodeLearned:
+        maniGraphResetLearned(g, DataOf(g, p), block);
+        break;
+    case maniGraphNodeSpring:
+        maniGraphResetSpring(g, DataOf(g, p), block);
+        break;
+    case maniGraphNodeTurnLimit:
+        maniGraphResetTurn(block, g->skeletonBoneCount);
+        break;
+    case maniGraphNodeFootLock:
+        maniGraphResetLock(block);
+        break;
+    default:
+        maniGraphResetShot(block);
+        break;
+    }
 }

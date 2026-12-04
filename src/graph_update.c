@@ -14,6 +14,7 @@
 #include "graph_inertia.h"
 #include "graph_instance.h"
 #include "graph_learned_step.h"
+#include "graph_lock.h"
 #include "graph_machine.h"
 #include "graph_machine_listen.h"
 #include "graph_machine_step.h"
@@ -436,6 +437,35 @@ static void ShareTurn(const Update* u, const uint8_t* record, uint32_t p, maniGr
     ShareOne(u, record, s);
 }
 
+// A foot lock node: not reached, its holds dropped; reached, the time it
+// moves by kept for its evaluation, its holds dropped by a seek above it
+// or its reset trigger; its input reached as it was. One whose block
+// does not fit only passes its input on.
+static void ShareLock(const Update* u, const uint8_t* record, uint32_t p, maniGraphNodeState* s)
+{
+    uint32_t d = maniLoadU32(record + 12);
+    uint32_t* block = maniGraphNodeBlock(u->instance, p);
+    if (block == NULL)
+    {
+        if (Reached(s))
+        {
+            ShareOne(u, record, s);
+        }
+        return;
+    }
+    if (!Reached(s))
+    {
+        maniGraphResetLock(block);
+        return;
+    }
+    if (Consumed(u, Word(u, d + maniGraphLockReset)) || (s->flags & MANI_GRAPH_SEEKING) != 0)
+    {
+        maniGraphResetLock(block);
+    }
+    maniGraphLockAdd(block, fabs(u->delta * (double)s->factor));
+    ShareOne(u, record, s);
+}
+
 // Weights from the output down: each node, last first, shares its own.
 static void Weigh(const Update* u)
 {
@@ -497,6 +527,10 @@ static void Weigh(const Update* u)
         else if (kind == maniGraphNodeTurnLimit)
         {
             ShareTurn(u, record, p, s);
+        }
+        else if (kind == maniGraphNodeFootLock)
+        {
+            ShareLock(u, record, p, s);
         }
         else if (kind != maniGraphNodeClip && kind != maniGraphNodeMatch &&
                  kind != maniGraphNodeLearned && kind != maniGraphNodePose)

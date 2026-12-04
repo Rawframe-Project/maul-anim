@@ -717,6 +717,11 @@ static const KindForm kForms[] = {
      8,
      15u},
     {"modify", maniGraphNodeModify, {"kind", "inputs", "modifiers"}, 3, 7u},
+    {"footLock",
+     maniGraphNodeFootLock,
+     {"kind", "inputs", "feet", "release", "reset", "position", "rotation"},
+     7,
+     7u},
     {"subgraph", maniGraphNodeSubgraph, {"kind", "graph", "parameters"}, 3, 3u},
 };
 
@@ -784,6 +789,8 @@ MANI_NODISCARD static bool Fields(Reader* r, const Scope* scope, uint32_t node, 
         return maniGraphJsonFeet(r, scope, f, &n->feet);
     case maniGraphNodeModify:
         return maniGraphJsonModify(r, scope, f, &n->modify);
+    case maniGraphNodeFootLock:
+        return maniGraphJsonFootLock(r, scope, f, &n->footLock);
     case maniGraphNodeSeek:
         n->seek.time = (maniGraphScalar){MANI_NO_PARAMETER, 0.0f};
         return maniGraphJsonRefer(r, &scope->parameters, f[2], &n->seek.trigger) &&
