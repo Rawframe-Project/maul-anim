@@ -5,8 +5,8 @@
 // bone lengths and turns, goals in and out of reach, softening and
 // weights, twists) solved by ozz-animation 0.17.0's IKTwoBoneJob and by
 // maniPose_SolveTwoBone, the middle and end bones' model positions compared;
-// then random bones aimed by its IKAimJob and by maniPose_SolveAim (below). Poles within a sine of 0.1
-// of the goal line are left out: there ozz flips and Maul Anim blends to the chain's own plane;
+// then random bones aimed by its IKAimJob and by maniPose_SolveAim (below). Poles within a sine of
+// 0.1 of the goal line are left out: there ozz flips and Maul Anim blends to the chain's own plane;
 // so are goals within a twentieth of the chain's length of the start (ozz turns the
 // start toward them, Maul Anim does not) and weighted corrections of nearly half a turn (which way
 // the weight turns is rounding's in both). Hinges lie perpendicular to the chain's bend plane, as a
@@ -396,8 +396,8 @@ void Timings(maniPose* pose, const maniSkeleton* skeleton, long reps, int only)
         float reach = Spread(0.2f, 0.9f);
         maniVec3 goal = {start.x + d.x * reach, start.y + d.y * reach, start.z + d.z * reach};
         twoBone[c] = {1, 2, 3, goal, Direction(), {0, 0, 1}, 0.0f, 1.0f, 1.0f};
-        aim[c] = {{3},       {1.0f},    1,         goal, Direction(),
-                  {1, 0, 0}, {0, 0, 0}, {0, 1, 0}, 0.0f, 0.0f, 1.0f};
+        aim[c] = {{3},       {1.0f},    1,    goal, Direction(), {1, 0, 0},
+                  {0, 0, 0}, {0, 1, 0}, 0.0f, 0.0f, 1.0f};
     }
     float sink = 0.0f;
     double t0 = Now();
@@ -604,8 +604,10 @@ void BatchTimings(long reps, int only)
     for (int k = 0; k < kChains; ++k)
     {
         bones[1 + 3 * k] = {kNames[1 + 3 * k], 2, 0, {{0, 1, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
-        bones[2 + 3 * k] = {kNames[2 + 3 * k], 2, 1 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
-        bones[3 + 3 * k] = {kNames[3 + 3 * k], 2, 2 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+        bones[2 + 3 * k] = {
+            kNames[2 + 3 * k], 2, 1 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
+        bones[3 + 3 * k] = {
+            kNames[3 + 3 * k], 2, 2 + 3 * k, {{0, -0.5f, 0}, {0, 0, 0, 1}, {1, 1, 1}}};
     }
     maniBuilderDef def = maniDefaultBuilderDef();
     maniBuilder* builder = nullptr;
@@ -613,12 +615,12 @@ void BatchTimings(long reps, int only)
     size_t size = 0;
     maniSkeleton skeleton;
     maniPose* pose = nullptr;
-    bool built = maniCreateBuilder(&def, &builder) == mani_success &&
-                 maniBuildSkeleton(builder, &source).result == mani_success &&
-                 maniBuilder_CopyBuilt(builder, skeletonFile, sizeof skeletonFile, &size) ==
-                     mani_success &&
-                 maniOpenSkeleton(skeletonFile, size, &skeleton).result == mani_success &&
-                 maniInitPose(&skeleton, memory, sizeof memory, &pose) == mani_success;
+    bool built =
+        maniCreateBuilder(&def, &builder) == mani_success &&
+        maniBuildSkeleton(builder, &source).result == mani_success &&
+        maniBuilder_CopyBuilt(builder, skeletonFile, sizeof skeletonFile, &size) == mani_success &&
+        maniOpenSkeleton(skeletonFile, size, &skeleton).result == mani_success &&
+        maniInitPose(&skeleton, memory, sizeof memory, &pose) == mani_success;
     maniDestroyBuilder(builder);
     if (!built)
     {
@@ -637,9 +639,10 @@ void BatchTimings(long reps, int only)
         maniVec3 d = Direction();
         float reach = Spread(0.2f, 0.9f);
         maniVec3 goal = {start.x + d.x * reach, start.y + d.y * reach, start.z + d.z * reach};
-        solves[c] = {1 + 3 * k, 2 + 3 * k, 3 + 3 * k, goal, Direction(), {0, 0, 1}, 0.0f, 1.0f, 1.0f};
-        aims[c] = {{3 + 3 * k}, {1.0f},    1,         goal, Direction(),
-                   {1, 0, 0},   {0, 0, 0}, {0, 1, 0}, 0.0f, 0.0f,        1.0f};
+        solves[c] = {1 + 3 * k, 2 + 3 * k, 3 + 3 * k, goal, Direction(),
+                     {0, 0, 1}, 0.0f,      1.0f,      1.0f};
+        aims[c] = {{3 + 3 * k}, {1.0f},    1,    goal, Direction(), {1, 0, 0},
+                   {0, 0, 0},   {0, 1, 0}, 0.0f, 0.0f, 1.0f};
     }
     float sink = 0.0f;
     double t0 = Now();
@@ -688,7 +691,8 @@ int main(int argc, char** argv)
     maniPose* theirs = nullptr;
     if (maniCreateBuilder(&def, &builder) != mani_success ||
         maniBuildSkeleton(builder, &source).result != mani_success ||
-        maniBuilder_CopyBuilt(builder, g_skeletonFile, sizeof g_skeletonFile, &size) != mani_success ||
+        maniBuilder_CopyBuilt(builder, g_skeletonFile, sizeof g_skeletonFile, &size) !=
+            mani_success ||
         maniOpenSkeleton(g_skeletonFile, size, &skeleton).result != mani_success ||
         maniInitPose(&skeleton, g_memory[0], sizeof g_memory[0], &ours) != mani_success ||
         maniInitPose(&skeleton, g_memory[1], sizeof g_memory[1], &theirs) != mani_success)
