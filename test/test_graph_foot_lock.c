@@ -276,14 +276,15 @@ static void InModel(const double p[3], double z, double turn, double out[3])
 
 static bool Near(maniVec3 v, const double want[3], double tolerance)
 {
-    return fabs(v.x - want[0]) <= tolerance && fabs(v.y - want[1]) <= tolerance &&
-           fabs(v.z - want[2]) <= tolerance;
+    return fabs((double)v.x - want[0]) <= tolerance && fabs((double)v.y - want[1]) <= tolerance &&
+           fabs((double)v.z - want[2]) <= tolerance;
 }
 
 // Whether two rotations are one within a tolerance, either sign.
 static bool SameTurn(maniQuat a, maniQuat b, double tolerance)
 {
-    double dot = (double)a.x * b.x + (double)a.y * b.y + (double)a.z * b.z + (double)a.w * b.w;
+    double dot = (double)a.x * (double)b.x + (double)a.y * (double)b.y + (double)a.z * (double)b.z +
+                 (double)a.w * (double)b.w;
     return 1.0 - fabs(dot) <= tolerance;
 }
 
@@ -304,9 +305,9 @@ static bool Matches(const maniPose* a, const maniPose* b)
 static void InputAnkle(double out[3])
 {
     maniVec3 a = Model(s_input, kAnkle).translation;
-    out[0] = a.x;
-    out[1] = a.y;
-    out[2] = a.z;
+    out[0] = (double)a.x;
+    out[1] = (double)a.y;
+    out[2] = (double)a.z;
 }
 
 // Planted at the origin the ankle stays where the input has it; as the
@@ -365,7 +366,7 @@ static void TestRelease(void)
     Plant(instance, 0.0f);
     Step(instance, 0.25f, s_out);
     maniVec3 a = Model(s_out, kAnkle).translation;
-    double moved = fabs(a.z - world[2]);
+    double moved = fabs((double)a.z - world[2]);
     CHECK(moved > 1e-3 && moved < 0.1 - 1e-3, "half faded");
     Step(instance, 0.25f, s_out);
     CHECK(Matches(s_out, s_input), "faded out: the input");

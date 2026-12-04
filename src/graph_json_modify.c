@@ -325,9 +325,9 @@ void maniGraphJsonPutModify(maniGraphWriter* w, const maniGraphSource* source,
 MANI_NODISCARD static bool LockedFoot(maniGraphReader* r, const maniGraphScope* scope,
                                       uint32_t object, maniGraphLockedFootSource* f)
 {
-    static const char* const kKeys[] = {"hip", "knee", "ankle", "planted", "pole", "hinge"};
+    static const char* const kFootKeys[] = {"hip", "knee", "ankle", "planted", "pole", "hinge"};
     uint32_t m[6];
-    if (!maniGraphJsonMembers(r, object, kKeys, 6, 15u, m))
+    if (!maniGraphJsonMembers(r, object, kFootKeys, 6, 15u, m))
     {
         return false;
     }
@@ -388,7 +388,7 @@ void maniGraphJsonPutFootLock(maniGraphWriter* w, const maniGraphSource* source,
                               const maniGraphFootLockNodeSource* s)
 {
     static const char* const kBones[3] = {"hip", "knee", "ankle"};
-    static const char* const kKeys[3] = {"reset", "position", "rotation"};
+    static const char* const kOutputKeys[3] = {"reset", "position", "rotation"};
     maniGraphJsonPutText(w, ", ");
     maniGraphJsonPutKey(w, "feet");
     for (uint32_t k = 0; k < s->count; ++k)
@@ -423,7 +423,7 @@ void maniGraphJsonPutFootLock(maniGraphWriter* w, const maniGraphSource* source,
         if (parameters[k] != MANI_NO_PARAMETER)
         {
             maniGraphJsonPutText(w, ", ");
-            maniGraphJsonPutKey(w, kKeys[k]);
+            maniGraphJsonPutKey(w, kOutputKeys[k]);
             maniGraphJsonPutParameterName(w, source, parameters[k]);
         }
     }
