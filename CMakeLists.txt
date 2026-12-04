@@ -462,8 +462,15 @@ if(MAUL_ANIM_DIFFERENTIAL)
                               GIT_TAG 5955c5c0b042ac2dc6f32955ab206aaec0620cfc)
     FetchContent_MakeAvailable(ufbx)
     add_executable(fbx_differential tools/fbx_differential.c tools/fbx_differential_mesh.c
-        ${ufbx_SOURCE_DIR}/ufbx.c)
+        tools/fbx_differential_open.c ${ufbx_SOURCE_DIR}/ufbx.c)
     target_include_directories(fbx_differential SYSTEM PRIVATE ${ufbx_SOURCE_DIR})
+    # The opening times read bench_clock.h's clock, which a strict C build
+    # declares only when asked for POSIX.
+    target_include_directories(fbx_differential PRIVATE ${PROJECT_SOURCE_DIR}/bench)
+    if(NOT WIN32 AND NOT APPLE)
+        set_source_files_properties(tools/fbx_differential_open.c PROPERTIES
+            COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L)
+    endif()
     target_link_libraries(fbx_differential PRIVATE maul-anim)
     maul_apply_flags(fbx_differential)
     if(NOT MSVC)

@@ -26,6 +26,7 @@
 // commit; never part of the library.
 //
 // usage: fbx_differential [--deviations FILE] [--expect HEADER] FILE...
+//        fbx_differential --open REPS SIDE FILE... (fbx_differential_open.c)
 
 #include "fbx_differential.h"
 
@@ -938,6 +939,11 @@ static bool WriteExpected(const char* path, FILE* records, char** files, int cou
 
 int main(int argc, char** argv)
 {
+    if (argc >= 5 && strcmp(argv[1], "--open") == 0)
+    {
+        return FbxOpenTimes(strtol(argv[2], NULL, 10), (int)strtol(argv[3], NULL, 10), argv + 4,
+                            argc - 4);
+    }
     static Deviation deviations[kMaxDeviations];
     Context base = {0};
     const char* header = NULL;
