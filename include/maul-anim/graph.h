@@ -1025,6 +1025,107 @@ extern "C"
                                                                         void* scratch, size_t size,
                                                                         maniPose* pose);
 
+    // A curves plan: float tracks of a binding's clips, by name, to blend
+    // as the graph blends their poses; the caller's memory, made by
+    // maniPlanGraphCurves.
+    typedef struct maniGraphCurves maniGraphCurves;
+
+    // A curves plan's memory alignment.
+#define MANI_GRAPH_CURVES_ALIGNMENT 8u
+
+    /// Returns the bytes a curves plan of a binding takes for a number of
+    /// curves.
+    ///
+    /// @param binding  A binding.
+    /// @param count    How many curves.
+    /// @return The size; 0 for a NULL binding and a count whose size
+    /// overflows.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API size_t maniGraphBinding_GetCurvesSize(const maniGraphBinding* binding, uint32_t count);
+
+    /// Plans the evaluation of curves: the float tracks of these names
+    /// (a facial expression's weights, a material's or a light's field,
+    /// any value a clip animates) in each clip the binding binds, found
+    /// once. Made once, used by any instance of the binding; a clip without
+    /// a track of a name gives that curve 0.
+    ///
+    /// @param binding    A binding.
+    /// @param names      Each curve's name, its UTF-8 bytes; a name may be
+    ///                   NULL when its length is 0. The array may be NULL
+    ///                   when count is 0.
+    /// @param lengths    Each name's length in bytes; may be NULL when
+    ///                   count is 0.
+    /// @param count      How many curves.
+    /// @param memory     At least maniGraphBinding_GetCurvesSize bytes,
+    ///                   MANI_GRAPH_CURVES_ALIGNMENT-aligned.
+    /// @param size       The memory's size.
+    /// @param curvesOut  The plan, in memory.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL or misaligned
+    /// argument; `mani_errorCapacity` when the memory is too small, or when
+    /// the curves' scratch would not fit a size_t.
+    /// @par Thread safety
+    /// Safe from any thread; the memory is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPlanGraphCurves(const maniGraphBinding* binding,
+                                                           const char* const* names,
+                                                           const size_t* lengths, uint32_t count,
+                                                           void* memory, size_t size,
+                                                           maniGraphCurves** curvesOut);
+
+    /// Returns how many curves a plan evaluates.
+    ///
+    /// @param curves  A plan.
+    /// @return The count; 0 for a NULL plan.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API uint32_t maniGraphCurves_GetCount(const maniGraphCurves* curves);
+
+    /// Returns the scratch bytes maniGraphInstance_EvaluateCurves takes
+    /// with a plan.
+    ///
+    /// @param curves  A plan.
+    /// @return The size; 0 for a NULL plan or one of no curves.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API size_t maniGraphCurves_GetScratchSize(const maniGraphCurves* curves);
+
+    /// Evaluates a plan's curves as the instance's last update left the
+    /// graph, the values maniGraphInstance_Evaluate's pose goes with: each
+    /// node of weight above 0, in order, a clip or matching node sampling
+    /// its clip's tracks at its playhead as maniClip_SampleFloats does
+    /// (a mapped clip's own tracks; a mirrored entry's as they are), and
+    /// the rest from their inputs of weight above 0:
+    /// - a blend, blend space or state machine: its inputs at the weights
+    ///   its pose takes, in order, each times 1 / their total (of
+    ///   MANI_BLEND_THRESHOLD when the total is under it), summed from 0;
+    /// - a one-shot: the shot at its weight, then the base at 1 less it;
+    /// - a mask: its inside input's, or its outside one's without it;
+    /// - an additive node: its base's, then each layer's times its weight,
+    ///   added in order;
+    /// - a selector: its selected input's;
+    /// - a learned or pose node: 0;
+    /// - any other node: its input's.
+    /// A node or input without values gives 0, as does a graph whose output
+    /// has weight 0. The instance is not changed, so curves and the pose
+    /// may be evaluated in either order.
+    ///
+    /// @param instance   An instance.
+    /// @param curves     A plan of the instance's binding.
+    /// @param scratch    At least maniGraphCurves_GetScratchSize bytes,
+    ///                   4-byte aligned; may be NULL when that is 0.
+    /// @param size       The scratch's size.
+    /// @param valuesOut  A value per curve, in the plan's order; may be
+    ///                   NULL for a plan of no curves.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL or misaligned
+    /// argument or a plan of another binding; `mani_errorCapacity` when the
+    /// scratch is too small.
+    /// @par Thread safety
+    /// Safe from any thread; the instance, scratch and values are used by
+    /// one thread at a time.
+    MANI_NODISCARD MANI_API maniResult
+    maniGraphInstance_EvaluateCurves(maniGraphInstance* instance, const maniGraphCurves* curves,
+                                     void* scratch, size_t size, float* valuesOut);
+
 #ifdef __cplusplus
 }
 #endif
