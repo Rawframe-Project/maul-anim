@@ -290,8 +290,8 @@ static void Solve(const Hold* h, const maniGraphLockFoot* f, maniVec3 position, 
     maniQuat back = maniQuatConjugate(turn);
     maniVec3 goal = maniQuatRotate(back, maniVec3Sub(h->origin, position));
     maniQuat wanted = maniQuatNormalize(maniQuatMul(back, h->rotation));
-    maniTwoBoneSolve s = {f->hip, f->knee, f->ankle, goal, f->pole, f->hinge, 0.0f, 1.0f,
-                          h->weight};
+    maniTwoBoneSolve s = {f->hip,   f->knee, f->ankle, goal,     f->pole,
+                          f->hinge, 0.0f,    1.0f,     h->weight};
     if (maniPose_SolveTwoBone(pose, skeleton, &s, NULL) != mani_success)
     {
         return;

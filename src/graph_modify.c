@@ -56,14 +56,14 @@ void maniGraphModifierRead(const maniGraph* g, uint32_t m, float weight, maniMod
     {
         uint32_t model = maniGraphWord(g, a + 3);
         *flagsOk = model <= 1u;
-        out->copy = (maniCopyModifier){maniGraphWord(g, a),
-                                       maniGraphWord(g, a + 1),
-                                       maniGraphWord(g, a + 2),
-                                       model != 0,
-                                       {Vec(g, a + 4),
-                                        {Float(g, a + 7), Float(g, a + 8), Float(g, a + 9),
-                                         Float(g, a + 10)},
-                                        Vec(g, a + 11)}};
+        out->copy = (maniCopyModifier){
+            maniGraphWord(g, a),
+            maniGraphWord(g, a + 1),
+            maniGraphWord(g, a + 2),
+            model != 0,
+            {Vec(g, a + 4),
+             {Float(g, a + 7), Float(g, a + 8), Float(g, a + 9), Float(g, a + 10)},
+             Vec(g, a + 11)}};
     }
     else if (out->kind == maniModifierTwist)
     {
@@ -80,9 +80,9 @@ void maniGraphModifierRead(const maniGraph* g, uint32_t m, float weight, maniMod
     {
         uint32_t box = maniGraphWord(g, a + 13);
         *flagsOk = box <= 1u;
-        out->limit = (maniLimitModifier){maniGraphWord(g, a), Vec(g, a + 1),
-                                         maniGraphLimitAt(g, a + 4), box != 0,
-                                         Vec(g, a + 14), Vec(g, a + 17)};
+        out->limit = (maniLimitModifier){
+            maniGraphWord(g, a), Vec(g, a + 1), maniGraphLimitAt(g, a + 4), box != 0,
+            Vec(g, a + 14),      Vec(g, a + 17)};
     }
 }
 
@@ -144,7 +144,8 @@ uint32_t maniGraphModifyValid(const maniGraph* g, uint32_t d)
             return m + maniGraphModifierWeight;
         }
         uint32_t a = m + maniGraphModifierMembers;
-        uint32_t wrong = Zeros(g, a + used, MANI_GRAPH_MODIFIER_WORDS - maniGraphModifierMembers - used);
+        uint32_t wrong =
+            Zeros(g, a + used, MANI_GRAPH_MODIFIER_WORDS - maniGraphModifierMembers - used);
         if (wrong != UINT32_MAX)
         {
             return wrong;
@@ -154,8 +155,8 @@ uint32_t maniGraphModifyValid(const maniGraph* g, uint32_t d)
         bool flagsOk = true;
         maniGraphModifierRead(g, m, 1.0f, &modifier, &held, &flagsOk);
         uint32_t index = 0;
-        if (!flagsOk || maniModifiersCheck(g->skeletonBoneCount, &modifier, 1, &index) !=
-                            mani_success)
+        if (!flagsOk ||
+            maniModifiersCheck(g->skeletonBoneCount, &modifier, 1, &index) != mani_success)
         {
             return m;
         }

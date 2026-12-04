@@ -475,13 +475,12 @@ static uint32_t FeetValid(const maniGraph* g, uint32_t d)
         return d + maniGraphFeetPelvis;
     }
     uint32_t wrong = FiniteFrom(g, d + maniGraphFeetUp, 3);
-    wrong = wrong != UINT32_MAX ? wrong
-                                : ScalarsValid(g, d + maniGraphFeetDrop, 1, 0.0f, HUGE_VALF);
+    wrong =
+        wrong != UINT32_MAX ? wrong : ScalarsValid(g, d + maniGraphFeetDrop, 1, 0.0f, HUGE_VALF);
     wrong = wrong != UINT32_MAX
                 ? wrong
                 : ScalarsValid(g, d + maniGraphFeetTilt, 1, 0.0f, MANI_FEET_MAX_TILT);
-    wrong = wrong != UINT32_MAX ? wrong
-                                : ScalarsValid(g, d + maniGraphFeetSoften, 1, 0.0f, 1.0f);
+    wrong = wrong != UINT32_MAX ? wrong : ScalarsValid(g, d + maniGraphFeetSoften, 1, 0.0f, 1.0f);
     for (uint32_t k = 0; k < MANI_MAX_FEET && wrong == UINT32_MAX; ++k)
     {
         uint32_t f = d + maniGraphFeetFeet + k * MANI_GRAPH_FOOT_WORDS;

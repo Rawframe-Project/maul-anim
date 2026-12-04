@@ -468,14 +468,10 @@ static const TestField kFieldsGraphFootSource[] = {
 };
 
 static const TestField kFieldsGraphLockedFootSource[] = {
-    TEST_FIELD(maniGraphLockedFootSource, hip),
-    TEST_FIELD(maniGraphLockedFootSource, knee),
-    TEST_FIELD(maniGraphLockedFootSource, ankle),
-    TEST_FIELD(maniGraphLockedFootSource, planted),
-    TEST_FIELD(maniGraphLockedFootSource, pole),
-    TEST_FIELD(maniGraphLockedFootSource, hinge.x),
-    TEST_FIELD(maniGraphLockedFootSource, hinge.y),
-    TEST_FIELD(maniGraphLockedFootSource, hinge.z),
+    TEST_FIELD(maniGraphLockedFootSource, hip),     TEST_FIELD(maniGraphLockedFootSource, knee),
+    TEST_FIELD(maniGraphLockedFootSource, ankle),   TEST_FIELD(maniGraphLockedFootSource, planted),
+    TEST_FIELD(maniGraphLockedFootSource, pole),    TEST_FIELD(maniGraphLockedFootSource, hinge.x),
+    TEST_FIELD(maniGraphLockedFootSource, hinge.y), TEST_FIELD(maniGraphLockedFootSource, hinge.z),
 };
 
 static const TestField kFieldsGraphModifierSource_copy[] = {

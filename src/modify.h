@@ -23,7 +23,7 @@ maniResult maniModifiersCheck(uint32_t boneCount, const maniModifier* modifiers,
 
 // Checked modifiers applied in order to a pose of the skeleton that is
 // not a difference.
-void maniModifiersApply(maniPose* pose, const maniSkeleton* skeleton,
-                        const maniModifier* modifiers, uint32_t count);
+void maniModifiersApply(maniPose* pose, const maniSkeleton* skeleton, const maniModifier* modifiers,
+                        uint32_t count);
 
 #endif // MAUL_ANIM_SRC_MODIFY_H

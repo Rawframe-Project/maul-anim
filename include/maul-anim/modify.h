@@ -41,9 +41,9 @@ extern "C"
     };
 
 // The channels a copy takes, or'ed together.
-#define MANI_COPY_ROTATION 1u
+#define MANI_COPY_ROTATION    1u
 #define MANI_COPY_TRANSLATION 2u
-#define MANI_COPY_SCALE 4u
+#define MANI_COPY_SCALE       4u
 
 // The most bones a twist spreads over.
 #define MANI_MAX_TWIST_BONES 8u

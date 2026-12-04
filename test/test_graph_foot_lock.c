@@ -134,8 +134,8 @@ static void Setup(void)
     for (int k = 0; k < 3; ++k)
     {
         maniPose** pose = k == 0 ? &s_input : k == 1 ? &s_out : &s_other;
-        posed = posed && maniInitPose(&s_skeleton, s_poseMemory[k], sizeof s_poseMemory[k],
-                                      pose) == mani_success;
+        posed = posed && maniInitPose(&s_skeleton, s_poseMemory[k], sizeof s_poseMemory[k], pose) ==
+                             mani_success;
     }
     CHECK(posed && maniPose_SetRest(s_input, &s_skeleton) == mani_success, "poses");
 }
@@ -143,10 +143,8 @@ static void Setup(void)
 static maniGraphParameterSource Parameter(const char* name, maniGraphParameterType type,
                                           maniGraphValue value)
 {
-    return (maniGraphParameterSource){.name = name,
-                                      .nameLength = strlen(name),
-                                      .type = type,
-                                      .defaultValue = value};
+    return (maniGraphParameterSource){
+        .name = name, .nameLength = strlen(name), .type = type, .defaultValue = value};
 }
 
 // The node: the leg's foot planted by the planted parameter, released
@@ -154,8 +152,8 @@ static maniGraphParameterSource Parameter(const char* name, maniGraphParameterTy
 static maniGraphFootLockNodeSource Lock(void)
 {
     memset(s_feet, 0, sizeof s_feet);
-    s_feet[0] = (maniGraphLockedFootSource){kHip, kKnee, kAnkle, kPlanted, MANI_NO_PARAMETER,
-                                            (maniVec3){0.0f, 0.0f, 0.0f}};
+    s_feet[0] = (maniGraphLockedFootSource){
+        kHip, kKnee, kAnkle, kPlanted, MANI_NO_PARAMETER, (maniVec3){0.0f, 0.0f, 0.0f}};
     s_feet[1] = s_feet[0];
     return (maniGraphFootLockNodeSource){s_feet, 1, LITERAL(0.5f), kReset, kPosition, kRotation};
 }
@@ -335,14 +333,11 @@ static void TestHold(void)
     Step(instance, 0.1f, s_out);
     InModel(world, 0.1, 0.2, want);
     maniQuat back = Turn(0.0f, 1.0f, 0.0f, -0.2f);
-    maniQuat turned = {back.w * rotation.x + back.x * rotation.w + back.y * rotation.z -
-                           back.z * rotation.y,
-                       back.w * rotation.y - back.x * rotation.z + back.y * rotation.w +
-                           back.z * rotation.x,
-                       back.w * rotation.z + back.x * rotation.y - back.y * rotation.x +
-                           back.z * rotation.w,
-                       back.w * rotation.w - back.x * rotation.x - back.y * rotation.y -
-                           back.z * rotation.z};
+    maniQuat turned = {
+        back.w * rotation.x + back.x * rotation.w + back.y * rotation.z - back.z * rotation.y,
+        back.w * rotation.y - back.x * rotation.z + back.y * rotation.w + back.z * rotation.x,
+        back.w * rotation.z + back.x * rotation.y - back.y * rotation.x + back.z * rotation.w,
+        back.w * rotation.w - back.x * rotation.x - back.y * rotation.y - back.z * rotation.z};
     CHECK(Near(Model(s_out, kAnkle).translation, want, 1e-4) &&
               SameTurn(Model(s_out, kAnkle).rotation, turned, 1e-7),
           "held in the world as the character turns");

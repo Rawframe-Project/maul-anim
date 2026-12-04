@@ -619,10 +619,10 @@ static void RemapFootLock(const Scope* s, Flat* f, maniGraphFootLockNodeSource* 
 // A blend space's position as the root reads it.
 static void RemapPosition(const Scope* s, maniGraphNodeSource* node)
 {
-    maniGraphPosition* p =
-        node->kind == maniGraphNodeBlendSpace1D      ? &node->blendSpace1D.position
-        : node->kind == maniGraphNodeBlendSpaceBands ? &node->bands.position
-                                                     : &node->triangulated.position;
+    maniGraphPosition* p = node->kind == maniGraphNodeBlendSpace1D ? &node->blendSpace1D.position
+                           : node->kind == maniGraphNodeBlendSpaceBands
+                               ? &node->bands.position
+                               : &node->triangulated.position;
     p->vector = Resolve(s, p->vector);
     p->x = Scalar(s, p->x);
     p->y = Scalar(s, p->y);

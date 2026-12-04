@@ -816,8 +816,8 @@ static uint32_t SavedBlockValid(const maniGraphBinding* binding, uint32_t p,
            : kind == maniGraphNodeTurnLimit
                ? maniGraphSavedTurnValid(block, graph->skeletonBoneCount)
            : kind == maniGraphNodeFootLock ? maniGraphSavedLockValid(block)
-           : kind == maniGraphNodeLearned ? SavedLearnedValid(binding, p, block)
-                                          : maniGraphSavedShotValid(block);
+           : kind == maniGraphNodeLearned  ? SavedLearnedValid(binding, p, block)
+                                           : maniGraphSavedShotValid(block);
 }
 
 // Every node's block in a saved state, the blocks starting at at.

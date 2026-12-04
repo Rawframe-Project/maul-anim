@@ -170,9 +170,8 @@ static void Modified(Visit* v, const maniGraph* graph, uint32_t d, bool reads)
         {
             See(v, Word(graph, a + 1));
         }
-        for (uint32_t b = 0; kind == maniModifierTwist &&
-                             b < AtMost(Word(graph, a + 4), MANI_MAX_TWIST_BONES);
-             ++b)
+        for (uint32_t b = 0;
+             kind == maniModifierTwist && b < AtMost(Word(graph, a + 4), MANI_MAX_TWIST_BONES); ++b)
         {
             See(v, Word(graph, a + 5 + b));
         }
