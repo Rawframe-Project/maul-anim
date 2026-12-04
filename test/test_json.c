@@ -316,7 +316,8 @@ static void TestEscapedKeys(void)
     CHECK(two != MANI_JSON_NONE && json.values[two - 1].escaped == 0, "a plain key beside it");
     uint32_t quote = maniJsonFind(&json, 0, "x\"", 2);
     CHECK(quote != MANI_JSON_NONE && json.values[quote].kind == maniJsonNumber, "an escaped quote");
-    CHECK(maniJsonFind(&json, 0, "n\\u0061me", 10) == MANI_JSON_NONE, "not by its raw bytes");
+    static const char raw[] = "n\\u0061me";
+    CHECK(maniJsonFind(&json, 0, raw, sizeof raw - 1) == MANI_JSON_NONE, "not by its raw bytes");
     uint32_t plain = maniJsonFind(&json, 0, "plain", 5);
     CHECK(plain != MANI_JSON_NONE && json.values[plain].escaped == 1 &&
               maniJsonStringEquals(&json, plain, "a\nb", 3),
