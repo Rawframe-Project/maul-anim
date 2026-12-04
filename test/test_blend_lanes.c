@@ -238,11 +238,39 @@ static void TestShares(void)
     CHECK(same, "the shares give the scalar loop's bits");
 }
 
+// A last group's padding: every lane from lanes on the identity, the
+// lanes before it untouched, for each count of bones a group can hold.
+static void TestPad(void)
+{
+    static const float identity[COMPONENTS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                               0.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    int same = 1;
+    for (uint32_t round = 0; round < 2000; ++round)
+    {
+        uint32_t lanes = 1 + round % LANES;
+        float group[FLOATS];
+        Fill(group, Value, FLOATS);
+        float expect[FLOATS];
+        memcpy(expect, group, sizeof group);
+        for (uint32_t c = 0; c < COMPONENTS; ++c)
+        {
+            for (uint32_t k = lanes; k < LANES; ++k)
+            {
+                expect[c * LANES + k] = identity[c];
+            }
+        }
+        maniBlendLanesPad(group, lanes);
+        same &= SameBits(group, expect, FLOATS);
+    }
+    CHECK(same, "padding lanes are the identity and the others unchanged");
+}
+
 int main(void)
 {
     TestAccumulate();
     TestNormalize();
     TestNormalizeCases();
     TestShares();
+    TestPad();
     return s_failures == 0 ? 0 : 1;
 }
