@@ -10,12 +10,12 @@ Each part has a ceiling at `-O2` and `-O3` (GCC 14, x86-64), for the scalar and 
 
 The core is the like-for-like measure against ozz-animation's runtime (its animation and base libraries, 69,698 bytes of text at `-O2` and 74,225 at `-O3`, from `tools/ozz_runtime_size.sh`): sampling, blending, the model pass, skeletons and root motion. Skinning is a part of its own, as ozz's skinning job lives in its geometry library. At `-O3` the compiler unrolls and inlines the eight-lane loops and the core grows past ozz, buying fewer instructions in blending and the model pass. Both are held: a host that needs the smallest runtime builds with `-O2`.
 
-At `-O2` the core is 73,028 bytes, 3,330 (4.8%) past ozz's runtime: the checks ozz does not make, and 531 bytes of the blend's group loop (#40), which keeps the rare steps (a share of the rest, bones nothing weighs, a last group's padding) out of the loop for a blend under ozz's instructions. This is a decided trade: neither the checks nor the samplers' and the blend's speed is given up for size. Of the core's bytes, the checks take 3,964, by module (`-O2`, scalar, GCC 14):
+At `-O2` the core is 73,028 bytes, 3,330 (4.8%) past ozz's runtime: the checks ozz does not make, and 531 bytes of the blend's group loop (#40), which keeps the rare steps (a share of the rest, bones nothing weighs, a last group's padding) out of the loop for a blend under ozz's instructions. This is a decided trade: neither the checks nor the samplers' and the blend's speed is given up for size. Of the core's bytes, the checks take 3,467, by module (`-O2`, scalar, GCC 14):
 
 | Module | Bytes | What they buy |
 |---|---|---|
 | `clip` | 1,232 | `maniClipValid` in every call that takes a clip: the cookie, the counts in range and every section within the file at its counts; the full-precision sampler's bounds on each track's bone and channels |
-| `clip_compressed` | 841 | the compressed samplers' bounds, read where the bytes are: a segment's data offset and every bit it reads within the segment data, each lane's bone within the skeleton, the float constants and animated floats within the view's counts |
+| `clip_compressed` | 344 | the compressed samplers' bounds, read where the bytes are: a segment's data offset and every bit it reads within the segment data, each lane's bone within the skeleton, the float constants and animated floats within the view's counts |
 | `clip_tracks` | 804 | the track, event and marker getters' check, and their names, keys and ranges read only within their sections |
 | `skeleton` | 589 | `maniSkeletonValid` in every getter, and each parent, subtree end, name span and name order entry bounded where it is read |
 | `pose` | 288 | a pose matched to its skeleton's view, and the model pass's bound on each parent |
@@ -37,7 +37,7 @@ Where the targets stand, measured on main by the programs named, on an AMD Ryzen
 | Target | Reference | Maul Anim | Reference's | Status | Program |
 |---|---|---|---|---|---|
 | Compressed size | ACL at its default settings, 0.1 mm | 291,072 bytes, largest error 0.0999 mm | 265,493 bytes, 0.3061 mm | met: 1.096 of ACL's bytes at a third of its largest error | `acl_differential` |
-| Compression time | ACL | 0.18 s | 1.22 s | met: 0.15 of ACL's time | `acl_differential` |
+| Compression time | ACL | 0.15 s | 1.00 s | met: 0.15 of ACL's time | `acl_differential` |
 | Random access sampling | ACL's decompression | 8,483 (617 ns) a pose; 7,801 without the view checks ACL does not make | 7,779 (521 ns) | not met: 1.09 times ACL's instructions with the checks, 1.003 without them ([#39](https://github.com/Rawframe-Project/maul-anim/issues/39)) | `acl_differential`, loops 2 and 0 |
 | Forward playback | ACL's forward decompression | 3,368 (179 ns) a pose with the group cursor; 18,611 at full precision ([#324](https://github.com/Rawframe-Project/maul-anim/issues/324)) | 8,855 (485 ns) | met: 0.38 times ACL's instructions | `acl_differential`, loops 3, 4 and 1 |
 | Two-pose blend | ozz-animation's `BlendingJob` | 1,850 (83 ns, 77 to 107) | 2,054 (102 ns, 94 to 118) | met: 0.90 of ozz's instructions ([#40](https://github.com/Rawframe-Project/maul-anim/issues/40)) | `ozz_differential`, sides 1 and 0 |
