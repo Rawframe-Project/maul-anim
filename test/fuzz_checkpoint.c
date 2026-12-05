@@ -3,8 +3,11 @@
 //
 // Restoring a learned model trainer's checkpoint from any
 // bytes into the trainer of checkpoint_host.h; then the same bytes with
-// the payload's hash made right, and then the identity the trainer's
-// signature too, so that mutations reach the checks behind them. A
+// the payload's hash and the writer's version made right (a checkpoint is
+// restored only by the release that wrote it, and the committed seed
+// keeps the version it was written by), and then the identity the
+// trainer's signature too, so that mutations reach the checks behind
+// them. A
 // checkpoint restored saves back to the same sections, trains on and
 // builds a model. Run as fuzz_checkpoint <corpus dir>; the seed comes
 // from test_learned_train --seed <file>.
@@ -128,6 +131,9 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         uint64_t hash = maniHash64(MANI_HASH_INIT, copy + MANI_CONTAINER_HEADER_SIZE,
                                    (int64_t)(fileSize - MANI_CONTAINER_HEADER_SIZE));
         memcpy(copy + 32, &hash, sizeof hash);
+        maniStoreU16(copy + 16, MANI_VERSION_MAJOR);
+        maniStoreU16(copy + 18, MANI_VERSION_MINOR);
+        maniStoreU16(copy + 20, MANI_VERSION_PATCH);
         Exercise(copy, size);
         memcpy(copy + 40, &s_trainer->signature, sizeof s_trainer->signature);
         Exercise(copy, size);

@@ -10,12 +10,14 @@
 #                            the changed sources, and the
 #                            linux-clang-20-asan preset (assertions on),
 #                            the whole suite or the suites the changes
-#                            reach. Under two minutes; run it before every
-#                            push.
+#                            reach, and the fuzz seeds against the suites
+#                            that write them when the changes reach them.
+#                            Under two minutes; run it before every push.
 #   tools/check.sh pr        what the pull request check runs on this
 #                            machine: every check, the generated files,
 #                            the documentation site, clang-tidy, the
 #                            linux-clang-20-asan and linux-gcc-14 presets,
+#                            the fuzz seeds against their writers,
 #                            the nightly's differential tools built,
 #                            and a short fuzzing pass.
 #   tools/check.sh full      also the other Linux presets (ThreadSanitizer,
@@ -77,7 +79,7 @@ preset() {
 labels_for() {
     case "$1" in
     *.md | LICENSE | .github/* | tools/check_*.py | tools/build_docs.py | tools/gen_api.py | tools/*.sh) ;;
-    tools/size-budget.txt | tools/size_report.py | tools/fbx-deviations.txt) ;;
+    tools/size-budget.txt | tools/size_report.py | tools/fbx-deviations.txt | tools/seeds.txt) ;;
     test/fuzz_* | test/seeds/* | bench/*) ;;
     docs/user/*) echo "guide guide_import" ;;
     test/test_*.c) basename "$1" .c | sed 's/^test_//' ;;
@@ -102,6 +104,14 @@ source_checks() {
     else
         echo "skipped the organization's documentation check: no checkout at $org"
     fi
+}
+
+# The committed fuzz seeds against what the suites of the
+# linux-clang-20-asan build write (tools/seeds.txt), as CI's fuzz job
+# checks them.
+seed_check() {
+    step "the fuzz seeds match the suites that write them"
+    python3 tools/check_seeds.py out/linux-clang-20-asan
 }
 
 all_c_files() { git ls-files 'include/*.h' 'src/*.[ch]' 'test/*.[ch]' 'tools/*.[ch]' 'bench/*.[ch]'; }
@@ -160,9 +170,19 @@ if [ "$tier" = changed ]; then
         tidy "${sources[@]}"
     fi
     labels=""
-    for f in "${changed[@]}"; do labels="$labels $(labels_for "$f")"; done
+    seeds=false
+    for f in "${changed[@]}"; do
+        labels="$labels $(labels_for "$f")"
+        case "$f" in src/* | include/* | test/* | tools/seeds.txt | tools/check_seeds.py) seeds=true ;; esac
+    done
     if [ -z "${labels// /}" ]; then
         echo "no test reached by the changes"
+        if $seeds; then
+            step "build linux-clang-20-asan for the seeds' writers"
+            cmake --preset linux-clang-20-asan >"$out/linux-clang-20-asan.log"
+            cmake --build --preset linux-clang-20-asan -j "$jobs" >>"$out/linux-clang-20-asan.log"
+            seed_check
+        fi
         exit 0
     fi
     if [[ " $labels " == *" all "* ]]; then
@@ -171,6 +191,9 @@ if [ "$tier" = changed ]; then
         regex=$(printf '%s\n' $labels | sort -u | paste -sd '|')
         echo "tests labeled $regex"
         preset linux-clang-20-asan -L "^($regex)\$"
+    fi
+    if $seeds; then
+        seed_check
     fi
     exit 0
 fi
@@ -202,6 +225,7 @@ mapfile -t sources < <(git ls-files 'src/*.c')
 tidy "${sources[@]}"
 
 preset linux-clang-20-asan
+seed_check
 preset linux-gcc-14
 
 # The nightly runs these against ufbx, ACL, ozz-animation and Godot; a

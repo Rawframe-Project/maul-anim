@@ -3,8 +3,8 @@
   "version": 1,
   "axis": "z",
   "reference": [
-    {"bone": "head", "translation": [0, 0.65, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
-    {"bone": "armR", "translation": [-0.2, 0.5, 0], "rotation": [0, 0, 0, -1], "scale": [1, 1, 1]}
+    {"bone": "head", "translation": [0, 0.65, 0]},
+    {"bone": "armR", "rotation": [0, 0, 0, -1]}
   ],
   "pairs": [
     {"first": "propR", "second": "propR"}
