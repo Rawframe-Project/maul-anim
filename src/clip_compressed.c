@@ -687,38 +687,24 @@ static void Animated(Sampling* s, uint32_t kind)
 
 // Every bone's (or listed bone's) slots at its rest, the identity for a
 // difference, as maniSlotRest writes them channel by channel; a whole
-// pose's groups copied whole, from the skeleton's rest groups or the
-// identity's (the last group's padding lanes the identity either way, as
-// the pose's are).
+// pose's rests copied whole from the skeleton's rest groups (the last
+// group's padding lanes the identity, as the pose's are).
 static void FillRests(float* locals, const maniSkeleton* skeleton, uint32_t bones, bool identity,
                       const maniBoneList* list)
 {
     static const float kIdentity[MANI_POSE_COMPONENTS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                                           0.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    if (list == NULL)
+    if (list == NULL && !identity)
     {
         size_t groups = ((size_t)bones + MANI_POSE_GROUP_BONES - 1) / MANI_POSE_GROUP_BONES;
-        size_t size = MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS * sizeof(float);
-        if (!identity)
-        {
-            memcpy(locals, maniSkeletonSection(skeleton, maniSkeletonRestGroups), groups * size);
-            return;
-        }
-        static const float kIdentityGroup[MANI_POSE_COMPONENTS][MANI_POSE_GROUP_BONES] = {
-            {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0},
-            {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0},
-            {1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1},
-            {1, 1, 1, 1, 1, 1, 1, 1}};
-        for (size_t g = 0; g < groups; ++g)
-        {
-            memcpy((uint8_t*)locals + g * size, kIdentityGroup, size);
-        }
+        memcpy(locals, maniSkeletonSection(skeleton, maniSkeletonRestGroups),
+               groups * MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS * sizeof(float));
         return;
     }
     uint32_t next = 0;
     for (uint32_t bone = 0; bone < bones; ++bone)
     {
-        if (!maniBoneListed(list, bone, &next))
+        if (list != NULL && !maniBoneListed(list, bone, &next))
         {
             continue;
         }
