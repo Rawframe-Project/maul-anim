@@ -686,35 +686,39 @@ static void Animated(Sampling* s, uint32_t kind)
 }
 
 // Every bone's (or listed bone's) slots at its rest, the identity for a
-// difference, as maniSlotRest writes them channel by channel; the whole
-// groups of a whole pose's rests turned into their rows at once.
+// difference, as maniSlotRest writes them channel by channel; a whole
+// pose's groups copied whole, from the skeleton's rest groups or the
+// identity's (the last group's padding lanes the identity either way, as
+// the pose's are).
 static void FillRests(float* locals, const maniSkeleton* skeleton, uint32_t bones, bool identity,
                       const maniBoneList* list)
 {
     static const float kIdentity[MANI_POSE_COMPONENTS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                                           0.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    uint32_t bone = 0;
-    const uint32_t lanes = MANI_POSE_GROUP_BONES;
-    for (; list == NULL && !identity && bone + lanes <= bones; bone += lanes)
+    if (list == NULL)
     {
-        float rests[MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS];
-        memcpy(rests,
-               maniSkeletonSection(skeleton, maniSkeletonRests) +
-                   MANI_POSE_COMPONENTS * sizeof(float) * (size_t)bone,
-               sizeof rests);
-        float* group = locals + (size_t)bone * MANI_POSE_COMPONENTS;
-        for (uint32_t k = 0; k < MANI_POSE_COMPONENTS; ++k)
+        size_t groups = ((size_t)bones + MANI_POSE_GROUP_BONES - 1) / MANI_POSE_GROUP_BONES;
+        size_t size = MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS * sizeof(float);
+        if (!identity)
         {
-            for (uint32_t lane = 0; lane < lanes; ++lane)
-            {
-                group[k * lanes + lane] = rests[lane * MANI_POSE_COMPONENTS + k];
-            }
+            memcpy(locals, maniSkeletonSection(skeleton, maniSkeletonRestGroups), groups * size);
+            return;
         }
+        static const float kIdentityGroup[MANI_POSE_COMPONENTS][MANI_POSE_GROUP_BONES] = {
+            {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0},
+            {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0},
+            {1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1},
+            {1, 1, 1, 1, 1, 1, 1, 1}};
+        for (size_t g = 0; g < groups; ++g)
+        {
+            memcpy((uint8_t*)locals + g * size, kIdentityGroup, size);
+        }
+        return;
     }
     uint32_t next = 0;
-    for (; bone < bones; ++bone)
+    for (uint32_t bone = 0; bone < bones; ++bone)
     {
-        if (list != NULL && !maniBoneListed(list, bone, &next))
+        if (!maniBoneListed(list, bone, &next))
         {
             continue;
         }

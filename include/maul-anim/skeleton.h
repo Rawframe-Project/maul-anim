@@ -37,7 +37,7 @@ extern "C"
     {
         const uint8_t* base;
         uint64_t size;
-        uint64_t sections[7];
+        uint64_t sections[8];
         uint64_t nameSize;
         uint64_t identity;
         uint32_t boneCount;
@@ -46,8 +46,9 @@ extern "C"
 
     /// Opens a skeleton file in place: checks the container and every
     /// section (counts, depth-first order, rests finite with unit
-    /// rotations, names valid UTF-8, unique and matching their hashes, the
-    /// identity) and fills the view.
+    /// rotations and their copy in the pose's layout equal to them, names
+    /// valid UTF-8, unique and matching their hashes, the identity) and
+    /// fills the view.
     ///
     /// @param bytes       The file, 16-byte aligned.
     /// @param size        Its size in bytes; bytes past the file are

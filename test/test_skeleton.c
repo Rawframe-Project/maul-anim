@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PINNED_SKELETON_HASH 0x7cd1e2c993825645ull
+#define PINNED_SKELETON_HASH 0xc41a6f0c3a96adc8ull
 
 enum
 {
@@ -421,7 +421,7 @@ static void TestTableRefusals(void)
 {
     BuildSample();
     Rewrite(maniSkeletonTagNameOrder, NULL, 0);
-    ExpectRewriteRefused(12, "six sections");
+    ExpectRewriteRefused(12, "seven sections");
     static const uint8_t odd[3] = {0xFF, 0xFF, 0};
     Rewrite(maniSkeletonTagParents, odd, 3);
     ExpectRewriteRefused(MANI_CONTAINER_HEADER_SIZE + 16, "parents of odd size");
@@ -431,6 +431,10 @@ static void TestTableRefusals(void)
     static const uint8_t rests[40 * 5] = {0};
     Rewrite(maniSkeletonTagRests, rests, sizeof rests);
     ExpectRewriteRefused(MANI_CONTAINER_HEADER_SIZE + 2 * 24 + 16, "rests of the wrong size");
+    // Six bones are one group of eight: two groups are the wrong size.
+    static const uint8_t groups[2 * 320] = {0};
+    Rewrite(maniSkeletonTagRestGroups, groups, sizeof groups);
+    ExpectRewriteRefused(MANI_CONTAINER_HEADER_SIZE + 7 * 24 + 16, "rest groups of the wrong size");
     // The names with one byte more than their spans cover.
     static uint8_t names[64];
     uint64_t at = MANI_CONTAINER_HEADER_SIZE + 6 * 24;
@@ -457,6 +461,7 @@ static void TestOpenRefusals(void)
     uint64_t order = SectionAt(maniSkeletonTagNameOrder);
     uint64_t spans = SectionAt(maniSkeletonTagNameSpans);
     uint64_t names = SectionAt(maniSkeletonTagNameBytes);
+    uint64_t groups = SectionAt(maniSkeletonTagRestGroups);
 
     // A parent at or after its child.
     maniStoreU16(s_file + parents + 2 * 2, 2);
@@ -481,12 +486,26 @@ static void TestOpenRefusals(void)
     float off = 1.25f;
     memcpy(s_file + rests + 40 * 3 + 24, &off, 4);
     ExpectFormat(rests + 132, "rotation not unit");
-    // Within the tolerance of 2^-20 in squared length, a rotation opens.
+    // Within the tolerance of 2^-20 in squared length, a rotation opens
+    // (with its copy in the rest groups: bone 3's w, row 6, lane 3).
     float near = 1.0f + 0x1p-23f;
     memcpy(s_file + rests + 40 * 3 + 24, &near, 4);
+    memcpy(s_file + groups + 32 * 6 + 4 * 3, &near, 4);
     Rehash();
     CHECK(Open().result == mani_errorFormat && Open().offset == 40, "near unit is no refusal");
     BuildSample();
+
+    // A rest group's float not its bone's rest: bone 2's rotation y (row
+    // 4, lane 2), by one bit; a padding lane (bone 6) not the identity's
+    // scale x (row 7), and its translation x as -0.
+    s_file[groups + 32 * 4 + 4 * 2] ^= 1;
+    ExpectFormat(groups + 32 * 4 + 8, "rest group not the rest");
+    float half = 0.5f;
+    memcpy(s_file + groups + 32 * 7 + 4 * 6, &half, 4);
+    ExpectFormat(groups + 32 * 7 + 24, "padding lane not the identity");
+    float negative = -0.0f;
+    memcpy(s_file + groups + 4 * 7, &negative, 4);
+    ExpectFormat(groups + 28, "padding lane -0");
 
     maniStoreU32(s_file + spans + 8, 5);
     ExpectFormat(spans + 8, "span not contiguous");
@@ -516,8 +535,8 @@ static void TestOpenRefusals(void)
     CHECK(maniOpenSkeleton(s_file, s_size, NULL).result == mani_errorInvalid, "null view");
     CHECK(TestOtherVersionsRefused(s_file, s_size, OpenFile), "another format version refused");
     CHECK(TestPlacementRefused(s_file, s_size, OpenFile), "sections placed as written, or refused");
-    // Tags 1 to 7 (file-formats.md).
-    CHECK(TestLaterTagRefused(s_file, s_size, OpenFile, 7), "a later writer's tag refused");
+    // Tags 1 to 8 (file-formats.md).
+    CHECK(TestLaterTagRefused(s_file, s_size, OpenFile, 8), "a later writer's tag refused");
     CHECK(maniOpenSkeleton(s_file + 16, s_size, &s).result == mani_errorFormat, "not a file");
 }
 
