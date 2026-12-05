@@ -319,6 +319,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The committed seeds are what the suites write today
+      # (tools/seeds.txt), so a format change that leaves a seed behind
+      # fails here instead of starting the fuzzers from files that no
+      # longer open.
+      - name: The seeds match the suites that write them
+        run: |
+          cmake --preset linux-clang-20 -B out/seeds -DMAUL_ANIM_BUILD_BENCH=OFF >/dev/null
+          mapfile -t targets < <(python3 tools/check_seeds.py --targets)
+          cmake --build out/seeds -j 4 --target "${targets[@]}"
+          python3 tools/check_seeds.py out/seeds
       - name: Build
         run: |
           cmake --preset linux-fuzz

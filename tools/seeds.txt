@@ -1,0 +1,50 @@
+# The fuzz targets' committed seeds and the suites that write them,
+# checked by tools/check_seeds.py. A line is a suite, its option and the
+# seeds it writes, relative to test/seeds, in the order the suite takes
+# them. A suite may write a file beside one it is given (test_fbx writes
+# the ASCII scene beside the binary one); every file in test/seeds is
+# written by some line, so a new seed comes with its line here.
+clip --seed fuzz_clip/sample.clip
+clip_compress --seed fuzz_clip/compressed.clip
+root_motion --seed fuzz_clip/root.clip
+skeleton --seed fuzz_skeleton/sample.skeleton
+skin --seed fuzz_skin/sample.skin
+influences --seed fuzz_influences/sample.influences
+morph --seed fuzz_morph/sample.morph
+mirror_map --seed fuzz_mirror/sample.mirror
+retarget_map --seed fuzz_retarget/sample.retarget
+mirror_json --seed fuzz_map_json/mirror.json
+retarget_json --seed fuzz_map_json/retarget.json
+match --seed fuzz_match/sample.match
+learned --seed fuzz_learned/sample.model
+learned_train --seed fuzz_checkpoint/sample.ckpt
+ragdoll --seed fuzz_ragdoll/sample.ragdoll
+spring --seed fuzz_spring/sample.spring
+json --seed fuzz_json/sample.json
+graph --seed fuzz_graph/sample.graph
+graph --seed-large fuzz_graph/large.graph
+graph_json --seed fuzz_graph_json/sample.json
+graph_body_node --seed fuzz_graph/body.graph fuzz_graph_json/body.json
+graph_chain_node --seed fuzz_graph/chain.graph fuzz_graph_json/chain.json
+graph_feet --seed fuzz_graph/feet.graph fuzz_graph_json/feet.json
+graph_foot_lock --seed fuzz_graph/footlock.graph fuzz_graph_json/footlock.json
+graph_ik_node --seed fuzz_graph/ik.graph fuzz_graph_json/ik.json
+graph_inertia --seed fuzz_graph/inertia.graph fuzz_graph_json/inertia.json
+graph_learned_file --seed fuzz_graph/learned.graph fuzz_graph_json/learned.json
+graph_listen --seed fuzz_graph/listen.graph fuzz_graph_json/listen.json
+graph_machine --seed fuzz_graph/machine.graph fuzz_graph_json/machine.json
+graph_match_file --seed fuzz_graph/match.graph fuzz_graph_json/match.json
+graph_modify --seed fuzz_graph/modify.graph fuzz_graph_json/modify.json
+graph_nested --seed fuzz_graph/nested.graph fuzz_graph_json/nested.json
+graph_shot --seed fuzz_graph/shot.graph fuzz_graph_json/shot.json
+graph_space --seed fuzz_graph/space.graph fuzz_graph_json/space.json
+graph_spring_node --seed fuzz_graph/spring.graph fuzz_graph_json/spring.json
+graph_triangles --seed fuzz_graph/triangles.graph fuzz_graph_json/triangles.json
+graph_turn --seed fuzz_graph/turn.graph fuzz_graph_json/turn.json
+gltf --seed fuzz_gltf/sample.glb
+gltf_compression --seed fuzz_gltf/huge-view.gltf
+gltf_ragdoll --seed fuzz_gltf/ragdoll.gltf
+gltf_spring_extensions --seed fuzz_gltf/springs.gltf
+gltf_draco --seed fuzz_draco/claim-faces.drc fuzz_draco/claim-vertices.drc fuzz_draco/claim-splits.drc fuzz_draco/split-past-end.drc fuzz_draco/claim-sequential.drc
+gltf_meshopt --seed fuzz_meshopt/attributes-v0.bin fuzz_meshopt/attributes-v1.bin fuzz_meshopt/triangles16.bin fuzz_meshopt/indices16.bin fuzz_meshopt/triangles32.bin fuzz_meshopt/indices32.bin
+fbx --seed fuzz_fbx/sample.fbx

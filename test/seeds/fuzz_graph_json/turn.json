@@ -1,0 +1,29 @@
+{
+  "format": "maul-anim graph",
+  "version": 1,
+  "parameters": [
+    {"name": "body", "type": "pose"},
+    {"name": "speed", "type": "float", "default": 1},
+    {"name": "drop", "type": "trigger"},
+    {"name": "jump", "type": "trigger"},
+    {"name": "raw", "type": "bool"}
+  ],
+  "clips": [
+    "walk",
+    "run",
+    "wave",
+    "short",
+    "long",
+    "double",
+    "triple",
+    "turnA",
+    "turnB"
+  ],
+  "nodes": [
+    {"kind": "pose", "parameter": "body"},
+    {"kind": "turnLimit", "inputs": [0], "speed": {"parameter": "speed"}, "reset": "drop", "mask": {"chains": [{"bone": "hips", "weight": 0.5}, {"bone": "spine", "weight": 0}], "defaultWeight": 1}},
+    {"kind": "select", "inputs": [1, 0], "parameter": "raw"},
+    {"kind": "seek", "inputs": [2], "trigger": "jump"}
+  ],
+  "output": 3
+}
