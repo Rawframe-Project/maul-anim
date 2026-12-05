@@ -36,7 +36,7 @@ Opening needs no scratch memory: a skeleton's depth-first order, for instance, i
 |---|---|---|---|
 | Skeleton | 1 | 3 | |
 | Clip | 2 | 6 | its skeleton |
-| Graph | 3 | 7 | its skeleton, its clips, databases, models, spring sets and maps |
+| Graph | 3 | 10 | its skeleton, its clips, databases, models, spring sets and maps |
 | Retargeting map | 4 | 4 | its source and target skeletons |
 | Skin | 5 | 2 | its skeleton |
 | Influences | 6 | 2 | its skin |
