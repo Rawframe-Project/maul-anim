@@ -412,8 +412,11 @@ MANI_NOINLINE bool maniClipValid(const maniClip* clip)
         Extent(clip->eventCount, MANI_CLIP_EVENT_SIZE),
         Extent(clip->markerCount, MANI_CLIP_EVENT_SIZE),
         0,
-        packed ? maniClipFormsSize(clip->trackCount, clip->floatTrackCount) : 0,
-        packed ? 12 * (uint64_t)clip->constantChannels : 0,
+        packed ? maniClipFormsSize(clip->trackCount, clip->floatTrackCount, constant + animated,
+                                   clip->animatedKinds[maniClipKindRotation])
+               : 0,
+        packed ? maniClipConstantChannelBytes(clip->constantKinds[maniClipKindRotation], constant)
+               : 0,
         packed ? 24 * (uint64_t)clip->animatedChannels + 8 * (uint64_t)clip->animatedFloats : 0,
         packed ? Extent(clip->segmentCount, MANI_CLIP_SEGMENT_SIZE) : 0,
         packed ? maniCompressedSegmentHead(clip) + 8 : 0,

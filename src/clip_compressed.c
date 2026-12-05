@@ -407,16 +407,16 @@ static void Vectors(const Group* g, const manif8 va[3], const manif8 vb[3], floa
 }
 
 // The walk over the kinds' channels: the pose, the bones listed (or every
-// one), the tracks and the skeleton's bone count, the two samples'
-// walkers (sharing their segment's rates and ranges when both are in it)
-// or caches, how far along the constants and clip ranges it is, and the
-// group on the lanes.
+// one), the lanes' bones and the skeleton's bone count, the animated
+// rotations' dropped components, the two samples' walkers (sharing their
+// segment's rates and ranges when both are in it) or caches, how far
+// along the lanes, constants and clip ranges it is.
 typedef struct Sampling
 {
     const maniClip* clip;
     const maniBoneList* list;
     float* locals;
-    const uint8_t* tracks;
+    const uint8_t* lanes;
     uint32_t bones;
     const uint8_t* dropped;
     Walker a;
@@ -427,7 +427,6 @@ typedef struct Sampling
     const uint8_t* constant;
     const uint8_t* ranges;
     float alpha;
-    Group group;
 } Sampling;
 
 MANI_NODISCARD static bool Listed(const Sampling* s, uint32_t bone, uint32_t* next)
@@ -438,9 +437,9 @@ MANI_NODISCARD static bool Listed(const Sampling* s, uint32_t bone, uint32_t* ne
 // The dropped component as a float, by its 2 bits in the forms.
 static const float kDropped[4] = {3.0f, 2.0f, 1.0f, 0.0f};
 
-// A group's lane for a track's bone; a rotation's dropped component.
-static void Lane(Group* g, const Sampling* s, uint32_t kind, uint32_t t, uint32_t bone,
-                 uint32_t entry)
+// A group's lane for the entry-th of a kind's animated channels and its
+// bone; a rotation's dropped component.
+static void Lane(Group* g, const Sampling* s, uint32_t kind, uint32_t bone, uint32_t entry)
 {
     MANI_ASSERT(g->count < LANES && bone < s->clip->skeletonBoneCount);
     uint32_t i = g->count++;
@@ -449,8 +448,16 @@ static void Lane(Group* g, const Sampling* s, uint32_t kind, uint32_t t, uint32_
     g->entries[i] = entry;
     if (kind == maniClipKindRotation)
     {
-        g->dropped[i] = kDropped[maniCompressedDroppedField(s->dropped, t)];
+        g->dropped[i] = kDropped[maniCompressedDroppedField(s->dropped, entry)];
     }
+}
+
+// The next lane's bone.
+static uint32_t NextBone(Sampling* s)
+{
+    uint32_t bone = maniCompressedLaneBone(s->lanes, s->bones);
+    s->lanes += 2;
+    return bone;
 }
 
 static void LoadRows(const float (*rows)[LANES], uint32_t count, manif8* out)
@@ -461,91 +468,67 @@ static void LoadRows(const float (*rows)[LANES], uint32_t count, manif8* out)
     }
 }
 
-// A group of one kind's constants: what interpolating two samples of one
-// value gives, v + (v - v) alpha, which is v + 0 (a -0 made +0); for a
-// rotation the dot product with itself is at least 1, so the shorter arc
-// keeps its sign, then it is normalized.
-static void FinishConstants(Group* g, uint32_t kind)
+// n constants of `width` components from slot component `first` into
+// their bones' slots, as the file holds them (what a sample of each is:
+// clip_file.h). Inlined at a fixed width a kind.
+static inline void ConstantRun(Sampling* s, uint32_t n, uint32_t first, uint32_t width)
 {
-    manif8 v[4];
-    LoadRows(g->qa, 3, v);
-    manif8 zero = maniF8Zero();
-    if (kind == maniClipKindRotation)
-    {
-        manif8 q[4];
-        Place(v, maniF8Load(g->dropped), q);
-        float group[MANI_POSE_COMPONENTS * LANES];
-        for (int k = 0; k < 4; ++k)
-        {
-            maniF8Store(group + (3 + k) * LANES, maniF8Add(q[k], zero));
-        }
-        maniBlendLanesNormalize(group);
-        LoadRows((const float (*)[LANES])(group + 3 * LANES), 4, q);
-        Scatter(g, q, 3, 4);
-    }
-    else
-    {
-        for (int k = 0; k < 3; ++k)
-        {
-            v[k] = maniF8Add(v[k], zero);
-        }
-        Scatter(g, v, maniChannelFirst(maniClipKindChannel(kind)), 3);
-    }
-    g->count = 0;
-}
-
-static void Constants(Sampling* s, uint32_t kind)
-{
-    Group* g = &s->group;
-    maniTrackWalk walk = maniWalkTracks(s->clip, kind, 0);
-    // Read once: the stores through the group and the walk may alias them.
-    const uint8_t* tracks = s->tracks;
-    uint32_t bones = s->bones;
-    uint32_t n = s->clip->constantKinds[kind];
     uint32_t next = 0;
     for (uint32_t i = 0; i < n; ++i)
     {
-        uint32_t t = maniNextTrack(&walk);
-        uint32_t bone = maniClipTrackBoneIn(tracks, bones, t);
+        uint32_t bone = NextBone(s);
         const uint8_t* value = s->constant;
-        s->constant += 12;
+        s->constant += 4 * (size_t)width;
         if (!Listed(s, bone, &next))
         {
             continue;
         }
-        for (uint32_t k = 0; k < 3; ++k)
+        float* slot = maniPoseSlot(s->locals, bone) + (size_t)first * LANES;
+        for (uint32_t k = 0; k < width; ++k)
         {
-            g->qa[k][g->count] = LoadF32(value + 4 * k);
+            slot[k * LANES] = LoadF32(value + 4 * k);
         }
-        Lane(g, s, kind, t, bone, i);
-        if (g->count == LANES)
-        {
-            FinishConstants(g, kind);
-        }
-    }
-    if (g->count > 0)
-    {
-        FinishConstants(g, kind);
     }
 }
 
-// A group's clip ranges: in place for a whole block of eight (its lanes
-// the block's sub-tracks in order), else copied lane by lane.
-static void GroupRanges(Group* g, const uint8_t* ranges, uint32_t n)
+// One kind's constants into their bones' slots.
+static void Constants(Sampling* s, uint32_t kind)
 {
-    MANI_ASSERT(g->count >= 1 && g->entries[g->count - 1] < n);
-    uint32_t first = g->entries[0];
-    bool block = g->count == LANES && first % LANES == 0 && g->entries[LANES - 1] == first + 7;
+    uint32_t n = s->clip->constantKinds[kind];
+    if (kind == maniClipKindRotation)
+    {
+        ConstantRun(s, n, 3, 4);
+        return;
+    }
+    ConstantRun(s, n, maniChannelFirst(maniClipKindChannel(kind)), 3);
+}
+
+// A group's clip ranges, its lanes in block `first` of n sub-tracks
+// (count of them): as rows when the group is the whole block (per
+// component its count minimums, then per component its count extents:
+// maniClipRangeAt), else lane by lane.
+static void GroupRanges(Group* g, const uint8_t* ranges, uint32_t n, uint32_t first, uint32_t count)
+{
+    MANI_ASSERT(g->count >= 1 && g->count <= count && first + count <= n);
+    const uint8_t* block = ranges + maniClipRangeAt(n, 3, first, 0, 0);
+    if (g->count == LANES)
+    {
+        // A whole block of eight: six rows of a fixed size.
+        memcpy(g->minimum, block, sizeof g->minimum);
+        memcpy(g->extent, block + sizeof g->minimum, sizeof g->extent);
+        return;
+    }
+    if (g->count == count)
+    {
+        for (uint32_t k = 0; k < 3; ++k)
+        {
+            memcpy(g->minimum[k], block + 4 * (size_t)k * count, 4 * (size_t)count);
+            memcpy(g->extent[k], block + 4 * (size_t)(3 + k) * count, 4 * (size_t)count);
+        }
+        return;
+    }
     for (uint32_t k = 0; k < 3; ++k)
     {
-        if (block)
-        {
-            // A row of the block: eight binary32, little-endian as the host.
-            memcpy(g->minimum[k], ranges + maniClipRangeAt(n, 3, first, k, 0),
-                   sizeof g->minimum[k]);
-            memcpy(g->extent[k], ranges + maniClipRangeAt(n, 3, first, k, 1), sizeof g->extent[k]);
-            continue;
-        }
         for (uint32_t i = 0; i < g->count; ++i)
         {
             g->minimum[k][i] = LoadF32(ranges + maniClipRangeAt(n, 3, g->entries[i], k, 0));
@@ -554,54 +537,47 @@ static void GroupRanges(Group* g, const uint8_t* ranges, uint32_t n)
     }
 }
 
-// A group of one kind's animated sub-tracks: decoded at both samples (or
-// as the caches hold them), interpolated, into the slots.
-static void FinishAnimated(Sampling* s, uint32_t kind, bool cached)
+// A group's two samples' values interpolated into its slots.
+static void Interpolate(const Group* g, uint32_t kind, const manif8* qa, const manif8* qb,
+                        float alpha)
 {
-    Group* g = &s->group;
+    if (kind == maniClipKindRotation)
+    {
+        Rotations(g, qa, qb, alpha);
+        return;
+    }
+    Vectors(g, qa, qb, alpha, maniChannelFirst(maniClipKindChannel(kind)));
+}
+
+// A group whose coded values, scales and clip ranges are in place:
+// decoded at both samples, interpolated, into the slots.
+static void DecodePlace(const Sampling* s, const Group* g, uint32_t kind)
+{
     bool rotation = kind == maniClipKindRotation;
     manif8 qa[4];
     manif8 qb[4];
-    if (cached)
+    Ranges ra;
+    Ranges rb;
+    bool several = s->a.several;
+    if (several)
     {
-        LoadRows(g->qa, rotation ? 4 : 3, qa);
-        LoadRows(g->qb, rotation ? 4 : 3, qb);
-    }
-    else
-    {
-        GroupRanges(g, s->ranges, s->clip->animatedKinds[kind]);
-        Ranges ra;
-        Ranges rb;
-        bool several = s->a.several;
-        if (several)
+        RangesOf(&g->sa, &ra);
+        if (!s->shared)
         {
-            RangesOf(&g->sa, &ra);
-            if (!s->shared)
-            {
-                RangesOf(&g->sb, &rb);
-            }
+            RangesOf(&g->sb, &rb);
         }
-        const float* dropped = rotation ? g->dropped : NULL;
-        Decoded(g->qa, &g->sa, several ? &ra : NULL, g->minimum, g->extent, dropped, qa);
-        Decoded(g->qb, s->shared ? &g->sa : &g->sb, several ? (s->shared ? &ra : &rb) : NULL,
-                g->minimum, g->extent, dropped, qb);
     }
-    if (rotation)
-    {
-        Rotations(g, qa, qb, s->alpha);
-    }
-    else
-    {
-        Vectors(g, qa, qb, s->alpha, maniChannelFirst(maniClipKindChannel(kind)));
-    }
-    g->count = 0;
+    const float* dropped = rotation ? g->dropped : NULL;
+    Decoded(g->qa, &g->sa, several ? &ra : NULL, g->minimum, g->extent, dropped, qa);
+    Decoded(g->qb, s->shared ? &g->sa : &g->sb, several ? (s->shared ? &ra : &rb) : NULL,
+            g->minimum, g->extent, dropped, qb);
+    Interpolate(g, kind, qa, qb, s->alpha);
 }
 
 // The next animated sub-track at both samples into a lane: a pair in one
 // segment shares its rate and ranges, so its scale is coded once.
-static void CodePair(Sampling* s, uint32_t lane)
+static void CodePair(Sampling* s, Group* g, uint32_t lane)
 {
-    Group* g = &s->group;
     if (!s->shared)
     {
         CodeOne(&s->a, &g->sa, g->qa, lane);
@@ -635,21 +611,19 @@ static void PassPair(Sampling* s)
     s->b.bit += bits;
 }
 
-static void Animated(Sampling* s, uint32_t kind)
+// The listed lanes of block `first` (count sub-tracks of a kind) into a
+// group: their coded values at both samples, or the caches'; an unlisted
+// lane's bits passed unread.
+static void Collect(Sampling* s, Group* g, uint32_t kind, uint32_t first, uint32_t count,
+                    uint32_t* next)
 {
-    Group* g = &s->group;
-    uint32_t n = s->clip->animatedKinds[kind];
     uint32_t width = kind == maniClipKindRotation ? 4 : 3;
     bool cached = s->cacheA != NULL;
-    maniTrackWalk walk = maniWalkTracks(s->clip, kind, 1);
-    const uint8_t* tracks = s->tracks;
-    uint32_t bones = s->bones;
-    uint32_t next = 0;
-    for (uint32_t i = 0; i < n; ++i)
+    g->count = 0;
+    for (uint32_t i = first; i < first + count; ++i)
     {
-        uint32_t t = maniNextTrack(&walk);
-        uint32_t bone = maniClipTrackBoneIn(tracks, bones, t);
-        bool listed = Listed(s, bone, &next);
+        uint32_t bone = NextBone(s);
+        bool listed = Listed(s, bone, next);
         if (cached)
         {
             for (uint32_t k = 0; listed && k < width; ++k)
@@ -662,25 +636,55 @@ static void Animated(Sampling* s, uint32_t kind)
         }
         else if (listed)
         {
-            CodePair(s, g->count);
+            CodePair(s, g, g->count);
         }
         else
         {
             PassPair(s);
         }
-        if (!listed)
+        if (listed)
+        {
+            Lane(g, s, kind, bone, i);
+        }
+    }
+}
+
+// One kind's animated sub-tracks, a block of eight lanes at a time on a
+// group of its own: the block's listed lanes decoded at both samples (or
+// as the caches hold them), interpolated, into the slots. Lanes past a
+// group's count hold zeros or an earlier block's values, finite and never
+// stored.
+static void Animated(Sampling* s, uint32_t kind)
+{
+    uint32_t n = s->clip->animatedKinds[kind];
+    bool clean = false;
+    uint32_t next = 0;
+    Group g;
+    for (uint32_t first = 0; first < n; first += LANES)
+    {
+        uint32_t count = n - first < LANES ? n - first : LANES;
+        if (!clean && (count < LANES || s->list != NULL))
+        {
+            memset(&g, 0, sizeof g);
+        }
+        clean = true;
+        Collect(s, &g, kind, first, count, &next);
+        if (g.count == 0)
         {
             continue;
         }
-        Lane(g, s, kind, t, bone, i);
-        if (g->count == LANES)
+        if (s->cacheA != NULL)
         {
-            FinishAnimated(s, kind, cached);
+            uint32_t rows = kind == maniClipKindRotation ? 4 : 3;
+            manif8 qa[4];
+            manif8 qb[4];
+            LoadRows(g.qa, rows, qa);
+            LoadRows(g.qb, rows, qb);
+            Interpolate(&g, kind, qa, qb, s->alpha);
+            continue;
         }
-    }
-    if (g->count > 0)
-    {
-        FinishAnimated(s, kind, cached);
+        GroupRanges(&g, s->ranges, n, first, count);
+        DecodePlace(s, &g, kind);
     }
     s->ranges += 24 * (size_t)n;
 }
@@ -733,7 +737,7 @@ void maniSampleCompressedBones(const maniClip* clip, const maniSkeleton* skeleto
     Sampling s = {.clip = clip,
                   .list = list,
                   .locals = maniPoseLocals(pose),
-                  .tracks = maniClipSection(clip, maniClipTagTracks),
+                  .lanes = maniCompressedLanes(clip),
                   .bones = clip->skeletonBoneCount,
                   .dropped = maniCompressedDropped(clip),
                   .cacheA = cached ? pair->cacheA : NULL,
@@ -756,10 +760,11 @@ void maniSampleCompressedBones(const maniClip* clip, const maniSkeleton* skeleto
         Constants(&s, kind);
         Animated(&s, kind);
     }
-    // The walk took every bone channel's constant, clip range and rate,
-    // and stopped at the floats'.
-    MANI_ASSERT(s.constant == maniClipSection(clip, maniClipTagConstants) +
-                                  12 * (size_t)clip->constantChannels &&
+    // The walk took every bone channel's lane, constant, clip range and
+    // rate, and stopped at the floats'.
+    MANI_ASSERT(s.lanes == maniCompressedDropped(clip) &&
+                s.constant == maniClipSection(clip, maniClipTagConstants) +
+                                  maniCompressedConstantChannelBytes(clip) &&
                 s.ranges ==
                     maniClipSection(clip, maniClipTagRanges) + 24 * (size_t)clip->animatedChannels);
     MANI_ASSERT(cached || s.a.rates == WalkerAt(clip, pair->first, true).rates);
@@ -776,7 +781,7 @@ void maniSampleCompressedFloats(const maniClip* clip, const maniClipPair* pair, 
     const float* cacheB = cached ? pair->cacheB + channels : NULL;
     // The bone channels' constants and ranges come first.
     const uint8_t* constant =
-        maniClipSection(clip, maniClipTagConstants) + 12 * (size_t)clip->constantChannels;
+        maniClipSection(clip, maniClipTagConstants) + maniCompressedConstantChannelBytes(clip);
     const uint8_t* ranges =
         maniClipSection(clip, maniClipTagRanges) + 24 * (size_t)clip->animatedChannels;
     Walker a = {0};
@@ -790,9 +795,9 @@ void maniSampleCompressedFloats(const maniClip* clip, const maniClipPair* pair, 
     // the animated floats the view counts: forms in bytes changed since
     // the open may claim more of either, which read as 0.
     const uint8_t* forms = maniCompressedFloatForms(clip);
-    uint64_t constants =
-        (maniClipSectionSize(clip, maniClipTagConstants) - 12 * (uint64_t)clip->constantChannels) /
-        4;
+    uint64_t constants = (maniClipSectionSize(clip, maniClipTagConstants) -
+                          maniCompressedConstantChannelBytes(clip)) /
+                         4;
     const uint8_t* floatTracks = maniClipSection(clip, maniClipTagFloatTracks);
     float alpha = pair->alpha;
     uint32_t n = clip->animatedFloats;
@@ -834,13 +839,13 @@ uint32_t maniCompressedSampleFloats(const maniClip* clip)
     return 4 * rotations + 3 * (clip->animatedChannels - rotations) + clip->animatedFloats;
 }
 
-// A group of one kind's animated sub-tracks at a walker decoded into out,
-// in order: a rotation rebuilt (four floats), a vector (three). Returns
-// out past them.
-static float* DecodeGroup(Walker* w, Group* g, const uint8_t* ranges, uint32_t n, bool rotation,
-                          float* out)
+// Block `first` of one kind's n animated sub-tracks at a walker decoded
+// into out, in order: a rotation rebuilt (four floats), a vector (three).
+// Returns out past them.
+static float* DecodeGroup(Walker* w, Group* g, const uint8_t* ranges, uint32_t n, uint32_t first,
+                          bool rotation, float* out)
 {
-    GroupRanges(g, ranges, n);
+    GroupRanges(g, ranges, n, first, g->count);
     Ranges r;
     if (w->several)
     {
@@ -877,18 +882,19 @@ void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* ou
     for (uint32_t kind = 0; kind < maniClipKinds; ++kind)
     {
         uint32_t n = clip->animatedKinds[kind];
-        maniTrackWalk walk = maniWalkTracks(clip, kind, 1);
         for (uint32_t first = 0; first < n; first += LANES)
         {
             g.count = 0;
             for (uint32_t i = first; i < n && i < first + LANES; ++i)
             {
-                uint32_t t = maniNextTrack(&walk);
                 CodeOne(&w, &g.sa, g.qa, g.count);
-                g.dropped[g.count] = kDropped[maniCompressedDroppedField(dropped, t)];
+                if (kind == maniClipKindRotation)
+                {
+                    g.dropped[g.count] = kDropped[maniCompressedDroppedField(dropped, i)];
+                }
                 g.entries[g.count++] = i;
             }
-            out = DecodeGroup(&w, &g, ranges, n, kind == maniClipKindRotation, out);
+            out = DecodeGroup(&w, &g, ranges, n, first, kind == maniClipKindRotation, out);
         }
         ranges += 24 * (size_t)n;
     }

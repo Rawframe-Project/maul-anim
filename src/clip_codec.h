@@ -93,6 +93,29 @@ static inline void maniCodecRotation(const float kept[3], uint32_t dropped, floa
     out[3] = dropped == 3 ? r : c;
 }
 
+// A constant rotation as a sample holds it: rebuilt from its kept
+// components, each plus 0 (what interpolating two samples of one value
+// gives, v + (v - v) alpha, a -0 made +0), then normalized as the blend
+// lanes normalize a group's rotations: times one reciprocal of the root
+// of its squared length where that is positive and finite, else the
+// identity.
+static inline void maniCodecConstantRotation(const float kept[3], uint32_t dropped, float out[4])
+{
+    float q[4];
+    maniCodecRotation(kept, dropped, q);
+    for (int k = 0; k < 4; ++k)
+    {
+        q[k] = q[k] + 0.0f;
+    }
+    float squared = ((q[0] * q[0] + q[1] * q[1]) + q[2] * q[2]) + q[3] * q[3];
+    bool ok = squared > 0.0f && squared < INFINITY;
+    float inverse = 1.0f / sqrtf(ok ? squared : 1.0f);
+    out[0] = ok ? q[0] * inverse : 0.0f;
+    out[1] = ok ? q[1] * inverse : 0.0f;
+    out[2] = ok ? q[2] * inverse : 0.0f;
+    out[3] = ok ? q[3] * inverse : 1.0f;
+}
+
 // A rotation made unit: divided by its length, as one reciprocal, in
 // binary32. One whose squared length is no normal binary32 (a lerp of
 // samples a file holds in opposite hemispheres may be 2^-81 long) is

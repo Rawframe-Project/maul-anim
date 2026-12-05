@@ -24,7 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PINNED_IMPORTED_HASH 0x70cf6bd9719ef9cfull
+#define PINNED_IMPORTED_HASH 0x3d503a7de61a6720ull
 
 #ifndef MANI_TEST_DATA
 #error "MANI_TEST_DATA names test/data"

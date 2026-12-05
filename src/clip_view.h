@@ -74,22 +74,46 @@ static inline const uint8_t* maniCompressedBitset(const maniClip* clip, uint32_t
            (2 * kind + animated) * maniClipBitsetBytes(clip->trackCount);
 }
 
-static inline const uint8_t* maniCompressedDropped(const maniClip* clip)
+static inline const uint8_t* maniCompressedFloatForms(const maniClip* clip)
 {
     return maniClipSection(clip, maniClipTagForms) +
            2 * maniClipKinds * maniClipBitsetBytes(clip->trackCount);
 }
 
-// A track's 2 bits among the dropped components': 3 less the component
-// its stored rotation leaves out.
-static inline uint32_t maniCompressedDroppedField(const uint8_t* dropped, uint32_t t)
+// The lanes: each kind's constant channels' bones, then its animated
+// channels' bones (u16 each).
+static inline const uint8_t* maniCompressedLanes(const maniClip* clip)
 {
-    return (dropped[t / 4] >> (2 * (t % 4))) & 3u;
+    return maniCompressedFloatForms(clip) + clip->floatTrackCount;
 }
 
-static inline const uint8_t* maniCompressedFloatForms(const maniClip* clip)
+// The animated rotations' dropped components, after the lanes.
+static inline const uint8_t* maniCompressedDropped(const maniClip* clip)
 {
-    return maniCompressedDropped(clip) + ((uint64_t)clip->trackCount + 3) / 4;
+    return maniCompressedLanes(clip) +
+           2 * ((uint64_t)clip->constantChannels + clip->animatedChannels);
+}
+
+// The i-th animated rotation's 2 bits among the dropped components': 3
+// less the component it leaves out.
+static inline uint32_t maniCompressedDroppedField(const uint8_t* dropped, uint32_t i)
+{
+    return (dropped[i / 4] >> (2 * (i % 4))) & 3u;
+}
+
+// A lane's bone, in a skeleton of `bones`: bytes changed since the open
+// name bone 0 for a bone past it, so a write stays in the pose.
+static inline uint32_t maniCompressedLaneBone(const uint8_t* lane, uint32_t bones)
+{
+    uint32_t bone = maniLoadU16(lane);
+    return bone < bones ? bone : 0;
+}
+
+// The constants' bytes for the bone channels, before the float tracks'.
+static inline uint64_t maniCompressedConstantChannelBytes(const maniClip* clip)
+{
+    return maniClipConstantChannelBytes(clip->constantKinds[maniClipKindRotation],
+                                        clip->constantChannels);
 }
 
 // A track's bone from the tracks section, in a skeleton of `bones`: bytes
