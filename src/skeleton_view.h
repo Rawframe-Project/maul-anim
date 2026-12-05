@@ -30,6 +30,7 @@ enum
     maniSkeletonNameOrder,
     maniSkeletonNameSpans,
     maniSkeletonNameBytes,
+    maniSkeletonRestGroups,
 };
 
 // Whether a view is one an open wrote: its cookie, a bone count in range

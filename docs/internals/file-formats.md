@@ -34,7 +34,7 @@ Opening needs no scratch memory: a skeleton's depth-first order, for instance, i
 
 | Kind | Number | Format version | Bound to |
 |---|---|---|---|
-| Skeleton | 1 | 2 | |
+| Skeleton | 1 | 3 | |
 | Clip | 2 | 5 | its skeleton |
 | Graph | 3 | 7 | its skeleton, its clips, databases, models, spring sets and maps |
 | Retargeting map | 4 | 4 | its source and target skeletons |
@@ -52,7 +52,7 @@ A refusal names the tag of the section holding the first byte found wrong (`mani
 
 | Kind | Section tags |
 |---|---|
-| Skeleton | 1 parents, 2 subtree ends, 3 rests, 4 name hashes, 5 name order, 6 name spans, 7 name bytes |
+| Skeleton | 1 parents, 2 subtree ends, 3 rests, 4 name hashes, 5 name order, 6 name spans, 7 name bytes, 8 rest groups |
 | Clip | 1 header, 2 tracks, 3 samples, 4 float tracks, 5 float samples, 6 discrete tracks, 7 discrete keys, 8 events, 9 markers, 10 names, 11 forms, 12 constants, 13 ranges, 14 segments, 15 segment data, 16 root motion, 17 loop policy, 18 additive basis |
 | Graph | 1 header, 2 parameters, 3 nodes, 4 inputs, 5 data, 6 clips, 7 sync groups, 8 mask weights, 9 databases, 10 database clips, 11 names, 12 models, 13 spring sets, 14 maps, 15 mirror |
 | Retargeting map | 1 header, 2 source, 3 target, 4 plan, 5 pelvis |
@@ -88,5 +88,5 @@ The library version a file was written by (bytes 16 to 23) is informational: rea
 
 - Before 1.0.0, a new section that a reader of the same format version would not know changes the format version.
 - A new value per record arrives as a new section with its own tag, parallel to the records, not as a longer record: record strides stay fixed.
-- Sections derived from others (a skeleton's name order, a database's search tree) are checked against what they are derived from at open. A motion database's search is exact only because each node's box is the exact minimum and maximum of its frames' features, so opening checks that the tree's order holds every frame once with its entry and recomputes every box, a leaf's from its frames and any other's from its two halves.
+- Sections derived from others (a skeleton's name order and rest groups, a database's search tree) are checked against what they are derived from at open. A motion database's search is exact only because each node's box is the exact minimum and maximum of its frames' features, so opening checks that the tree's order holds every frame once with its entry and recomputes every box, a leaf's from its frames and any other's from its two halves.
 - Hash functions here are for identities and damage, never for security.

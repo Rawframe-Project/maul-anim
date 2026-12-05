@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-#define MANI_SKELETON_FORMAT_VERSION 2u
+#define MANI_SKELETON_FORMAT_VERSION 3u
 
 enum
 {
@@ -27,16 +27,33 @@ enum
     maniSkeletonTagNameSpans = 6,
     // The names' UTF-8 bytes, in bone order, end to end.
     maniSkeletonTagNameBytes = 7,
+    // The rests again in the pose's layout (pose_memory.h), so a whole
+    // pose at rest is one copy: per group of eight bones, ten rows of
+    // eight binary32 (translation x, y, z, rotation x, y, z, w, scale x,
+    // y, z), lane k bone 8 g + k; the last group's lanes past the bones
+    // hold the identity, as a pose's padding does.
+    maniSkeletonTagRestGroups = 8,
 };
 
 #define MANI_SKELETON_REST_SIZE 40u
 #define MANI_SKELETON_SPAN_SIZE 8u
-#define MANI_SKELETON_SECTIONS  7u
+#define MANI_SKELETON_SECTIONS  8u
+// A group of eight bones' rests in the pose's layout.
+#define MANI_SKELETON_GROUP_BONES 8u
+#define MANI_SKELETON_GROUP_SIZE  320u
+
+// The rest groups' size for a bone count.
+static inline uint64_t maniSkeletonRestGroupsSize(uint64_t boneCount)
+{
+    return (boneCount + MANI_SKELETON_GROUP_BONES - 1) / MANI_SKELETON_GROUP_BONES *
+           MANI_SKELETON_GROUP_SIZE;
+}
 
 // The identity: maniHash64 over the bone count (u32), the parents, the
 // rests, the name spans and the name bytes, in that order. The other
 // sections are derived from these (subtree ends from the parents, name
-// hashes and order from the names) and checked against them at open, so
+// hashes and order from the names, the rest groups from the rests) and
+// checked against them at open, so
 // they add nothing to it; a later format version that adds a section not
 // derived from these must add it to the identity.
 uint64_t maniSkeletonComputeIdentity(uint32_t boneCount, const uint8_t* parents,

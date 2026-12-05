@@ -257,6 +257,7 @@ typedef struct Layout
     uint8_t* spans;
     uint8_t* names;
     uint64_t nameSize;
+    uint8_t* restGroups;
 } Layout;
 
 static void Fill(const maniSkeletonSource* source, uint32_t* scratch[ScratchArrays],
@@ -279,6 +280,22 @@ static void Fill(const maniSkeletonSource* source, uint32_t* scratch[ScratchArra
                      (uint32_t)bone->nameLength);
         memcpy(l->names + nameAt, bone->name, bone->nameLength);
         nameAt += bone->nameLength;
+    }
+    // The rests again in the pose's layout, the identity past the bones.
+    static const float kIdentity[10] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    uint64_t lanes =
+        maniSkeletonRestGroupsSize(n) / MANI_SKELETON_GROUP_SIZE * MANI_SKELETON_GROUP_BONES;
+    for (uint64_t k = 0; k < lanes; ++k)
+    {
+        float values[10];
+        memcpy(values, k < n ? (const void*)(l->rests + MANI_SKELETON_REST_SIZE * k) : kIdentity,
+               sizeof values);
+        uint8_t* group = l->restGroups + k / MANI_SKELETON_GROUP_BONES * MANI_SKELETON_GROUP_SIZE;
+        for (uint32_t c = 0; c < 10; ++c)
+        {
+            memcpy(group + 4 * (MANI_SKELETON_GROUP_BONES * c + k % MANI_SKELETON_GROUP_BONES),
+                   &values[c], sizeof values[c]);
+        }
     }
     // A subtree ends where the next bone outside it starts: walking back,
     // each bone's end is the largest end among its children, or itself + 1.
@@ -359,10 +376,14 @@ static maniBuildResult Build(maniBuilder* builder, const maniSkeletonSource* sou
     }
 
     // The sections, in one block, each at a multiple of 8.
-    uint64_t sizes[MANI_SKELETON_SECTIONS] = {
-        2 * (uint64_t)n, 2 * (uint64_t)n, MANI_SKELETON_REST_SIZE * (uint64_t)n,
-        8 * (uint64_t)n, 2 * (uint64_t)n, MANI_SKELETON_SPAN_SIZE * (uint64_t)n,
-        nameSize};
+    uint64_t sizes[MANI_SKELETON_SECTIONS] = {2 * (uint64_t)n,
+                                              2 * (uint64_t)n,
+                                              MANI_SKELETON_REST_SIZE * (uint64_t)n,
+                                              8 * (uint64_t)n,
+                                              2 * (uint64_t)n,
+                                              MANI_SKELETON_SPAN_SIZE * (uint64_t)n,
+                                              nameSize,
+                                              maniSkeletonRestGroupsSize(n)};
     uint64_t offsets[MANI_SKELETON_SECTIONS];
     uint64_t total = 0;
     for (uint32_t i = 0; i < MANI_SKELETON_SECTIONS; ++i)
@@ -376,8 +397,9 @@ static maniBuildResult Build(maniBuilder* builder, const maniSkeletonSource* sou
         return Outcome(mani_errorCapacity);
     }
     memset(scratch[ScratchStack], 0, (size_t)n * sizeof(uint32_t));
-    Layout layout = {block + offsets[0], block + offsets[1], block + offsets[2], block + offsets[3],
-                     block + offsets[4], block + offsets[5], block + offsets[6], nameSize};
+    Layout layout = {block + offsets[0], block + offsets[1], block + offsets[2],
+                     block + offsets[3], block + offsets[4], block + offsets[5],
+                     block + offsets[6], nameSize,           block + offsets[7]};
     Fill(source, scratch, newIndex, hashes, &layout);
     maniSectionSource sections[MANI_SKELETON_SECTIONS];
     for (uint32_t i = 0; i < MANI_SKELETON_SECTIONS; ++i)

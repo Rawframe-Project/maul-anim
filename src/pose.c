@@ -247,11 +247,10 @@ maniResult maniPoseSetRestLocals(maniPose* pose, const maniSkeleton* skeleton)
     {
         return mani_errorInvalid;
     }
-    for (uint32_t bone = 0; bone < pose->boneCount; ++bone)
-    {
-        maniTransform rest = maniSkeletonRestOf(skeleton, bone);
-        StoreLocal(Locals(pose), bone, &rest);
-    }
+    // The skeleton's rests in the pose's layout, padding lanes the
+    // identity as the pose's are.
+    memcpy(Locals(pose), maniSkeletonSection(skeleton, maniSkeletonRestGroups),
+           (size_t)pose->groups * kGroupFloats * sizeof(float));
     pose->modelCurrent = 0;
     pose->difference = 0;
     return mani_success;

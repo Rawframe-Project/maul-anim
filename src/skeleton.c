@@ -44,8 +44,8 @@ typedef struct Section
     uint64_t size;
 } Section;
 
-// The seven sections, tags 1 to 7 in order, each of the size the bone
-// count gives.
+// The eight sections, tags 1 to 8 in order, each but the name bytes of
+// the size the bone count gives.
 static maniFileResult FindSections(const maniContainer* c, Section sections[MANI_SKELETON_SECTIONS],
                                    uint32_t* countOut)
 {
@@ -67,11 +67,18 @@ static maniFileResult FindSections(const maniContainer* c, Section sections[MANI
         return Fail(MANI_CONTAINER_HEADER_SIZE + 16);
     }
     uint64_t n = parentsSize / 2;
-    const uint64_t sizes[MANI_SKELETON_SECTIONS - 1] = {2 * n, MANI_SKELETON_REST_SIZE * n, 8 * n,
-                                                        2 * n, MANI_SKELETON_SPAN_SIZE * n};
-    for (uint32_t i = 1; i < MANI_SKELETON_SECTIONS - 1; ++i)
+    // The name bytes (tag 7) are their own size.
+    const uint64_t sizes[MANI_SKELETON_SECTIONS] = {2 * n,
+                                                    2 * n,
+                                                    MANI_SKELETON_REST_SIZE * n,
+                                                    8 * n,
+                                                    2 * n,
+                                                    MANI_SKELETON_SPAN_SIZE * n,
+                                                    sections[6].size,
+                                                    maniSkeletonRestGroupsSize(n)};
+    for (uint32_t i = 1; i < MANI_SKELETON_SECTIONS; ++i)
     {
-        if (sections[i].size != sizes[i - 1])
+        if (sections[i].size != sizes[i])
         {
             return Fail(MANI_CONTAINER_HEADER_SIZE + (uint64_t)i * MANI_CONTAINER_ENTRY_SIZE + 16);
         }
@@ -156,6 +163,37 @@ static maniFileResult CheckRests(const Section* rests, uint32_t n)
         if (fabs(squared - 1.0) > 0x1p-20)
         {
             return Fail(rests->offset + (uint64_t)i * MANI_SKELETON_REST_SIZE + 12);
+        }
+    }
+    return Success();
+}
+
+// The rest groups: each float the bits of its bone's rest component, a
+// lane past the bones the identity's.
+static maniFileResult CheckRestGroups(const Section* groups, const Section* rests, uint32_t n)
+{
+    static const float kIdentity[10] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    uint64_t lanes = groups->size / MANI_SKELETON_GROUP_SIZE * MANI_SKELETON_GROUP_BONES;
+    for (uint64_t bone = 0; bone < lanes; ++bone)
+    {
+        uint64_t group = bone / MANI_SKELETON_GROUP_BONES * MANI_SKELETON_GROUP_SIZE;
+        uint64_t lane = 4 * (bone % MANI_SKELETON_GROUP_BONES);
+        for (uint32_t k = 0; k < 10; ++k)
+        {
+            uint64_t at = group + 4 * MANI_SKELETON_GROUP_BONES * k + lane;
+            uint32_t want = 0;
+            if (bone < n)
+            {
+                want = maniLoadU32(rests->data + bone * MANI_SKELETON_REST_SIZE + 4 * k);
+            }
+            else
+            {
+                memcpy(&want, &kIdentity[k], sizeof want);
+            }
+            if (maniLoadU32(groups->data + at) != want)
+            {
+                return Fail(groups->offset + at);
+            }
         }
     }
     return Success();
@@ -257,6 +295,10 @@ static MANI_COLD MANI_NOINLINE maniFileResult OpenSkeletonWork(const void* bytes
     }
     if (r.result == mani_success)
     {
+        r = CheckRestGroups(&s[7], &s[2], n);
+    }
+    if (r.result == mani_success)
+    {
         r = CheckNames(&s[5], &s[6], &s[3], n);
     }
     if (r.result == mani_success)
@@ -279,7 +321,7 @@ static MANI_COLD MANI_NOINLINE maniFileResult OpenSkeletonWork(const void* bytes
     {
         skeletonOut->sections[i] = s[i].offset;
     }
-    skeletonOut->nameSize = s[6].size;
+    skeletonOut->nameSize = s[maniSkeletonNameBytes].size;
     skeletonOut->identity = c.identity;
     skeletonOut->boneCount = n;
     skeletonOut->cookie = MANI_VIEW_COOKIE(maniKindSkeleton);
@@ -296,16 +338,19 @@ maniFileResult maniOpenSkeleton(const void* bytes, size_t size, maniSkeleton* sk
 
 MANI_NOINLINE bool maniSkeletonValid(const maniSkeleton* s)
 {
-    // Each fixed section's bytes a bone; the names' are their own size.
-    static const uint8_t kStrides[MANI_SKELETON_SECTIONS - 1] = {2, 2, MANI_SKELETON_REST_SIZE,
-                                                                 8, 2, MANI_SKELETON_SPAN_SIZE};
+    // Each per-bone section's bytes a bone; the names' are their own
+    // size, the rest groups' a group of eight bones.
+    static const uint8_t kStrides[6] = {2, 2, MANI_SKELETON_REST_SIZE,
+                                        8, 2, MANI_SKELETON_SPAN_SIZE};
     if (s == NULL || s->cookie != MANI_VIEW_COOKIE(maniKindSkeleton) || s->base == NULL ||
         s->boneCount - 1u >= MANI_MAX_BONES)
     {
         return false;
     }
-    bool fits = maniViewFits(s->sections[MANI_SKELETON_SECTIONS - 1], s->nameSize, s->size);
-    for (uint32_t i = 0; i < MANI_SKELETON_SECTIONS - 1; ++i)
+    bool fits = maniViewFits(s->sections[maniSkeletonNameBytes], s->nameSize, s->size) &&
+                maniViewFits(s->sections[maniSkeletonRestGroups],
+                             maniSkeletonRestGroupsSize(s->boneCount), s->size);
+    for (uint32_t i = 0; i < 6; ++i)
     {
         fits = fits && maniViewFits(s->sections[i], (uint64_t)kStrides[i] * s->boneCount, s->size);
     }
