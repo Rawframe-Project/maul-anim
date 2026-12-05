@@ -7,53 +7,136 @@ may change the API, the ABI and every data format.
 
 ## [0.11.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.10.0...v0.11.0) (2026-12-05)
 
-
-### ⚠ BREAKING CHANGES
-
-* **clip:** the clip format version is 6. A clip file of version 5 or earlier, compressed or full precision, is refused with mani_errorVersion and is built or compressed again from its source; there is no reader for older versions. Compressed clips store their constants as a sample holds them and list their channels' bones, so their bytes change; sampled poses are unchanged.
-* **skeleton:** the skeleton format version is 3. A skeleton file of version 2 is refused with mani_errorVersion and is built again from its source; there is no reader for version 2. maniSkeleton's sections array holds eight offsets, so sizeof(maniSkeleton) grows by 8 bytes.
-* **learned:** `maniLearnedModel` changes its fields: a base, a size and each section's offset replace the section pointers, and `valueCount`, `weightCount` and a cookie are added. Every call checks the view, refusing a view no open wrote, or one whose counts do not fit its file, with `mani_errorInvalid`, 0 or the getter's documented none. An evaluation whose networks, in bytes changed after the open, need more values or weights than the file holds gives `mani_errorFormat`, and a graph whose bound model's view no longer checks holds its learned nodes.
-* **match:** `maniMotionDatabase` changes its fields: a base, a size and each section's offset replace the section pointers, and a cookie is added. Every call checks the view, refusing a view no open wrote, or one whose counts do not fit its file, with `mani_errorInvalid`, 0 or the getter's documented none; the learned model builder and trainer refuse such a database. `maniMotionDatabase_GetChannel` and `maniMotionDatabase_GetEntry` cut or replace values that bytes changed after the open put out of range, and a graph whose bound database's view no longer checks holds its matching nodes.
-* **spring:** `maniSpringSet` changes its fields: a base, a size and each section's offset replace the section pointers, and a cookie is added. Every call checks the view, refusing a view no open wrote, or one whose counts do not fit its file, with `mani_errorInvalid`, 0 or the getter's documented none. A spring's joints and links that bytes changed after the open put past the set's are cut at their end, a link's collider past the colliders is skipped, and a graph whose bound set's view no longer checks passes its spring nodes' input through.
-* **ragdoll:** `maniRagdoll` changes its fields: a base, a size and each section's offset replace the section pointers, and a cookie is added. Every call checks the view, refusing a view no open wrote, or one whose counts do not fit its file, with `mani_errorInvalid` or the getter's documented none. `maniRagdoll_GetBody` gives `MANI_NO_BONE`, the root body, a sphere or an empty name for a bone, parent, shape or name that bytes changed after the open put out of range.
-
 ### Added
 
-* **clip:** cubic Bezier keys for float tracks ([#305](https://github.com/Rawframe-Project/maul-anim/issues/305)) ([81b9931](https://github.com/Rawframe-Project/maul-anim/commit/81b99311169f35b82d1871ef851bedbee7ab527b))
-* **graph:** a foot lock node holding planted feet in the world ([#315](https://github.com/Rawframe-Project/maul-anim/issues/315)) ([a50f057](https://github.com/Rawframe-Project/maul-anim/commit/a50f0571708781003fe40987a8da57957ff1dcd5))
-* **graph:** a modify node running bone modifiers as a graph stage ([#314](https://github.com/Rawframe-Project/maul-anim/issues/314)) ([1aec886](https://github.com/Rawframe-Project/maul-anim/commit/1aec886025084f204771845b07dd682433564f8e))
-* **graph:** evaluate float tracks as the graph blends its clips ([#303](https://github.com/Rawframe-Project/maul-anim/issues/303)) ([46a3425](https://github.com/Rawframe-Project/maul-anim/commit/46a3425a87c556ec3b46faf65b09919663826f17))
-* **ik:** aim several bones of one pose, four at a time ([#312](https://github.com/Rawframe-Project/maul-anim/issues/312)) ([7ebfd87](https://github.com/Rawframe-Project/maul-anim/commit/7ebfd876eff3b67c606e3286cdb0c5db37844409))
-* **ik:** bone modifiers: copy, twist spread and limit on a pose ([#311](https://github.com/Rawframe-Project/maul-anim/issues/311)) ([5741e14](https://github.com/Rawframe-Project/maul-anim/commit/5741e1459c3413dba7a6e51c35a7d99a9f0ce181))
-* **ik:** place feet on uneven ground, in a pose and a graph node ([#310](https://github.com/Rawframe-Project/maul-anim/issues/310)) ([45f1d4d](https://github.com/Rawframe-Project/maul-anim/commit/45f1d4d80d8a9d620733cef96a0315f572f80605))
-* **ik:** solve two-bone chains four at a time ([#292](https://github.com/Rawframe-Project/maul-anim/issues/292)) ([693ce84](https://github.com/Rawframe-Project/maul-anim/commit/693ce84b3b113e084a08ba72d798e27e0efc5a29))
-* **retarget:** build a humanoid map from bone roles ([#306](https://github.com/Rawframe-Project/maul-anim/issues/306)) ([ecf2b3b](https://github.com/Rawframe-Project/maul-anim/commit/ecf2b3b7c5c48f5d6b5bd59416af20a6fd4c4c9f))
-* **skeleton:** store the rests again in the pose's group layout ([#323](https://github.com/Rawframe-Project/maul-anim/issues/323)) ([9064d2b](https://github.com/Rawframe-Project/maul-anim/commit/9064d2b3679a453e8148f06d77544d4e8469747b))
-* **tools:** time opening FBX files against ufbx ([#317](https://github.com/Rawframe-Project/maul-anim/issues/317)) ([fd84730](https://github.com/Rawframe-Project/maul-anim/commit/fd847305beb86929aa19927bab9fa5699613d0db))
-* **tools:** time opening glTF files against cgltf ([#321](https://github.com/Rawframe-Project/maul-anim/issues/321)) ([e5736ba](https://github.com/Rawframe-Project/maul-anim/commit/e5736ba7405bf94f1e03566903e839bf05e496c0))
-
-
-### Fixed
-
-* **bench:** time with a monotonic clock, sync .github v0.0.67 ([#291](https://github.com/Rawframe-Project/maul-anim/issues/291)) ([175e8e5](https://github.com/Rawframe-Project/maul-anim/commit/175e8e5bd818c99172de400dc29db57ab6342074))
-* **learned:** check the learned model view on every call ([#282](https://github.com/Rawframe-Project/maul-anim/issues/282)) ([a1e929f](https://github.com/Rawframe-Project/maul-anim/commit/a1e929f0424e671f62a063339a91bfdcaca40b7c))
-* **match:** check the motion database view on every call ([#281](https://github.com/Rawframe-Project/maul-anim/issues/281)) ([f03cbe7](https://github.com/Rawframe-Project/maul-anim/commit/f03cbe7de31ee1f37fbeb73130e5e7017c49ba01))
-* **ragdoll:** check the ragdoll profile view on every call ([#278](https://github.com/Rawframe-Project/maul-anim/issues/278)) ([3c57455](https://github.com/Rawframe-Project/maul-anim/commit/3c57455ca6a61c19e7f048ea9cabc9caa3f081fb))
-* **spring:** check the spring set view on every call ([#280](https://github.com/Rawframe-Project/maul-anim/issues/280)) ([d1a9634](https://github.com/Rawframe-Project/maul-anim/commit/d1a9634b6bd552280bac5fd41a5852bad4ea5e7a))
-
+- Foot placement on uneven ground: `maniPose_PlaceFeet` drops the
+  pelvis, bends each leg onto its ground point and tilts each ankle
+  toward the ground's normal, within limits, for up to `MANI_MAX_FEET`
+  feet, and the graph node `maniGraphNodeFeet` (JSON `footPlacement`)
+  runs it as a stage
+  ([#310](https://github.com/Rawframe-Project/maul-anim/pull/310)).
+- A foot lock node, `maniGraphNodeFootLock` (JSON `footLock`): a foot
+  that plants is held at its place and rotation in the world, through
+  the character's placement the program sets each frame, and released
+  over a time as it lifts. The holds are saved and restored with the
+  instance
+  ([#315](https://github.com/Rawframe-Project/maul-anim/pull/315)).
+- Bone modifiers: `maniPose_ApplyModifiers` runs a list of copies (a
+  bone's rotation, translation or scale onto another, in local or model
+  space), twist spreads and limits on a pose, each by its weight, and
+  the graph node `maniGraphNodeModify` (JSON `modify`) runs them as a
+  stage ([#311](https://github.com/Rawframe-Project/maul-anim/pull/311),
+  [#314](https://github.com/Rawframe-Project/maul-anim/pull/314)).
+- Batched IK: `maniPose_SolveTwoBones` and `maniPose_SolveAims` solve
+  several chains or aims of one pose, four at a time, each with the bits
+  the single solve gives it. A chain or aim that would turn a bone on
+  another's path to the root is refused, so their order never matters
+  ([#292](https://github.com/Rawframe-Project/maul-anim/pull/292),
+  [#312](https://github.com/Rawframe-Project/maul-anim/pull/312)).
+- A graph's float tracks: `maniPlanGraphCurves` finds named float tracks
+  in every clip a binding binds, and `maniGraphInstance_EvaluateCurves`
+  mixes their values as the graph mixes its poses, without changing the
+  instance
+  ([#303](https://github.com/Rawframe-Project/maul-anim/pull/303)).
+- Cubic Bezier keys for float tracks, `maniInterpolationBezier`, each
+  key with its in and out handles, resampled onto the clip's grid when
+  it is built. Existing clips and their format do not change
+  ([#305](https://github.com/Rawframe-Project/maul-anim/pull/305)).
+- A retargeting map built from humanoid roles:
+  `maniBuildRetargetMapFromRoles` takes each skeleton's bone for VRM
+  1.0's 55 humanoid roles, pairs what both rigs have and spans what only
+  one has with interpolated chains. `maniFindHumanoidRole` and
+  `maniHumanoidRole_GetName` convert between a role and its VRM name
+  ([#306](https://github.com/Rawframe-Project/maul-anim/pull/306)).
 
 ### Changed
 
-* **blend:** a two-pose blend under ozz-animation's instructions ([#302](https://github.com/Rawframe-Project/maul-anim/issues/302)) ([4cef786](https://github.com/Rawframe-Project/maul-anim/commit/4cef7869834315e25ddd7652bbfceea0fb7645b2))
-* **clip:** share the track and event getters, hold the core size ([#283](https://github.com/Rawframe-Project/maul-anim/issues/283)) ([4419aaf](https://github.com/Rawframe-Project/maul-anim/commit/4419aaf48cf1c95335def0d4bbdbc7c3e126923a))
-* **clip:** store constants as sampled and list each channel's bone ([#325](https://github.com/Rawframe-Project/maul-anim/issues/325)) ([e714026](https://github.com/Rawframe-Project/maul-anim/commit/e7140260ef0a9727f058b9d4a7d51c5ff0664916))
-* **gltf:** find JSON members without scanning keys for escapes ([#322](https://github.com/Rawframe-Project/maul-anim/issues/322)) ([b313362](https://github.com/Rawframe-Project/maul-anim/commit/b3133621e7eb16dab0fed4677d40247b3fcc92af))
-* **ik:** binary32 lengths and root-first model frames ([#290](https://github.com/Rawframe-Project/maul-anim/issues/290)) ([d9c62de](https://github.com/Rawframe-Project/maul-anim/commit/d9c62de14afa557a04d9dc54d2018a8f1bb33397))
-* **ik:** compose the aim batch's parent frames on four lanes ([#316](https://github.com/Rawframe-Project/maul-anim/issues/316)) ([e045e37](https://github.com/Rawframe-Project/maul-anim/commit/e045e37bffba1f6a711eab83b070b667420d7375))
-* **ik:** drop repeated work from the two-bone and aim solves ([#287](https://github.com/Rawframe-Project/maul-anim/issues/287)) ([988ccfc](https://github.com/Rawframe-Project/maul-anim/commit/988ccfc6b63920221d20070245ddc6e17cdb78d1))
-* **ik:** four-lane quaternion maths in the two-bone and aim solves ([#289](https://github.com/Rawframe-Project/maul-anim/issues/289)) ([f7c275e](https://github.com/Rawframe-Project/maul-anim/commit/f7c275e57fb671db30e2baf721a3397e2313c20e))
-* **ik:** the two-bone batch reads and writes the pose's storage ([#294](https://github.com/Rawframe-Project/maul-anim/issues/294)) ([98bfd60](https://github.com/Rawframe-Project/maul-anim/commit/98bfd608361d6c76f58763df6bfcbf100ad9fd73))
-* **pose:** compose the model pass on four lanes ([#313](https://github.com/Rawframe-Project/maul-anim/issues/313)) ([87a54a0](https://github.com/Rawframe-Project/maul-anim/commit/87a54a055ede2e0cd6b5bd30a0dd74edd2369621))
+- **Breaking: clips are format version 6; compress or build them
+  again.** A compressed clip stores its constants as a sample holds them
+  and lists each channel's bone, so its bytes change. A clip file of
+  version 5 or earlier, compressed or full precision, is refused with
+  `mani_errorVersion`; there is no reader for older versions. Sampled
+  poses keep their bits. Random access on a compressed clip takes 8,483
+  instructions a pose on the reference clips, against 11,201 before this
+  and the skeleton's format change (ACL takes 7,779), and the cursor
+  3,368 against 3,885; the compressed size is 1.096 times ACL's
+  ([#325](https://github.com/Rawframe-Project/maul-anim/pull/325)).
+- **Breaking: skeletons are format version 3; build them again.** A
+  skeleton stores its rests in the pose's layout, 320 bytes more for
+  each group of eight bones, so sampling copies them whole. A version 2
+  file is refused with `mani_errorVersion`. `maniSkeleton` holds eight
+  section offsets, so `sizeof(maniSkeleton)` grows by 8 bytes: rebuild
+  code that stores the view. Poses keep their bits
+  ([#323](https://github.com/Rawframe-Project/maul-anim/pull/323)).
+- **Breaking: graphs are format version 10; build them again.** The
+  foot placement, modify and foot lock nodes are new node kinds (26, 27
+  and 28), so graph files built by 0.10.0 are refused with
+  `mani_errorVersion`
+  ([#310](https://github.com/Rawframe-Project/maul-anim/pull/310),
+  [#314](https://github.com/Rawframe-Project/maul-anim/pull/314),
+  [#315](https://github.com/Rawframe-Project/maul-anim/pull/315)).
+- **Breaking: the views of motion databases, learned models, spring sets
+  and ragdoll profiles change their fields, and every call checks
+  them**, as 0.10.0 did for the other kinds. `maniMotionDatabase`,
+  `maniLearnedModel`, `maniSpringSet` and `maniRagdoll` hold the file's
+  base and size, each section's offset and a cookie, in place of section
+  pointers; read them through their functions. Every call refuses a view
+  no open wrote, or one whose counts do not fit its file, with
+  `mani_errorInvalid`, 0 or the getter's documented none. Bytes changed
+  after the open give some result, read only within the file:
+  - a motion database's channels and entries are cut or replaced where
+    they fall out of range, and the learned model builder and trainer
+    refuse a database whose view fails;
+  - a learned model's evaluation gives `mani_errorFormat` when its
+    networks need more values or weights than the file holds;
+  - a spring's joints and links past the set's are cut, and a link's
+    collider past the colliders is skipped;
+  - `maniRagdoll_GetBody` gives `MANI_NO_BONE`, the root body, a sphere
+    or an empty name for a bone, parent, shape or name out of range;
+  - a graph whose bound database, model or set no longer checks holds
+    its matching or learned nodes, or passes its spring nodes' input
+    through.
+
+  Results for files as they were opened do not change
+  ([#278](https://github.com/Rawframe-Project/maul-anim/pull/278),
+  [#280](https://github.com/Rawframe-Project/maul-anim/pull/280),
+  [#281](https://github.com/Rawframe-Project/maul-anim/pull/281),
+  [#282](https://github.com/Rawframe-Project/maul-anim/pull/282)).
+- **IK results change by rounding.** The IK lengths and normalizes are
+  taken in binary32 with a correctly rounded square root, and a bone's
+  model frame is composed from the root down, as the model pass does.
+  Every two-bone, aim, CCD, FABRIK, XPBD and SDLS solve, and their graph
+  nodes, gives locals that differ in their last bits. A chain scaled by
+  a power of two keeps its bits
+  ([#290](https://github.com/Rawframe-Project/maul-anim/pull/290)).
+- Faster, with the same results:
+  - a two-pose blend takes 0.90 of ozz-animation's instructions
+    ([#302](https://github.com/Rawframe-Project/maul-anim/pull/302));
+  - the model pass composes four bones at once, 4,340 instructions
+    against ozz-animation's 5,238
+    ([#313](https://github.com/Rawframe-Project/maul-anim/pull/313));
+  - the two-bone and aim solves use four-lane quaternion maths, and the
+    aim batch composes its parent frames on four lanes
+    ([#287](https://github.com/Rawframe-Project/maul-anim/pull/287),
+    [#289](https://github.com/Rawframe-Project/maul-anim/pull/289),
+    [#294](https://github.com/Rawframe-Project/maul-anim/pull/294),
+    [#316](https://github.com/Rawframe-Project/maul-anim/pull/316));
+  - opening a glTF file finds JSON members without decoding keys that
+    hold no escape
+    ([#322](https://github.com/Rawframe-Project/maul-anim/pull/322));
+  - the clip's track and event getters share their code, keeping the
+    runtime's size
+    ([#283](https://github.com/Rawframe-Project/maul-anim/pull/283)).
+- A new guide covers 2D characters, with their bones in a plane and what
+  keeps an aim in it. The graph, IK, motion matching and retargeting
+  guides cover the new nodes, modifiers and roles.
+
+Results change for IK solves (by rounding), and for clips, skeletons
+and graphs (new format versions: rebuild them). Every other pose,
+sample, skinned vertex, motion and file byte is the same. As with every
+release before 1.0.0, a graph instance, spring state or trainer
+checkpoint saved by 0.10.0 is refused with `mani_errorVersion`: keep
+assets, not saved states, across the upgrade.
 
 ## [0.10.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.9.0...v0.10.0) (2026-11-28)
 
