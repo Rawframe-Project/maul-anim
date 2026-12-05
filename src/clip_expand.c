@@ -52,14 +52,15 @@ static float* MaskOf(float* masks, uint32_t bone, uint32_t channel)
 
 // A held sample (maniDecodeCompressedSample's floats) in a pose's group
 // layout for the forward cursor: each channel the clip stores at its
-// value (a constant read, a rotation rebuilt), the others at rest as the
-// walk writes them, padding lanes the identity; in masks (three rows of
-// eight a group: translation, rotation, scale) all bits set where the
-// walk interpolates the channel, clear where it writes a rest.
+// value (an animated one decoded, a constant as the file holds it), the
+// others at rest as the walk writes them, padding lanes the identity; in
+// masks (three rows of eight a group: translation, rotation, scale) all
+// bits set where the walk interpolates the channel (an animated one),
+// clear where it writes the held value (a rest or a constant).
 // A stored channel's held value for the groups: the next decoded one
-// (animated) or the next constant, a rotation rebuilt.
-static void HeldValue(const uint8_t* dropped, uint32_t channel, uint32_t t, bool animated,
-                      const float** cache, const uint8_t** constant, float v[4])
+// (animated) or the next constant, as the file holds it.
+static void HeldValue(uint32_t channel, bool animated, const float** cache,
+                      const uint8_t** constant, float v[4])
 {
     uint32_t width = channel == 1 ? 4 : 3;
     if (animated)
@@ -68,18 +69,11 @@ static void HeldValue(const uint8_t* dropped, uint32_t channel, uint32_t t, bool
         *cache += width;
         return;
     }
-    float kept[3];
-    for (int k = 0; k < 3; ++k)
+    for (uint32_t k = 0; k < width; ++k)
     {
-        kept[k] = LoadF32(*constant + 4 * k);
+        v[k] = LoadF32(*constant + 4 * k);
     }
-    *constant += 12;
-    if (channel == 1)
-    {
-        maniCodecRotation(kept, 3u - maniCompressedDroppedField(dropped, t), v);
-        return;
-    }
-    memcpy(v, kept, sizeof kept);
+    *constant += 4 * (size_t)width;
 }
 
 void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skeleton,
@@ -96,30 +90,33 @@ void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skelet
         }
     }
     const uint8_t* constant = maniClipSection(clip, maniClipTagConstants);
-    const uint8_t* tracks = maniClipSection(clip, maniClipTagTracks);
-    const uint8_t* dropped = maniCompressedDropped(clip);
+    const uint8_t* lanes = maniCompressedLanes(clip);
     uint32_t all = UINT32_MAX;
     for (uint32_t kind = 0; kind < maniClipKinds; ++kind)
     {
         uint32_t channel = maniClipKindChannel(kind);
         for (uint32_t animated = 0; animated < 2; ++animated)
         {
-            maniTrackWalk walk = maniWalkTracks(clip, kind, animated);
             uint32_t n = animated != 0 ? clip->animatedKinds[kind] : clip->constantKinds[kind];
-            for (uint32_t i = 0; i < n; ++i)
+            for (uint32_t i = 0; i < n; ++i, lanes += 2)
             {
-                uint32_t t = maniNextTrack(&walk);
-                uint32_t bone = maniClipTrackBoneIn(tracks, bones, t);
+                uint32_t bone = maniCompressedLaneBone(lanes, bones);
                 float v[4];
-                HeldValue(dropped, channel, t, animated != 0, &cache, &constant, v);
+                HeldValue(channel, animated != 0, &cache, &constant, v);
                 maniPoseSlotPut(maniPoseSlot(groups, bone), maniChannelFirst(channel), v,
                                 channel == 1 ? 4 : 3);
-                memcpy(MaskOf(masks, bone, channel), &all, sizeof all);
+                // A constant is held as a sample is (clip_file.h), so it is
+                // written as it is, as a rest is: only the animated
+                // channels are interpolated.
+                if (animated != 0)
+                {
+                    memcpy(MaskOf(masks, bone, channel), &all, sizeof all);
+                }
             }
         }
     }
-    MANI_ASSERT(constant ==
-                maniClipSection(clip, maniClipTagConstants) + 12 * (size_t)clip->constantChannels);
+    MANI_ASSERT(constant == maniClipSection(clip, maniClipTagConstants) +
+                                maniCompressedConstantChannelBytes(clip));
     HeldPadding(bones, groups, masks);
 }
 #endif

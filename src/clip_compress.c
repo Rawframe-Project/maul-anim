@@ -174,13 +174,41 @@ static uint32_t AnimatedOfKind(const maniCompressPlan* p, uint32_t channel)
     return n;
 }
 
-// The forms: each kind's bitsets, the dropped components, the float
-// tracks' forms.
+// The lanes (each kind's constant, then animated, channels' bones) and
+// the animated rotations' dropped components after them.
+static void WriteLanes(const maniCompressPlan* p, uint8_t* lanes)
+{
+    uint8_t* dropped = lanes + 2 * ((uint64_t)p->constantChannels + p->animatedChannels);
+    uint32_t rotations = 0;
+    for (uint32_t kind = 0; kind < maniClipKinds; ++kind)
+    {
+        for (uint32_t form = maniClipFormConstant; form <= maniClipFormAnimated; ++form)
+        {
+            for (uint32_t i = 0; i < p->subCount; ++i)
+            {
+                const maniSubTrack* t = &p->subs[i];
+                if (t->channel != kKindOrder[kind] || t->form != form)
+                {
+                    continue;
+                }
+                maniStoreU16(lanes, (uint16_t)t->bone);
+                lanes += 2;
+                if (form == maniClipFormAnimated && t->channel == maniSubRotation)
+                {
+                    dropped[rotations / 4] |= (uint8_t)((3u - t->dropped) << (2 * (rotations % 4)));
+                    ++rotations;
+                }
+            }
+        }
+    }
+}
+
+// The forms: each kind's bitsets, the float tracks' forms, then the lanes.
 static void WriteForms(const maniCompressPlan* p, uint8_t* forms)
 {
     uint64_t bytes = maniClipBitsetBytes(p->clip->trackCount);
-    uint8_t* dropped = forms + 2 * maniClipKinds * bytes;
-    uint8_t* floats = dropped + ((uint64_t)p->clip->trackCount + 3) / 4;
+    uint8_t* floats = forms + 2 * maniClipKinds * bytes;
+    WriteLanes(p, floats + p->clip->floatTrackCount);
     for (uint32_t i = 0; i < p->subCount; ++i)
     {
         const maniSubTrack* t = &p->subs[i];
@@ -203,11 +231,32 @@ static void WriteForms(const maniCompressPlan* p, uint8_t* forms)
         MANI_ASSERT(kind < maniClipKinds && t->track < p->clip->trackCount);
         uint32_t animated = t->form == maniClipFormAnimated ? 1u : 0u;
         forms[(2 * kind + animated) * bytes + t->track / 8] |= (uint8_t)(1u << (t->track % 8));
-        if (t->channel == maniSubRotation)
+    }
+}
+
+// A constant as a sample holds it: a rotation rebuilt and normalized, a
+// vector plus 0 (a -0 made +0); a float track's as it is. The bytes past.
+static uint8_t* WriteConstant(const maniSubTrack* t, uint8_t* constant)
+{
+    float held[4] = {t->constant[0], t->constant[1], t->constant[2], 0.0f};
+    uint32_t count = t->channel == maniSubFloat ? 1u : 3u;
+    if (t->channel == maniSubRotation)
+    {
+        maniCodecConstantRotation(t->constant, t->dropped, held);
+        count = 4;
+    }
+    else if (t->channel != maniSubFloat)
+    {
+        for (uint32_t c = 0; c < 3; ++c)
         {
-            dropped[t->track / 4] |= (uint8_t)((3u - t->dropped) << (2 * (t->track % 4)));
+            held[c] = held[c] + 0.0f;
         }
     }
+    for (uint32_t c = 0; c < count; ++c)
+    {
+        StoreF32(constant + 4 * c, held[c]);
+    }
+    return constant + 4 * (size_t)count;
 }
 
 // Forms, then the constants and the clip ranges in kind order.
@@ -230,10 +279,9 @@ static void WriteFront(const maniCompressPlan* p, Sections* out)
             {
                 continue;
             }
-            for (uint32_t c = 0; t->form == maniClipFormConstant && c < width; ++c)
+            if (t->form == maniClipFormConstant)
             {
-                StoreF32(constant, t->constant[c]);
-                constant += 4;
+                constant = WriteConstant(t, constant);
             }
             for (uint32_t c = 0; t->form == maniClipFormAnimated && c < width; ++c)
             {
@@ -394,15 +442,31 @@ static void LastSections(const maniClip* c, uint8_t options[2][MANI_CLIP_OPTION_
     }
 }
 
+// The compressed sections' sizes: forms, constants, ranges, segments and
+// segment data.
+static void CompressedSizes(const maniCompressPlan* p, uint64_t sizes[5])
+{
+    uint32_t rotations[2] = {0, 0};
+    for (uint32_t i = 0; i < p->subCount; ++i)
+    {
+        const maniSubTrack* t = &p->subs[i];
+        rotations[0] += t->channel == maniSubRotation && t->form == maniClipFormConstant ? 1 : 0;
+        rotations[1] += t->channel == maniSubRotation && t->form == maniClipFormAnimated ? 1 : 0;
+    }
+    sizes[0] = maniClipFormsSize(p->clip->trackCount, p->clip->floatTrackCount,
+                                 (uint64_t)p->constantChannels + p->animatedChannels, rotations[1]);
+    sizes[1] = maniClipConstantChannelBytes(rotations[0], p->constantChannels) +
+               4 * (uint64_t)p->constantFloats;
+    sizes[2] = 24 * (uint64_t)p->animatedChannels + 8 * (uint64_t)p->animatedFloats;
+    sizes[3] = (uint64_t)p->segmentCount * MANI_CLIP_SEGMENT_SIZE;
+    sizes[4] = SegmentDataSize(p);
+}
+
 // The file from a planned clip, kept in the builder.
 static maniResult Emit(maniBuilder* builder, const maniCompressPlan* p)
 {
     Sections out = {0};
-    out.sizes[0] = maniClipFormsSize(p->clip->trackCount, p->clip->floatTrackCount);
-    out.sizes[1] = 12 * (uint64_t)p->constantChannels + 4 * (uint64_t)p->constantFloats;
-    out.sizes[2] = 24 * (uint64_t)p->animatedChannels + 8 * (uint64_t)p->animatedFloats;
-    out.sizes[3] = (uint64_t)p->segmentCount * MANI_CLIP_SEGMENT_SIZE;
-    out.sizes[4] = SegmentDataSize(p);
+    CompressedSizes(p, out.sizes);
     uint64_t total = 0;
     for (uint32_t i = 0; i < 5; ++i)
     {

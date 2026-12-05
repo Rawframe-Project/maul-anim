@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PINNED_COMPRESSED_HASH 0x440899b9cf7114a1ull
+#define PINNED_COMPRESSED_HASH 0xbcddb2ca22bd51eeull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(16) uint8_t s_fullFile[65536];
@@ -274,18 +274,25 @@ static uint32_t FormOf(const maniClip* clip, uint32_t track, uint32_t channel)
     return present ? maniClipFormDefault : maniClipFormAbsent;
 }
 
-// The component a bone track's stored rotation leaves out (0 x to 3 w).
-static uint32_t DroppedOf(const maniClip* clip, uint32_t track)
+// The forms' offset of the 2-bit dropped fields: past the bitsets, the
+// float forms and a lane a constant or animated bone channel.
+static uint64_t DroppedAt(const maniClip* clip)
 {
-    const uint8_t* dropped =
-        Section(clip, maniClipTagForms) + 2 * maniClipKinds * maniClipBitsetBytes(clip->trackCount);
-    return 3u - ((dropped[track / 4] >> (2 * (track % 4))) & 3u);
+    return 2 * maniClipKinds * maniClipBitsetBytes(clip->trackCount) + clip->floatTrackCount +
+           2 * ((uint64_t)clip->constantChannels + clip->animatedChannels);
+}
+
+// The component the i-th animated rotation leaves out (0 x to 3 w).
+static uint32_t DroppedOf(const maniClip* clip, uint32_t i)
+{
+    const uint8_t* dropped = Section(clip, maniClipTagForms) + DroppedAt(clip);
+    return 3u - ((dropped[i / 4] >> (2 * (i % 4))) & 3u);
 }
 
 // The forms' offset of a float track's form.
 static uint64_t FloatFormAt(uint32_t tracks, uint32_t i)
 {
-    return 2 * maniClipKinds * maniClipBitsetBytes(tracks) + ((uint64_t)tracks + 3) / 4 + i;
+    return 2 * maniClipKinds * maniClipBitsetBytes(tracks) + i;
 }
 
 // The rate bytes of every segment: how many at 0 and at the raw rate.
@@ -435,8 +442,9 @@ static void TestSegments(void)
     CHECK(FormOf(&clip, 2, 1) == maniClipFormDefault, "chest rotation default");
     CHECK(FormOf(&clip, 3, 2) == maniClipFormDefault, "arm scale default");
     CHECK(FormOf(&clip, 1, 0) == maniClipFormAbsent, "the spine's translation absent");
+    // The animated rotations in track order: root, spine, arm, leg.
     CHECK(DroppedOf(&clip, 0) == 3, "the root's rotation leaves w out");
-    CHECK(DroppedOf(&clip, 5) == 0, "the leg's leaves x out");
+    CHECK(DroppedOf(&clip, 3) == 0, "the leg's leaves x out");
     CHECK(Section(&clip,
                   maniClipTagForms)[FloatFormAt(6, maniClip_FindFloatTrack(&clip, "half", 4))] ==
               maniClipFormConstant,
@@ -1009,33 +1017,48 @@ static void TestCursorRandom(void)
 }
 
 // Constant rotations through both cursors, one leaving out each
-// component: a turn of 2.5 about x, y or z leaves out that axis's
-// component, the largest, and a turn of 0.3 leaves out w. The cursor
-// rebuilds a held constant rotation in its own code, apart from random
-// access's.
-static void TestCursorConstantRotations(void)
+// component when compressed: a turn of 2.5 about x, y or z leaves out
+// that axis's component, the largest, and a turn of 0.3 leaves out w.
+// Each is stored whole, rebuilt and normalized, and the cursor holds it
+// as stored.
+static float s_turns[4][4];
+static const uint32_t kTurnTracks[4] = {1, 2, 3, 5};
+
+static void CompressTurns(maniClip* packed)
 {
-    static float turns[4][4];
-    StoreAxisAngle(turns[0], 1.0f, 0.0f, 0.0f, 2.5f);
-    StoreAxisAngle(turns[1], 0.0f, 1.0f, 0.0f, 2.5f);
-    StoreAxisAngle(turns[2], 0.0f, 0.0f, 1.0f, 2.5f);
-    StoreAxisAngle(turns[3], 0.0f, 1.0f, 0.0f, 0.3f);
-    static const uint32_t kTracks[4] = {1, 2, 3, 5};
+    StoreAxisAngle(s_turns[0], 1.0f, 0.0f, 0.0f, 2.5f);
+    StoreAxisAngle(s_turns[1], 0.0f, 1.0f, 0.0f, 2.5f);
+    StoreAxisAngle(s_turns[2], 0.0f, 0.0f, 1.0f, 2.5f);
+    StoreAxisAngle(s_turns[3], 0.0f, 1.0f, 0.0f, 0.3f);
     maniClipSource source = Source(1.0f);
     for (int k = 0; k < 4; ++k)
     {
-        s_tracks[kTracks[k]].rotation = Linear(turns[k], 1);
+        s_tracks[kTurnTracks[k]].rotation = Linear(s_turns[k], 1);
     }
     BuildFullFrom(&source);
     maniCompressOptions options = maniDefaultCompressOptions();
     CHECK(Compress(&options, NULL) == mani_success, "compresses");
+    CHECK(Open(packed).result == mani_success, "opens");
+}
+
+static void TestCursorConstantRotations(void)
+{
     maniClip packed;
-    CHECK(Open(&packed).result == mani_success, "opens");
+    CompressTurns(&packed);
+    // The constants in kind order: the four rotations, in track order.
+    const uint8_t* constants = Section(&packed, maniClipTagConstants);
     for (uint32_t k = 0; k < 4; ++k)
     {
-        CHECK(FormOf(&packed, kTracks[k], 1) == maniClipFormConstant &&
-                  DroppedOf(&packed, kTracks[k]) == k,
-              "a constant rotation leaving out each component");
+        bool near = FormOf(&packed, kTurnTracks[k], 1) == maniClipFormConstant;
+        double squared = 0.0;
+        for (uint32_t c = 0; c < 4; ++c)
+        {
+            float v;
+            memcpy(&v, constants + 16 * k + 4 * c, sizeof v);
+            near = near && fabs((double)v - (double)s_turns[k][c]) <= 1e-4;
+            squared += (double)v * (double)v;
+        }
+        CHECK(near && fabs(squared - 1.0) <= 1e-6, "a constant rotation stored whole");
     }
     for (int compact = 0; compact < 2; ++compact)
     {
@@ -1667,7 +1690,7 @@ static void TestOpenRefusals(void)
     ExpectFormat(EntryOf(maniClipTagForms) + 16, "compressed sections at full precision");
     // Six tracks: a byte a bitset, the rotation's (animated: root, spine,
     // arm, leg), the translation's (constant: chest; animated: root,
-    // hand), the scale's; two bytes of dropped components; four floats.
+    // hand), the scale's; then four float forms.
     CHECK(s_file[forms + 1] == 0x2B && s_file[forms + 2] == 0x04 && s_file[forms + 3] == 0x11,
           "the bitsets");
     s_file[forms + 4] |= 0x04;
@@ -1676,12 +1699,19 @@ static void TestOpenRefusals(void)
     ExpectFormat(forms + 0, "a track past the last");
     s_file[forms + 0] |= 0x01;
     ExpectFormat(forms + 1, "a channel both constant and animated");
-    s_file[forms + 6] |= 0x10;
-    ExpectFormat(forms + 6, "a dropped component for a default rotation");
-    s_file[forms + 7] |= 0x01;
-    ExpectFormat(forms + 7, "a dropped component for no rotation");
-    s_file[forms + 7] |= 0x40;
-    ExpectFormat(forms + 7, "a dropped component past the last track");
+    // The lanes after the four float forms: the animated rotations' bones
+    // (root, spine, arm, leg), the constant translation's (chest), the
+    // animated translations' (root, hand); then one byte of dropped
+    // components.
+    CHECK(maniLoadU16(s_file + forms + 12) == 1 && maniLoadU16(s_file + forms + 18) == 2 &&
+              maniLoadU16(s_file + forms + 22) == 4,
+          "the lanes");
+    maniStoreU16(s_file + forms + 12, 0);
+    ExpectFormat(forms + 12, "an animated lane not its track's bone");
+    maniStoreU16(s_file + forms + 18, 3);
+    ExpectFormat(forms + 18, "a constant lane not its track's bone");
+    maniStoreU16(s_file + forms + 22, 0x0104);
+    ExpectFormat(forms + 22, "a lane past the bones");
     s_file[forms + FloatFormAt(6, 0)] = maniClipFormDefault;
     ExpectFormat(forms + FloatFormAt(6, 0), "a default float track");
     StoreF32(constants, NAN);
@@ -1826,17 +1856,39 @@ static void TestConstantRotation(void)
     maniClip clip;
     CHECK(Open(&clip).result == mani_success, "opens");
     CHECK(FormOf(&clip, 2, 1) == maniClipFormConstant, "the chest's rotation constant");
-    // The constants in kind order: the chest's rotation's kept three, then
-    // its translation.
+    // The constants in kind order: the chest's rotation's four, then its
+    // translation. A rotation not unit is refused at its first float.
     uint64_t constants = SectionAt(maniClipTagConstants);
-    StoreF32(constants + 12, 1.5f);
+    StoreF32(constants + 16, 1.5f);
     Reidentify();
     Rehash();
     CHECK(Open(&clip).result == mani_success, "a translation constant past 1");
-    StoreF32(constants + 8, 1.5f);
+    float y;
+    memcpy(&y, s_file + constants + 4, sizeof y);
+    StoreF32(constants + 4, y * 1.0001f);
     Rehash();
     maniFileResult r = Open(&clip);
-    CHECK(r.result == mani_errorFormat && r.offset == constants + 8, "a rotation constant past 1");
+    CHECK(r.result == mani_errorFormat && r.offset == constants, "a rotation constant not unit");
+}
+
+// With only the root's rotation animated, the dropped fields' one byte
+// holds three fields of padding, refused unless clear.
+static void TestDroppedPadding(void)
+{
+    maniClip packed;
+    CompressTurns(&packed);
+    CHECK(packed.animatedKinds[maniClipKindRotation] == 1, "the root's rotation animated alone");
+    uint64_t dropped = SectionAt(maniClipTagForms) + DroppedAt(&packed);
+    for (uint32_t field = 1; field < 4; ++field)
+    {
+        s_file[dropped] ^= (uint8_t)(1u << (2 * field));
+        Rehash();
+        maniFileResult r = Open(&packed);
+        CHECK(r.result == mani_errorFormat && r.offset == dropped, "a padding field not clear");
+        s_file[dropped] ^= (uint8_t)(1u << (2 * field));
+    }
+    Rehash();
+    CHECK(Open(&packed).result == mani_success, "opens again");
 }
 
 static void TestRateZeroAlone(void)
@@ -1978,6 +2030,7 @@ int main(int argc, char** argv)
     TestRateZeroAlone();
     TestTableRefusals();
     TestConstantRotation();
+    TestDroppedPadding();
     TestOtherVersions();
     TestEveryByteFlip();
     TestPinnedBytes();

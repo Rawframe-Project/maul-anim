@@ -16,6 +16,7 @@
 
 #include "maul-anim/clip.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -88,8 +89,7 @@ static maniFileResult CheckKind(const uint8_t* forms, uint64_t at, const maniCli
     return (maniFileResult){mani_success, 0, 0};
 }
 
-// Each kind's bitsets; a dropped component only for a stored rotation; a
-// float track constant or animated.
+// Each kind's bitsets; a float track constant or animated.
 static maniFileResult CheckForms(const uint8_t* forms, uint64_t at, const maniClip* clip,
                                  Counts* counts)
 {
@@ -102,23 +102,13 @@ static maniFileResult CheckForms(const uint8_t* forms, uint64_t at, const maniCl
             return r;
         }
     }
-    uint64_t bytes = maniClipBitsetBytes(clip->trackCount);
-    const uint8_t* dropped = forms + 2 * maniClipKinds * bytes;
-    uint64_t droppedBytes = ((uint64_t)clip->trackCount + 3) / 4;
-    for (uint32_t t = 0; t < 4 * droppedBytes; ++t)
-    {
-        bool stored = t < clip->trackCount && (Bit(forms, t) || Bit(forms + bytes, t));
-        if (((dropped[t / 4] >> (2 * (t % 4))) & 3u) != 0 && !stored)
-        {
-            return Fail(at + 2 * maniClipKinds * bytes + t / 4);
-        }
-    }
-    const uint8_t* floats = dropped + droppedBytes;
+    uint64_t head = 2 * maniClipKinds * maniClipBitsetBytes(clip->trackCount);
+    const uint8_t* floats = forms + head;
     for (uint32_t i = 0; i < clip->floatTrackCount; ++i)
     {
         if (floats[i] != maniClipFormConstant && floats[i] != maniClipFormAnimated)
         {
-            return Fail(at + 2 * maniClipKinds * bytes + droppedBytes + i);
+            return Fail(at + head + i);
         }
         counts->constantFloats += floats[i] == maniClipFormConstant ? 1 : 0;
         counts->animatedFloats += floats[i] == maniClipFormAnimated ? 1 : 0;
@@ -126,21 +116,73 @@ static maniFileResult CheckForms(const uint8_t* forms, uint64_t at, const maniCl
     return (maniFileResult){mani_success, 0, 0};
 }
 
-// The constants: finite, a rotation's within [-1, 1].
+// The lanes: each kind's constant, then animated, channels' bones, the
+// bones of the bitsets' tracks in order; the dropped components' bits
+// past the animated rotations clear. The tracks are checked.
+static maniFileResult CheckLanes(const maniClip* clip, uint64_t at)
+{
+    const uint8_t* tracks = maniClipSection(clip, maniClipTagTracks);
+    const uint8_t* lanes = maniCompressedLanes(clip);
+    uint64_t lanesAt = at + (uint64_t)(lanes - maniClipSection(clip, maniClipTagForms));
+    uint64_t lane = 0;
+    for (uint32_t kind = 0; kind < maniClipKinds; ++kind)
+    {
+        for (uint32_t animated = 0; animated < 2; ++animated)
+        {
+            const uint8_t* set = maniCompressedBitset(clip, kind, animated);
+            for (uint32_t t = 0; t < clip->trackCount; ++t)
+            {
+                if (!Bit(set, t))
+                {
+                    continue;
+                }
+                if (maniLoadU16(lanes + 2 * lane) !=
+                    maniLoadU16(tracks + (size_t)t * MANI_CLIP_TRACK_SIZE))
+                {
+                    return Fail(lanesAt + 2 * lane);
+                }
+                ++lane;
+            }
+        }
+    }
+    const uint8_t* dropped = maniCompressedDropped(clip);
+    uint64_t rotations = clip->animatedKinds[maniClipKindRotation];
+    for (uint64_t i = rotations; i < (rotations + 3) / 4 * 4; ++i)
+    {
+        if (maniCompressedDroppedField(dropped, (uint32_t)i) != 0)
+        {
+            return Fail(lanesAt + 2 * lane + i / 4);
+        }
+    }
+    return (maniFileResult){mani_success, 0, 0};
+}
+
+// The constants: finite, a rotation unit within 2^-20 in squared length,
+// as a skeleton's rests are.
 static maniFileResult CheckConstants(const uint8_t* constants, uint64_t at, const Counts* counts)
 {
     uint64_t k = 0;
     for (uint32_t kind = 0; kind <= maniClipKinds; ++kind)
     {
-        uint64_t n =
-            kind < maniClipKinds ? 3 * (uint64_t)counts->constant[kind] : counts->constantFloats;
-        for (uint64_t end = k + n; k < end; ++k)
+        uint32_t width = kind == maniClipKindRotation ? 4 : (kind < maniClipKinds ? 3 : 1);
+        uint32_t n = kind < maniClipKinds ? counts->constant[kind] : counts->constantFloats;
+        for (uint32_t i = 0; i < n; ++i)
         {
-            float v = LoadF32(constants + 4 * k);
-            if (!Finite(v) || (kind == maniClipKindRotation && !(v >= -1.0f && v <= 1.0f)))
+            double squared = 0.0;
+            for (uint32_t c = 0; c < width; ++c)
+            {
+                float v = LoadF32(constants + 4 * (k + c));
+                if (!Finite(v))
+                {
+                    return Fail(at + 4 * (k + c));
+                }
+                squared += (double)v * (double)v;
+            }
+            if (kind == maniClipKindRotation && fabs(squared - 1.0) > 0x1p-20)
             {
                 return Fail(at + 4 * k);
             }
+            k += width;
         }
     }
     return (maniFileResult){mani_success, 0, 0};
@@ -303,7 +345,7 @@ MANI_COLD maniFileResult maniCheckClipCompressed(const uint8_t* const* data, con
                                                  const uint64_t* at, const uint64_t* entry,
                                                  maniClip* clip)
 {
-    if (sizes[10] != maniClipFormsSize(clip->trackCount, clip->floatTrackCount))
+    if (sizes[10] < maniClipFormsHead(clip->trackCount, clip->floatTrackCount))
     {
         return Fail(entry[10]);
     }
@@ -320,7 +362,15 @@ MANI_COLD maniFileResult maniCheckClipCompressed(const uint8_t* const* data, con
         constantChannels += counts.constant[kind];
         animatedChannels += counts.animated[kind];
     }
-    if (sizes[11] != 12 * constantChannels + 4 * (uint64_t)counts.constantFloats)
+    if (sizes[10] != maniClipFormsSize(clip->trackCount, clip->floatTrackCount,
+                                       constantChannels + animatedChannels,
+                                       counts.animated[maniClipKindRotation]))
+    {
+        return Fail(entry[10]);
+    }
+    if (sizes[11] !=
+        maniClipConstantChannelBytes(counts.constant[maniClipKindRotation], constantChannels) +
+            4 * (uint64_t)counts.constantFloats)
     {
         return Fail(entry[11]);
     }
@@ -341,7 +391,8 @@ MANI_COLD maniFileResult maniCheckClipCompressed(const uint8_t* const* data, con
         clip->animatedKinds[kind] = counts.animated[kind];
         clip->constantKinds[kind] = counts.constant[kind];
     }
-    r = CheckConstants(data[11], at[11], &counts);
+    r = CheckLanes(clip, at[10]);
+    r = r.result == mani_success ? CheckConstants(data[11], at[11], &counts) : r;
     r = r.result == mani_success ? CheckRanges(data[12], at[12], &counts) : r;
     r = r.result == mani_success
             ? CheckSegments(data[13], at[13], data[14], sizes[14], entry[14], clip)

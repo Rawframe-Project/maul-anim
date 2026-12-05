@@ -16,7 +16,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MANI_CLIP_FORMAT_VERSION      5u
+#define MANI_CLIP_FORMAT_VERSION      6u
 #define MANI_CLIP_SECTIONS            10u
 #define MANI_CLIP_COMPRESSED_SECTIONS 15u
 #define MANI_CLIP_ALL_SECTIONS        18u
@@ -65,16 +65,21 @@ enum
     // Compressed: for each kind of bone channel in kind order (rotation,
     // translation, scale), a bitset of the bone tracks whose channel is
     // constant, then one of those whose channel is animated (track t at
-    // bit t % 8 of byte t / 8, maniClipBitsetBytes each); then 2 bits
-    // a bone track, 3 less the component its stored rotation leaves out
-    // (0 x to 3 w, so 0 for w; track t at bits 2 (t % 4) of byte t / 4);
-    // then a byte per float track, a maniClipForm (constant or animated).
-    // A channel in its track's mask in neither bitset is the rest.
+    // bit t % 8 of byte t / 8, maniClipBitsetBytes each); then a byte per
+    // float track, a maniClipForm (constant or animated); then the lanes:
+    // for each kind its constant channels' bones, then its animated
+    // channels' bones, in track order (u16 each, the bitsets' tracks'
+    // bones, which a sample reads without walking the bitsets); then 2
+    // bits per animated rotation in that order, 3 less the component it
+    // leaves out (0 x to 3 w, so 0 for w; the i-th at bits 2 (i % 4) of
+    // byte i / 4). A channel in its track's mask in neither bitset is the
+    // rest.
     maniClipTagForms = 11,
     // Compressed: the constant sub-tracks' values in kind order (each
-    // kind's in track order, then the float tracks), three binary32 for a
-    // channel (a rotation's kept components, the dropped one positive),
-    // one for a float track.
+    // kind's in track order, then the float tracks), as a sample holds
+    // them: a rotation's four (x, y, z, w; rebuilt from its kept
+    // components and normalized, maniCodecConstantRotation), a
+    // translation's or a scale's three, a float track's one, binary32.
     maniClipTagConstants = 12,
     // Compressed: per kind (rotation, translation, scale, then the float
     // tracks), its animated sub-tracks' clip ranges in blocks of eight in
@@ -153,12 +158,26 @@ static inline uint64_t maniClipBitsetBytes(uint32_t tracks)
     return ((uint64_t)tracks + 7) / 8;
 }
 
-// The forms section's size: two bitsets a kind, the dropped components,
-// a byte a float track.
-static inline uint64_t maniClipFormsSize(uint32_t tracks, uint32_t floatTracks)
+// The forms section's bytes before its lanes: two bitsets a kind, a byte
+// a float track.
+static inline uint64_t maniClipFormsHead(uint32_t tracks, uint32_t floatTracks)
 {
-    return 2 * maniClipKinds * maniClipBitsetBytes(tracks) + ((uint64_t)tracks + 3) / 4 +
-           floatTracks;
+    return 2 * maniClipKinds * maniClipBitsetBytes(tracks) + floatTracks;
+}
+
+// The forms section's size: its head, a bone a constant or animated bone
+// channel, 2 bits an animated rotation.
+static inline uint64_t maniClipFormsSize(uint32_t tracks, uint32_t floatTracks, uint64_t channels,
+                                         uint64_t animatedRotations)
+{
+    return maniClipFormsHead(tracks, floatTracks) + 2 * channels + (animatedRotations + 3) / 4;
+}
+
+// The constants' bytes for their bone channels: four binary32 a rotation,
+// three a translation or a scale.
+static inline uint64_t maniClipConstantChannelBytes(uint64_t rotations, uint64_t channels)
+{
+    return 16 * rotations + 12 * (channels - rotations);
 }
 
 // The byte offset, in a kind's clip ranges, of the minimum (extent 0) or
