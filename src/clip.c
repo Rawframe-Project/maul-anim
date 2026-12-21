@@ -520,45 +520,78 @@ bool maniBoneListed(const maniBoneList* list, uint32_t bone, uint32_t* next)
     return *next < list->count && list->bones[*next] == bone;
 }
 
-// count components of two samples at alpha into a slot from first; a
-// rotation normalized (the builder put consecutive ones in one
-// hemisphere).
-static void LerpInto(const uint8_t* a, const uint8_t* b, float alpha, float* slot, uint32_t first,
-                     uint32_t count)
+// Two samples' vector (three floats) at alpha into a slot from first.
+static inline void LerpVector(const uint8_t* a, const uint8_t* b, float alpha, float* slot,
+                              uint32_t first)
 {
-    float out[4];
-    for (uint32_t k = 0; k < count; ++k)
+    float out[3];
+    for (uint32_t k = 0; k < 3; ++k)
     {
         float va = LoadF32(a + 4 * k);
         float vb = LoadF32(b + 4 * k);
         out[k] = va + (vb - va) * alpha;
     }
-    if (count == 4)
+    maniPoseSlotPut(slot, first, out, 3);
+}
+
+// Two samples' rotation at alpha into a slot from first, normalized (the
+// builder put consecutive ones in one hemisphere).
+static inline void LerpRotation(const uint8_t* a, const uint8_t* b, float alpha, float* slot,
+                                uint32_t first)
+{
+    float out[4];
+    for (uint32_t k = 0; k < 4; ++k)
     {
-        maniCodecNormalize(out);
+        float va = LoadF32(a + 4 * k);
+        float vb = LoadF32(b + 4 * k);
+        out[k] = va + (vb - va) * alpha;
     }
-    maniPoseSlotPut(slot, first, out, count);
+    maniCodecNormalize(out);
+    maniPoseSlotPut(slot, first, out, 4);
 }
 
 // A bone's channels at a pair into its pose slot, the samples' pointers
-// moved past its track's floats; the rest where the track has none.
-static void FullChannels(uint32_t mask, const uint8_t** a, const uint8_t** b,
-                         const maniClipPair* pair, float* slot, const maniSkeleton* skeleton,
-                         uint32_t bone, bool identity)
+// moved past its track's floats; the rest where the track has none. Each
+// channel is written out with its own count: in one loop over the three,
+// compilers unroll the components only while the body is small, and a
+// pose sampled without that takes three times the instructions.
+static void FullChannels(uint32_t mask, const uint8_t** a, const uint8_t** b, float alpha,
+                         float* slot, const maniSkeleton* skeleton, uint32_t bone, bool identity)
 {
-    float alpha = pair->alpha;
-    static const uint32_t kCounts[3] = {3, 4, 3};
-    for (uint32_t c = 0; c < 3; ++c)
+    const uint8_t* sa = *a;
+    const uint8_t* sb = *b;
+    if ((mask & 1u) != 0)
     {
-        if (((mask >> c) & 1u) == 0)
-        {
-            maniSlotRest(slot, skeleton, bone, c, identity);
-            continue;
-        }
-        LerpInto(*a, *b, alpha, slot, maniChannelFirst(c), kCounts[c]);
-        *a += 4 * kCounts[c];
-        *b += 4 * kCounts[c];
+        LerpVector(sa, sb, alpha, slot, maniChannelFirst(0));
+        sa += 12;
+        sb += 12;
     }
+    else
+    {
+        maniSlotRest(slot, skeleton, bone, 0, identity);
+    }
+    if ((mask & 2u) != 0)
+    {
+        LerpRotation(sa, sb, alpha, slot, maniChannelFirst(1));
+        sa += 16;
+        sb += 16;
+    }
+    else
+    {
+        maniSlotRest(slot, skeleton, bone, 1, identity);
+    }
+    if ((mask & 4u) != 0)
+    {
+        LerpVector(sa, sb, alpha, slot, maniChannelFirst(2));
+        sa += 12;
+        sb += 12;
+    }
+    else
+    {
+        maniSlotRest(slot, skeleton, bone, 2, identity);
+    }
+    *a = sa;
+    *b = sb;
 }
 
 // The full-precision samples of a pair into the pose: every bone (or the
@@ -583,6 +616,7 @@ static void SampleFull(const maniClip* clip, const maniSkeleton* skeleton, const
     uint32_t trackCount = clip->trackCount;
     uint32_t bones = clip->skeletonBoneCount;
     bool additive = clip->additive != maniAdditiveNone;
+    float alpha = pair->alpha;
     uint32_t track = 0;
     uint32_t next = 0;
     for (uint32_t bone = 0; bone < bones; ++bone)
@@ -598,7 +632,7 @@ static void SampleFull(const maniClip* clip, const maniSkeleton* skeleton, const
             b += skip;
             continue;
         }
-        FullChannels(mask, &a, &b, pair, maniPoseSlot(locals, bone), skeleton, bone, additive);
+        FullChannels(mask, &a, &b, alpha, maniPoseSlot(locals, bone), skeleton, bone, additive);
     }
     maniPoseMarkStale(pose);
 }
