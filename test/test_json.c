@@ -5,8 +5,9 @@
 // both formats, binary32 written shortest against another,
 // whole numbers, the grammar's refusals with their offsets, every proper
 // prefix of a document refused, the layout of values, lookups where names
-// repeat, escapes, depth and allocation failure. Run as test_json --seed
-// <file> it writes the fuzz target's seed.
+// repeat, escapes, every byte in a string, depth, texts of thousands of
+// values and allocation failure. Run as test_json --seed <file> it writes
+// the fuzz target's seed.
 
 // The seed writer uses fopen, which the Microsoft C library deprecates;
 // the request comes before any header that reaches the C library.
@@ -24,6 +25,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const maniAllocator kDefault = {0};
@@ -403,6 +405,162 @@ static void TestAllocationFailure(void)
     CHECK(r.result == mani_errorCapacity && json.values == NULL, "no memory");
 }
 
+// A host's allocator that refuses past a number of blocks and keeps each
+// live block's size.
+typedef struct Blocks
+{
+    uint32_t left;
+    uint32_t live;
+    uint32_t made;
+    bool wrongSize;
+} Blocks;
+
+static void* CountedAlloc(size_t size, size_t alignment, void* context)
+{
+    Blocks* b = context;
+    // The size sits in 16 bytes before the block, which keep its alignment.
+    uint8_t* memory = b->left == 0 || alignment > 16 ? NULL : malloc(size + 16);
+    if (memory == NULL)
+    {
+        return NULL;
+    }
+    memcpy(memory, &size, sizeof size);
+    --b->left;
+    ++b->live;
+    ++b->made;
+    return memory + 16;
+}
+
+static void CountedFree(void* memory, size_t size, size_t alignment, void* context)
+{
+    (void)alignment;
+    Blocks* b = context;
+    size_t made = 0;
+    memcpy(&made, (uint8_t*)memory - 16, sizeof made);
+    b->wrongSize = b->wrongSize || made != size;
+    --b->live;
+    free((uint8_t*)memory - 16);
+}
+
+// A string of 24 bytes with one byte of each value at each place in turn:
+// read, refused or ended as that byte alone decides, wherever it falls in
+// the words the reader steps by.
+static void TestEveryByteInAString(void)
+{
+    enum
+    {
+        kLength = 24,
+    };
+    size_t wrong = 0;
+    for (uint32_t place = 0; place < kLength; ++place)
+    {
+        for (uint32_t byte = 0; byte < 256; ++byte)
+        {
+            uint8_t text[kLength + 2];
+            memset(text, 'a', sizeof text);
+            text[0] = '"';
+            text[kLength + 1] = '"';
+            text[1 + place] = (uint8_t)byte;
+            maniJsonReason reason = maniJsonReasonNone;
+            size_t offset = 1 + place;
+            if (byte < 0x20)
+            {
+                reason = maniJsonReasonControl;
+            }
+            else if (byte >= 0x80)
+            {
+                reason = maniJsonReasonUtf8;
+            }
+            else if (byte == '"')
+            {
+                // The string ends here and more text follows.
+                reason = maniJsonReasonSyntax;
+                ++offset;
+            }
+            else if (byte == '\\')
+            {
+                // Before an 'a' no escape; before the closing quote an
+                // escaped quote, and the string never ends.
+                reason = place + 1 < kLength ? maniJsonReasonEscape : maniJsonReasonSyntax;
+                offset = place + 1 < kLength ? offset : sizeof text;
+            }
+            maniJson json;
+            maniJsonResult r = maniReadJson(&kDefault, text, sizeof text, &json);
+            bool right =
+                reason == maniJsonReasonNone
+                    ? r.result == mani_success && json.count == 1 &&
+                          json.values[0].length == kLength && json.values[0].escaped == 0
+                    : r.result == mani_errorFormat && r.reason == reason && r.offset == offset;
+            wrong += right ? 0 : 1;
+            maniReleaseJson(&kDefault, &json);
+        }
+    }
+    CHECK(wrong == 0, "every byte at every place");
+}
+
+// {"k":[[0],[1],...,[9],[0],...]}: thousands of values, every one checked
+// against the text's layout, with memory refused at each block in turn.
+static void TestManyValues(void)
+{
+    enum
+    {
+        kPairs = 6000,
+    };
+    size_t size = 6 + 4 * (size_t)kPairs - 1 + 2;
+    char* text = malloc(size);
+    if (text == NULL)
+    {
+        CHECK(false, "the text's memory");
+        return;
+    }
+    memcpy(text, "{\"k\":[", 6);
+    for (size_t i = 0; i < kPairs; ++i)
+    {
+        const char pair[4] = {'[', (char)('0' + i % 10), ']', ','};
+        memcpy(text + 6 + 4 * i, pair, i + 1 < kPairs ? 4 : 3);
+    }
+    memcpy(text + size - 2, "]}", 2);
+    Blocks blocks = {.left = UINT32_MAX};
+    const maniAllocator counted = {CountedAlloc, CountedFree, &blocks};
+    maniJson json;
+    maniJsonResult r = maniReadJson(&counted, (const uint8_t*)text, size, &json);
+    CHECK(r.result == mani_success && json.count == 3 + 2 * kPairs, "every value");
+    size_t wrong = 0;
+    for (uint32_t i = 0; r.result == mani_success && i < kPairs; ++i)
+    {
+        const maniJsonValue* array = &json.values[3 + 2 * i];
+        const maniJsonValue* number = array + 1;
+        wrong += array->kind == maniJsonArray && array->start == 6 + 4 * i && array->length == 3 &&
+                         array->count == 1 && array->next == 5 + 2 * i &&
+                         number->kind == maniJsonNumber && number->start == 7 + 4 * i &&
+                         number->length == 1 && number->next == 5 + 2 * i
+                     ? 0
+                     : 1;
+    }
+    CHECK(wrong == 0, "each in its place");
+    CHECK(r.result == mani_success && json.values[2].count == kPairs &&
+              json.values[2].next == json.count && json.values[0].next == json.count,
+          "the containers closed over them");
+    maniReleaseJson(&counted, &json);
+    CHECK(blocks.live == 0 && !blocks.wrongSize, "released at the size asked");
+    uint32_t made = blocks.made;
+    CHECK(made > 1, "the array grew");
+    for (uint32_t k = 0; k < made; ++k)
+    {
+        blocks.left = k;
+        r = maniReadJson(&counted, (const uint8_t*)text, size, &json);
+        CHECK(r.result == mani_errorCapacity && json.values == NULL && blocks.live == 0,
+              "memory refused, nothing kept");
+    }
+    blocks.left = UINT32_MAX;
+    text[size - 1] = ']';
+    r = maniReadJson(&counted, (const uint8_t*)text, size, &json);
+    CHECK(r.result == mani_errorFormat && r.reason == maniJsonReasonSyntax &&
+              r.offset == size - 1 && json.values == NULL && blocks.live == 0 && !blocks.wrongSize,
+          "refused at the end, nothing kept");
+    free(text);
+}
+
 static int WriteSeed(const char* path)
 {
     FILE* out = fopen(path, "wb");
@@ -432,5 +590,7 @@ int main(int argc, char** argv)
     TestScalarsAndSpace();
     TestDepth();
     TestAllocationFailure();
+    TestEveryByteInAString();
+    TestManyValues();
     return s_failures == 0 ? 0 : 1;
 }
