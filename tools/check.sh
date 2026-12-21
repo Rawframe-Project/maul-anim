@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Sirac Ozmen
 #
-# The checks, in three tiers. Each tier includes the one before it.
+# The checks, in four tiers. Each tier includes the one before it.
 #
+#   tools/check.sh quick     what the pre-push hook runs: the source rules,
+#                            the documentation checks and the formatting of
+#                            the files changed against origin/main. Builds
+#                            nothing.
 #   tools/check.sh changed   the files changed against origin/main: the
 #                            source rules, formatting, the documentation
 #                            checks, clang-tidy in Release and in Debug on
@@ -12,7 +16,7 @@
 #                            the whole suite or the suites the changes
 #                            reach, and the fuzz seeds against the suites
 #                            that write them when the changes reach them.
-#                            Under two minutes; run it before every push.
+#                            Under two minutes.
 #   tools/check.sh pr        what the pull request check runs on this
 #                            machine: every check, the generated files,
 #                            the documentation site, clang-tidy, the
@@ -36,9 +40,9 @@ set -euo pipefail
 
 tier=${1:-changed}
 case "$tier" in
-changed | pr | full) ;;
+quick | changed | pr | full) ;;
 *)
-    echo "usage: tools/check.sh [changed|pr|full]" >&2
+    echo "usage: tools/check.sh [quick|changed|pr|full]" >&2
     exit 2
     ;;
 esac
@@ -136,7 +140,7 @@ tidy() { # files
     done
 }
 
-if [ "$tier" = changed ]; then
+if [ "$tier" = quick ] || [ "$tier" = changed ]; then
     base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
     mapfile -t changed < <({
         git diff --name-only "$base"
@@ -154,6 +158,7 @@ if [ "$tier" = changed ]; then
         step "clang-format on ${#present[@]} changed files"
         clang-format --dry-run -Werror "${present[@]}"
     fi
+    [ "$tier" = changed ] || exit 0
     # The pr tier's set, git ls-files 'src/*.c', narrowed to the changed
     # files still present; all of it when a header under src/ or include/
     # changed, since its findings show only through the sources that

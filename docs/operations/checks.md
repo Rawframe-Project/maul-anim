@@ -4,15 +4,16 @@ What verifies a change, locally and in CI, and the time each may take.
 
 ## Locally
 
-`tools/check.sh` runs the checks in three tiers; each includes the one before it. Its builds are the CI cells' presets from `CMakePresets.json`, and it runs in the organization's CI image as it is.
+`tools/check.sh` runs the checks in four tiers; each includes the one before it. Its builds are the CI cells' presets from `CMakePresets.json`, and it runs in the organization's CI image as it is.
 
 | Tier | Runs | Budget |
 |---|---|---|
-| `changed` | The source, module, length, API documentation and snippet rules, test hygiene, the organization's documentation check, `clang-format` on the changed C files, clang-tidy in Release and in Debug on the changed `src/*.c` files, and the `linux-clang-20-asan` preset (assertions on): the suites of the changed test files, or every suite when library code, a header or the build changed. | under 2 minutes |
+| `quick` | The source, module, length, API documentation and snippet rules, test hygiene, the organization's documentation check, and `clang-format` on the changed C files. Builds nothing. | under 1 minute |
+| `changed` | Also clang-tidy in Release and in Debug on the changed `src/*.c` files, and the `linux-clang-20-asan` preset (assertions on): the suites of the changed test files, or every suite when library code, a header or the build changed. | under 2 minutes |
 | `pr` | Every rule on every file, the generated files against their generators, the documentation site, clang-tidy in Release and in Debug, the `linux-clang-20-asan` and `linux-gcc-14` presets, the nightly's differential tools built (the `linux-differential` preset), and 10 seconds of fuzzing per target. | under 10 minutes |
 | `full` | Also ThreadSanitizer, the shared library with the package test, Clang Release, the runtime's size against its budget and its allocator symbols, and 60 seconds per fuzz target. | under 20 minutes |
 
-Run `changed` before every push. On the shared development machine, run `pr` and `full` through the workspace's heavy-job wrapper. Builds go to `out/<preset>` and the other trees to `out/check-*`, each with its log beside it.
+The pre-push hook runs `quick` before every push (once per checkout: `git config core.hooksPath tools/hooks`), and CI builds and tests what was pushed. Before pushing a change, build it and run the suites it reaches, by label. On the shared development machine, run `pr` and `full` through the workspace's heavy-job wrapper. Builds go to `out/<preset>` and the other trees to `out/check-*`, each with its log beside it.
 
 ## In CI
 
