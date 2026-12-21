@@ -8,7 +8,7 @@
 # on a seed whose bytes differ, a seed no line writes and a file a line
 # writes that is not committed, so a seed a format change left behind
 # fails its pull request instead of feeding the fuzzers files that no
-# longer open. A container's writer version (bytes 16 to 23 of a file
+# longer open. A container's writer version (bytes 16 to 21 of a file
 # that starts with "MANI") is left out of the comparison: a release
 # changes it in every file the suites write. Only a checkpoint's restore
 # reads it, and fuzz_checkpoint writes the current version into the
@@ -27,7 +27,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEEDS = os.path.join(ROOT, "test", "seeds")
 LIST = os.path.join(ROOT, "tools", "seeds.txt")
-VERSION = slice(16, 24)
+VERSION = slice(16, 22)
 
 
 def lines():
