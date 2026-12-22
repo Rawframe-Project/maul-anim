@@ -47,13 +47,32 @@ Where the targets stand, measured on main by the programs named, on an AMD Ryzen
 | CCD and FABRIK | Godot's chain solvers | 17,533 and 17,363 (2,584 and 2,894 ns) a solve of 3 bones, 16 iterations at most | none run | not measured ([#35](https://github.com/Rawframe-Project/maul-anim/issues/35)) | `ik_differential`, loops 6 and 7 |
 | Motion matching search | Holden's search | | | an exact k-d tree with his picks: 1.1 to 16.5 times fewer instructions than his bounds over runs from about 20,000 frames up, up to 27% more at 5,000 frames with 45 features ([motion-matching.md](motion-matching.md#the-search)) | `bench/bench_match.c` |
 | Spring bones | Godot's spring bone simulator | | | not measured ([#34](https://github.com/Rawframe-Project/maul-anim/issues/34)) | none yet |
-| Draco and meshopt decoding | Google's and meshoptimizer's scalar decoders | | | not measured ([#36](https://github.com/Rawframe-Project/maul-anim/issues/36)) | none yet |
+| Draco and meshopt decoding | Google's and meshoptimizer's scalar decoders | 22 to 147 instructions a decoded byte for Draco, 5 to 15 for meshopt's streams, 5 to 36 for its filters ([below](#mesh-codecs)) | 23 to 143; 4 to 15; 1 to 9 | results the same. Met for Draco's sequential coding and meshopt's attributes of version 1 and indices. Not met for Draco's edgebreaker (1.03 to 1.12 times), meshopt's attributes of version 0 (1.01) and triangles (1.29 to 1.61) ([#337](https://github.com/Rawframe-Project/maul-anim/issues/337)), nor the filters (1.27 to 11.7) ([#336](https://github.com/Rawframe-Project/maul-anim/issues/336)) | `mesh_codec_differential` |
 | Opening glTF | cgltf's `cgltf_parse`, `cgltf_load_buffers` and `cgltf_validate` | 3.75 million instructions (234 µs) for Khronos's BrainStem (3.2 MB); 1.66 million (14.7 µs a file) for the nine fixtures of `test/data/gltf` both open (45 KB) | 6.92 million (563 µs); 1.73 million (14.0 µs a file) | met: 0.54 of cgltf's instructions for the character, 0.42 of its time; 0.96 of its instructions for the small files, at 1.05 times its time | `gltf_differential`, sides 0 and 1 |
 | Opening FBX | ufbx's `ufbx_load_memory`, the comparison's options | 252 million instructions (23 ms) for ozz-animation's Quaternius `ual.fbx` (20.6 MB); 1,605 million (118 µs a file) for the 677 files of ufbx's corpus both open (36.1 MB) | 1,223 million (95 ms); 2,113 million (189 µs a file) | met: 0.21 and 0.76 of ufbx's instructions. `maniOpenFbx` checks every record, token and length but decodes no array until asked; ufbx builds the whole scene, so this is the cost of opening, not of a whole import | `fbx_differential --open`, sides 0 and 1 |
 
 ozz-animation's IK jobs work on model matrices and return corrections, where `maniPose_SolveTwoBone` and `maniPose_SolveAim` start from the pose's locals and write them back; so ozz's whole cost to a host that holds the same locals is the chain's model pass with ozz's affine maths, the job, and the corrections multiplied into the locals. Its jobs alone take 706 and 309 instructions a solve (`ik_differential`, loops 1 and 4). `maniPose_SolveTwoBones` takes 1,298 instructions a chain in calls of four (`ik_differential`, loop 8), 1.3 times ozz's whole cost, in less time: 99 against 124 ns, the medians of the rounds above, and faster in every round.
 
 The differentials in `tools/` time both sides on the same data ([development.md](../operations/development.md#differentials)); the benchmark program in `bench/` times the library's own hot paths on fixed scenes, with their instruction counts ([development.md](../operations/development.md#benchmarks)).
+
+### Mesh codecs
+
+`mesh_codec_differential` encodes a surface of 131,072 triangles with the references' encoders (positions, normals, texture coordinates, joints and weights for Draco; 16 bytes a vertex and 4 an index for meshopt) and decodes it with both sides, whose results are the same. Its triangles come row by row, and once more in meshoptimizer's vertex cache order, as an exporter leaves them. Google's Draco and meshoptimizer's scalar code are built for the library's instruction set (`-mavx2 -mfma` here) and with its math flags, so both sides give the compiler the same to work with. Instructions are cachegrind's, the difference of two runs, on the 9950X; the rates are the medians of 5 rounds of 10 decodes a side, pinned to one CPU at a load average of 8 to 23, so they only indicate.
+
+| Stream | Decoded bytes | Instructions a byte | Reference's | Ratio | MB/s | Reference's |
+|---|---|---|---|---|---|---|
+| Draco edgebreaker, speed 5 | 5,259,272 | 86.7 | 77.5 | 1.12 | 170 | 183 |
+| Draco edgebreaker, speed 0 | 5,259,272 | 147.5 | 143.0 | 1.03 | 107 | 119 |
+| Draco sequential, speed 5 | 5,271,608 | 22.2 | 23.3 | 0.95 | 625 | 619 |
+| meshopt attributes, version 0 | 1,056,784 | 15.4 | 15.3 | 1.01 | 1,418 | 1,546 |
+| meshopt attributes, version 1 | 1,056,784 | 10.4 | 10.6 | 0.98 | 1,817 | 2,230 |
+| meshopt triangles, row by row | 1,572,864 | 8.1 | 6.3 | 1.29 | 3,738 | 4,562 |
+| meshopt triangles, cache order | 1,572,864 | 6.7 | 4.2 | 1.61 | 4,292 | 6,833 |
+| meshopt indices | 1,572,864 | 4.8 | 4.8 | 1.00 | 4,688 | 4,353 |
+| octahedral filter | 264,196 | 18.3 | 3.5 | 5.17 | 473 | 2,936 |
+| quaternion filter | 528,392 | 11.4 | 8.9 | 1.27 | 1,294 | 2,980 |
+| exponential filter | 792,588 | 5.3 | 1.3 | 4.02 | 5,933 | 32,089 |
+| color filter | 264,196 | 35.8 | 3.0 | 11.73 | 764 | 6,723 |
 
 ## Graph overhead
 
