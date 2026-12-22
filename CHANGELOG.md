@@ -16,9 +16,9 @@ No API, file format or pose changes in this release.
   ozz-animation's Quaternius clips (Clang 20, x86-64), with the same
   bits
   ([#332](https://github.com/Rawframe-Project/maul-anim/pull/332)).
-- glTF files open faster, small ones most of all: 1.66 million
-  instructions for nine small test files together against 2.35 million
-  in 0.11.0, and 3.75 against 5.41 million for a 3.2 MB character. The
+- glTF files open in about 30% fewer instructions: 1.66 million for nine
+  small test files together against 2.35 million in 0.11.0, and 3.75
+  against 5.41 million for a 3.2 MB character. The
   reader now goes over the JSON once, so a malformed file can take
   memory before its fault is found, and gives it back; if that memory
   is refused first, the open returns `mani_errorCapacity` where it
