@@ -23,6 +23,14 @@
 #include <stdint.h>
 #include <string.h>
 
+// The triangle loop is compiled for each index width, which a compiler
+// left to choose shares once it grows.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define MANI_ALWAYS_INLINE __forceinline
+#else
+#define MANI_ALWAYS_INLINE inline __attribute__((always_inline))
+#endif
+
 #define GROUP     16u
 #define MAX_BLOCK 256u
 
@@ -135,7 +143,7 @@ MANI_NODISCARD static bool Bytes(Reader* r, uint32_t groups, const int* lengths,
 
 static uint32_t Unzigzag(uint32_t v, uint32_t mask)
 {
-    return ((v & 1u) != 0 ? ~(v >> 1) : (v >> 1)) & mask;
+    return ((v >> 1) ^ (0u - (v & 1u))) & mask;
 }
 
 // A channel's 4 byte positions turned from deltas into values, written
@@ -335,34 +343,38 @@ static inline void Put(uint8_t* out, uint32_t stride, size_t i, uint32_t v)
 
 // The triangle decoder's state: the FIFOs with how many entries each has
 // had written (64 bits, never wrapping), next and last. Entry k of 16
-// (0 the most recent) has been written when k is below the count.
+// (0 the most recent) has been written when k is below the count. The
+// FIFOs' entries are arrays of their own and every step is inlined, so
+// the rest of the state stays in registers.
 typedef struct Triangles
 {
-    uint32_t edges[16][2];
-    uint32_t vertices[16];
+    uint32_t (*edges)[2];
+    uint32_t* vertices;
     uint64_t edgeAt;
     uint64_t vertexAt;
     uint32_t next;
     uint32_t last;
 } Triangles;
 
-static void PushEdge(Triangles* t, uint32_t a, uint32_t b)
+static MANI_ALWAYS_INLINE void PushEdge(Triangles* t, uint32_t a, uint32_t b)
 {
     t->edges[t->edgeAt & 15u][0] = a;
     t->edges[t->edgeAt & 15u][1] = b;
     t->edgeAt += 1u;
 }
 
-static void PushVertex(Triangles* t, uint32_t v)
+static MANI_ALWAYS_INLINE void PushVertex(Triangles* t, uint32_t v)
 {
     t->vertices[t->vertexAt & 15u] = v;
     t->vertexAt += 1u;
 }
 
-// Vertex FIFO entry k (0 the most recent).
-MANI_NODISCARD static bool Vertex(const Triangles* t, uint32_t k, uint32_t* out)
+// Vertex FIFO entry k (0 the most recent); full when both FIFOs are,
+// which leaves none unwritten.
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool Vertex(const Triangles* t, uint32_t k, bool full,
+                                                     uint32_t* out)
 {
-    if (k >= t->vertexAt)
+    if (!full && k >= t->vertexAt)
     {
         return false;
     }
@@ -371,7 +383,7 @@ MANI_NODISCARD static bool Vertex(const Triangles* t, uint32_t k, uint32_t* out)
 }
 
 // An index as a zigzag delta from last.
-MANI_NODISCARD static inline bool Index(Reader* r, Triangles* t, uint32_t* out)
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool Index(Reader* r, Triangles* t, uint32_t* out)
 {
     uint32_t v = 0;
     if (!Leb(r, &v))
@@ -385,12 +397,13 @@ MANI_NODISCARD static inline bool Index(Reader* r, Triangles* t, uint32_t* out)
 
 // A code 0xXY with X below 0xf: an edge from the FIFO and a third index.
 // Y below 0xd, the common codes, takes no branch on the data: the vertex
-// FIFO's next slot is written each time and kept only for a new index,
-// that slot being entry 15, which no code reads (13 at most). Once both
+// FIFO's free slot takes next each time, where the read finds it for a new
+// index, and is kept only then: it is entry 15 otherwise, which no code
+// reads (13 at most). Once both
 // FIFOs are full (16 written each), no entry a code names (edge 14,
 // vertex 12 at most) can be unwritten, so full skips the checks.
-MANI_NODISCARD static inline bool EdgeCode(Reader* r, Triangles* t, uint8_t code, bool full,
-                                           uint32_t* tri)
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool EdgeCode(Reader* r, Triangles* t, uint8_t code,
+                                                       bool full, uint32_t* tri)
 {
     uint32_t x = code >> 4;
     uint32_t y = code & 15u;
@@ -410,10 +423,9 @@ MANI_NODISCARD static inline bool EdgeCode(Reader* r, Triangles* t, uint8_t code
             return false;
         }
         uint32_t fresh = y == 0u ? 1u : 0u;
-        uint32_t old = t->vertices[(t->vertexAt - 1u - y) & 15u];
-        c = fresh != 0u ? t->next : old;
+        t->vertices[t->vertexAt & 15u] = t->next;
+        c = t->vertices[(t->vertexAt - 1u - y + fresh) & 15u];
         t->next += fresh;
-        t->vertices[t->vertexAt & 15u] = c;
         t->vertexAt += fresh;
     }
     else
@@ -439,20 +451,21 @@ MANI_NODISCARD static inline bool EdgeCode(Reader* r, Triangles* t, uint8_t code
 
 // An index of a code 0xfY or 0xfe/0xff by its nibble: 0 the next new
 // index, 0xf (explicit codes only) an encoded one, else the vertex FIFO.
-MANI_NODISCARD static bool Third(Reader* r, Triangles* t, uint32_t nibble, uint32_t* out)
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool Third(Reader* r, Triangles* t, uint32_t nibble,
+                                                    bool full, uint32_t* out)
 {
     if (nibble == 0u)
     {
         *out = t->next++;
         return true;
     }
-    return nibble == 0xFu ? Index(r, t, out) : Vertex(t, nibble - 1u, out);
+    return nibble == 0xFu ? Index(r, t, out) : Vertex(t, nibble - 1u, full, out);
 }
 
 // A code 0xfY (Y below 0xe, through the table) or 0xfe/0xff (a byte of
 // data, 0 restarting next).
-MANI_NODISCARD static bool FreeCode(Reader* r, Triangles* t, uint8_t code, const uint8_t* table,
-                                    uint32_t* tri)
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool
+FreeCode(Reader* r, Triangles* t, uint8_t code, bool full, const uint8_t* table, uint32_t* tri)
 {
     uint32_t zw = 0;
     if (code < 0xFEu)
@@ -476,7 +489,7 @@ MANI_NODISCARD static bool FreeCode(Reader* r, Triangles* t, uint8_t code, const
     uint32_t a = 0;
     bool ok = code == 0xFFu ? Index(r, t, &a) : (a = t->next++, true);
     // The FIFO is read before any of the three is pushed.
-    ok = ok && Third(r, t, z, &tri[1]) && Third(r, t, w, &tri[2]);
+    ok = ok && Third(r, t, z, full, &tri[1]) && Third(r, t, w, full, &tri[2]);
     if (!ok)
     {
         return false;
@@ -497,8 +510,33 @@ MANI_NODISCARD static bool FreeCode(Reader* r, Triangles* t, uint8_t code, const
     return true;
 }
 
-MANI_NODISCARD static inline bool TriangleList(uint8_t* out, uint32_t count, uint32_t stride,
-                                               const uint8_t* in, size_t size)
+// What Codes returns for a stream the specification calls invalid.
+#define MALFORMED SIZE_MAX
+
+// Codes from i on, each a triangle: until both FIFOs are full, or with
+// full, to the end. Returns the first code left.
+static MANI_ALWAYS_INLINE size_t Codes(Reader* r, Triangles* t, const uint8_t* codes, size_t count,
+                                       size_t i, bool full, const uint8_t* table, uint8_t* out,
+                                       uint32_t stride)
+{
+    for (; i < count && (full || t->edgeAt < 16u || t->vertexAt < 16u); ++i)
+    {
+        uint8_t code = codes[i];
+        uint32_t tri[3];
+        if (!(code < 0xF0u ? EdgeCode(r, t, code, full, tri)
+                           : FreeCode(r, t, code, full, table, tri)))
+        {
+            return MALFORMED;
+        }
+        Put(out, stride, 3u * i, tri[0]);
+        Put(out, stride, 3u * i + 1u, tri[1]);
+        Put(out, stride, 3u * i + 2u, tri[2]);
+    }
+    return i;
+}
+
+MANI_NODISCARD static MANI_ALWAYS_INLINE bool
+TriangleList(uint8_t* out, uint32_t count, uint32_t stride, const uint8_t* in, size_t size)
 {
     size_t codes = count / 3u;
     if (in[0] != 0xE1u || size < 1u + codes + 16u)
@@ -511,27 +549,13 @@ MANI_NODISCARD static inline bool TriangleList(uint8_t* out, uint32_t count, uin
     {
         ok = (table[k] >> 4) != 0xFu && (table[k] & 15u) != 0xFu;
     }
-    Triangles t = {.edgeAt = 0};
+    uint32_t edges[16][2] = {{0}};
+    uint32_t vertices[16] = {0};
+    Triangles t = {.edges = edges, .vertices = vertices};
     Reader r = {in + 1u + codes, table};
-    size_t i = 0;
-    // Two passes of one loop: until both FIFOs are full, then the rest.
-    for (uint32_t pass = 0; pass < 2u; ++pass)
-    {
-        bool full = pass == 1u;
-        for (; i < codes && ok && (full || t.edgeAt < 16u || t.vertexAt < 16u); ++i)
-        {
-            uint8_t code = in[1u + i];
-            uint32_t tri[3] = {0, 0, 0};
-            ok = code < 0xF0u ? EdgeCode(&r, &t, code, full, tri)
-                              : FreeCode(&r, &t, code, table, tri);
-            if (ok)
-            {
-                Put(out, stride, 3u * i, tri[0]);
-                Put(out, stride, 3u * i + 1u, tri[1]);
-                Put(out, stride, 3u * i + 2u, tri[2]);
-            }
-        }
-    }
+    size_t start = ok ? Codes(&r, &t, in + 1u, codes, 0, false, table, out, stride) : 0;
+    ok = ok && start != MALFORMED;
+    ok = ok && Codes(&r, &t, in + 1u, codes, start, true, table, out, stride) == codes;
     return ok && r.at == r.end;
 }
 
@@ -584,47 +608,33 @@ bool maniMeshoptDecode(uint8_t* out, uint32_t count, uint32_t stride, maniMeshop
     }
 }
 
+// The filters have no branch in an element, so a compiler can run several
+// elements at once; their operations and order are the specification's.
+
 // round(v) (halfway away from zero) as an integer within low and high,
-// 0 for NaN: invalid input gives an unspecified value, never an
-// out-of-range conversion. The bounds are integers, so clamping first
-// gives the same value; within them (65,535 at most) the conversion
-// truncates exactly and v less its truncation, f, is exact.
-static int32_t Rounded(float v, float low, float high)
+// integers of at most 65,535; 0 for NaN: invalid input gives an
+// unspecified value, never an out-of-range conversion. Adding the float
+// below a half, not a half, keeps a value just under one from rounding up.
+static inline int32_t Rounded(float v, float low, float high)
 {
-    if (v >= low && v <= high)
-    {
-        // f + f is exact and below 2 in magnitude: it truncates to the
-        // step away from zero exactly when f is half a unit or more.
-        int32_t t = (int32_t)v;
-        float f = v - (float)t;
-        return t + (int32_t)(f + f);
-    }
-    return v > high ? (int32_t)high : (v < low ? (int32_t)low : 0);
+    const float belowHalf = 0x1.fffffep-2f;
+    float within = v < low ? low : v;
+    within = within > high ? high : within;
+    within = within == within ? within : 0.0f;
+    return (int32_t)(within + copysignf(belowHalf, within));
 }
 
-// Rounded within -most and most, its range tested once.
-static int32_t RoundedSigned(float v, float most)
-{
-    if (fabsf(v) <= most)
-    {
-        int32_t t = (int32_t)v;
-        float f = v - (float)t;
-        return t + (int32_t)(f + f);
-    }
-    return v > most ? (int32_t)most : (v < -most ? -(int32_t)most : 0);
-}
-
-static int32_t Signed(const uint8_t* p, uint32_t bytes)
+static inline int32_t Signed(const uint8_t* p, uint32_t bytes)
 {
     return bytes == 1u ? (int32_t)(int8_t)p[0] : (int32_t)(int16_t)maniLoadU16(p);
 }
 
-static uint32_t Unsigned(const uint8_t* p, uint32_t bytes)
+static inline uint32_t Unsigned(const uint8_t* p, uint32_t bytes)
 {
     return bytes == 1u ? p[0] : maniLoadU16(p);
 }
 
-static void Store(uint8_t* p, uint32_t bytes, int32_t v)
+static inline void Store(uint8_t* p, uint32_t bytes, int32_t v)
 {
     if (bytes == 1u)
     {
@@ -650,85 +660,106 @@ static inline void Octahedral(uint8_t* e, uint32_t bytes)
     x /= len;
     y /= len;
     z /= len;
-    Store(e, bytes, RoundedSigned(x * most, most));
-    Store(e + bytes, bytes, RoundedSigned(y * most, most));
-    Store(e + 2u * bytes, bytes, RoundedSigned(z * most, most));
+    Store(e, bytes, Rounded(x * most, -most, most));
+    Store(e + bytes, bytes, Rounded(y * most, -most, most));
+    Store(e + 2u * bytes, bytes, Rounded(z * most, -most, most));
 }
 
-static int32_t Load16(const uint8_t* p)
-{
-    return (int32_t)(int16_t)maniLoadU16(p);
-}
-
-static void Store16(uint8_t* p, float v)
-{
-    maniStoreU16(p, (uint16_t)RoundedSigned(v * 32767.0f, 32767.0f));
-}
-
-static void Quaternion(uint8_t* e)
+static inline void Quaternion(uint8_t* e)
 {
     // 1 / sqrt(2) rounded to binary32.
     const float range = 0x1.6a09e6p-1f;
-    int32_t s = Load16(e + 6);
+    const float most = 32767.0f;
+    int32_t s = Signed(e + 6, 2u);
     float one = (float)(s | 3);
-    float x = (float)Load16(e) / one * range;
-    float y = (float)Load16(e + 2) / one * range;
-    float z = (float)Load16(e + 4) / one * range;
+    float x = (float)Signed(e, 2u) / one * range;
+    float y = (float)Signed(e + 2, 2u) / one * range;
+    float z = (float)Signed(e + 4, 2u) / one * range;
     float ww = 1.0f - x * x - y * y - z * z;
     float w = sqrtf(ww > 0.0f ? ww : 0.0f);
-    // The three after the largest component, then it in its place.
-    uint32_t most = (uint32_t)s & 3u;
-    Store16(e + 2u * ((most + 1u) & 3u), x);
-    Store16(e + 2u * ((most + 2u) & 3u), y);
-    Store16(e + 2u * ((most + 3u) & 3u), z);
-    Store16(e + 2u * most, w);
+    // The three after the largest component, then it in its place: the
+    // four as one word, turned by the largest's place.
+    uint64_t word = (uint64_t)(uint16_t)Rounded(w * most, -most, most) |
+                    (uint64_t)(uint16_t)Rounded(x * most, -most, most) << 16 |
+                    (uint64_t)(uint16_t)Rounded(y * most, -most, most) << 32 |
+                    (uint64_t)(uint16_t)Rounded(z * most, -most, most) << 48;
+    uint32_t turn = 16u * ((uint32_t)s & 3u);
+    maniStoreU64(e, word << turn | word >> ((64u - turn) & 63u));
 }
 
-static void Exponential(uint8_t* e)
+#define EXPONENTIAL_BLOCK 64u
+
+// A block of elements in place: a constant count and arrays of its own,
+// which every compiler turns into vectors.
+static void ExponentialBlock(uint32_t* words)
 {
-    uint32_t v = maniLoadU32(e);
-    int32_t ex = (int32_t)((v >> 24) ^ 0x80u) - 0x80;
-    int32_t m = (int32_t)((v & 0xFFFFFFu) ^ 0x800000u) - 0x800000;
-    // m times 2^ex: from its bits when 2^ex is normal, which rounds the
-    // product once as ldexpf does.
-    float f = 0.0f;
-    if (ex >= -126)
+    float values[EXPONENTIAL_BLOCK];
+    for (uint32_t k = 0; k < EXPONENTIAL_BLOCK; ++k)
     {
+        uint32_t v = words[k];
+        int32_t ex = (int32_t)((v >> 24) ^ 0x80u) - 0x80;
+        int32_t m = (int32_t)((v & 0xFFFFFFu) ^ 0x800000u) - 0x800000;
+        // m times 2^ex, 2^ex from its bits (below 2^-126 a subnormal's,
+        // exact for the two there are), which rounds the product once as
+        // ldexpf does.
         uint32_t power = (uint32_t)(ex + 127) << 23;
+        power = ex == -127 ? 0x400000u : power;
+        power = ex == -128 ? 0x200000u : power;
         float scale = 0.0f;
         memcpy(&scale, &power, sizeof scale);
-        f = (float)m * scale;
+        values[k] = (float)m * scale;
     }
-    else
+    memcpy(words, values, sizeof values);
+}
+
+// size bytes of elements of 4 bytes.
+static void Exponential(uint8_t* data, size_t size)
+{
+    uint32_t words[EXPONENTIAL_BLOCK] = {0};
+    size_t at = 0;
+    for (; size - at >= sizeof words; at += sizeof words)
     {
-        f = ldexpf((float)m, ex);
+        for (uint32_t k = 0; k < EXPONENTIAL_BLOCK; ++k)
+        {
+            words[k] = maniLoadU32(data + at + 4u * k);
+        }
+        ExponentialBlock(words);
+        for (uint32_t k = 0; k < EXPONENTIAL_BLOCK; ++k)
+        {
+            maniStoreU32(data + at + 4u * k, words[k]);
+        }
     }
-    uint32_t bits = 0;
-    memcpy(&bits, &f, sizeof bits);
-    maniStoreU32(e, bits);
+    size_t left = (size - at) / 4u;
+    for (size_t k = 0; k < left; ++k)
+    {
+        words[k] = maniLoadU32(data + at + 4u * k);
+    }
+    ExponentialBlock(words);
+    for (size_t k = 0; k < left; ++k)
+    {
+        maniStoreU32(data + at + 4u * k, words[k]);
+    }
 }
 
 static inline void Color(uint8_t* e, uint32_t bytes)
 {
     float most = bytes == 1u ? 255.0f : 65535.0f;
     uint32_t alpha = Unsigned(e + 3u * bytes, bytes);
-    uint32_t msb = 0;
-    while (msb < 16u && (alpha >> (msb + 1u)) != 0u)
-    {
-        msb += 1u;
-    }
-    int32_t as = alpha == 0u ? 0 : (int32_t)((1u << (msb + 1u)) - 1u);
+    // Every bit up to alpha's highest.
+    uint32_t as = alpha | alpha >> 1;
+    as |= as >> 2;
+    as |= as >> 4;
+    as |= as >> 8;
     int32_t y = (int32_t)Unsigned(e, bytes);
     int32_t co = Signed(e + bytes, bytes);
     int32_t cg = Signed(e + 2u * bytes, bytes);
-    int32_t a = (int32_t)alpha & (as >> 1);
+    int32_t a = (int32_t)(alpha & (as >> 1));
     a = (a << 1) | (a & 1);
-    float ss = most / (float)as;
-    const int32_t values[4] = {y + co - cg, y + cg, y - co - cg, a};
-    for (uint32_t k = 0; k < 4u; ++k)
-    {
-        Store(e + k * bytes, bytes, Rounded((float)values[k] * ss, 0.0f, most));
-    }
+    float ss = most / (float)(int32_t)as;
+    Store(e, bytes, Rounded((float)(y + co - cg) * ss, 0.0f, most));
+    Store(e + bytes, bytes, Rounded((float)(y + cg) * ss, 0.0f, most));
+    Store(e + 2u * bytes, bytes, Rounded((float)(y - co - cg) * ss, 0.0f, most));
+    Store(e + 3u * bytes, bytes, Rounded((float)a * ss, 0.0f, most));
 }
 
 void maniMeshoptApplyFilter(uint8_t* data, uint32_t count, uint32_t stride,
@@ -741,37 +772,45 @@ void maniMeshoptApplyFilter(uint8_t* data, uint32_t count, uint32_t stride,
         (filter == maniMeshoptExponential
              ? stride % 4u == 0
              : (filter == maniMeshoptQuaternion ? stride == 8u : stride == 4u || stride == 8u)));
-    // A loop a filter, each with its widths constant.
-    for (uint32_t i = 0; filter == maniMeshoptOctahedral && i < count; ++i)
+    // A loop a filter and width, each with its stride constant.
+    size_t size = (size_t)count * stride;
+    if (filter == maniMeshoptOctahedral && stride == 4u)
     {
-        uint8_t* e = data + (size_t)i * stride;
-        if (stride == 4u)
+        for (size_t k = 0; k < size; k += 4u)
         {
-            Octahedral(e, 1u);
-        }
-        else
-        {
-            Octahedral(e, 2u);
+            Octahedral(data + k, 1u);
         }
     }
-    for (uint32_t i = 0; filter == maniMeshoptQuaternion && i < count; ++i)
+    else if (filter == maniMeshoptOctahedral)
     {
-        Quaternion(data + (size_t)i * stride);
-    }
-    for (size_t k = 0; filter == maniMeshoptExponential && k < (size_t)count * stride; k += 4u)
-    {
-        Exponential(data + k);
-    }
-    for (uint32_t i = 0; filter == maniMeshoptColor && i < count; ++i)
-    {
-        uint8_t* e = data + (size_t)i * stride;
-        if (stride == 4u)
+        for (size_t k = 0; k < size; k += 8u)
         {
-            Color(e, 1u);
+            Octahedral(data + k, 2u);
         }
-        else
+    }
+    else if (filter == maniMeshoptQuaternion)
+    {
+        for (size_t k = 0; k < size; k += 8u)
         {
-            Color(e, 2u);
+            Quaternion(data + k);
+        }
+    }
+    else if (filter == maniMeshoptExponential)
+    {
+        Exponential(data, size);
+    }
+    else if (filter == maniMeshoptColor && stride == 4u)
+    {
+        for (size_t k = 0; k < size; k += 4u)
+        {
+            Color(data + k, 1u);
+        }
+    }
+    else if (filter == maniMeshoptColor)
+    {
+        for (size_t k = 0; k < size; k += 8u)
+        {
+            Color(data + k, 2u);
         }
     }
 }

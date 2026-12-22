@@ -64,8 +64,9 @@ jobs:
             --expect out/ufbx/fbx_fixture_expect.h test/data/fbx/*.fbx
           python3 tools/fbx_fixtures.py --compare out/ufbx/fbx_fixture_expect.h test/fbx_fixture_expect.h
 
-  # ACL, ozz-animation, Draco, meshoptimizer and Godot, in one Release build: the times are
-  # printed, and the other libraries are built as they ship.
+  # ACL, ozz-animation, Draco, meshoptimizer and Godot, in one Release
+  # build: the times are printed. Godot is its official binary; the other
+  # libraries are built with this one's instruction set and math flags.
   differentials:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
