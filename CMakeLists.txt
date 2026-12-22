@@ -596,6 +596,15 @@ if(MAUL_ANIM_DIFFERENTIAL)
     add_executable(retarget_godot tools/retarget_godot.c)
     target_link_libraries(retarget_godot PRIVATE maul-anim)
     maul_apply_flags(retarget_godot)
+    # The Godot differential of the chain solvers, against Godot's CCDIK3D
+    # and FABRIK3D.
+    add_executable(chain_godot tools/chain_godot.c)
+    target_include_directories(chain_godot PRIVATE ${PROJECT_SOURCE_DIR}/bench)
+    if(NOT WIN32 AND NOT APPLE)
+        target_compile_definitions(chain_godot PRIVATE _POSIX_C_SOURCE=200809L)
+    endif()
+    target_link_libraries(chain_godot PRIVATE maul-anim)
+    maul_apply_flags(chain_godot)
 endif()
 
 # The benchmarks build their scenes with the builders.

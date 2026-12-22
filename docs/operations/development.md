@@ -24,7 +24,7 @@ The organization's CI image, `ghcr.io/rawframe-project/ci-cpp`, has everything b
 - `clang-format` at the version CI pins: `pip install clang-format==22.1.5`.
 - Python 3 for the checks, the generators and the documentation site (`pip install markdown==3.6` for the site).
 - shellcheck for the shell scripts in `tools/`; without it the source check says so and skips them, except in CI.
-- For the differentials only: a C++17 compiler and network access (CMake fetches ufbx, ACL, RTM and ozz-animation at pinned commits), and Godot 4.7.2 for the retargeting comparison.
+- For the differentials only: a C++17 compiler and network access (CMake fetches ufbx, cgltf, ACL, RTM, ozz-animation, Draco and meshoptimizer at pinned commits), and Godot 4.7.2 for the retargeting and chain solver comparisons.
 
 ## Presets
 
@@ -94,6 +94,7 @@ Programs built with `-DMAUL_ANIM_DIFFERENTIAL=ON` compare the library with other
 | `ik_differential` | ozz-animation's two-bone and aim jobs: results, then instructions and time against the jobs alone and their whole cost to a host; Maul Anim's CCD and FABRIK timed alone | 100,000 random chains |
 | `mesh_codec_differential` | Google's Draco and meshoptimizer's scalar decoders: results, then the time and instructions of a decode for each codec, mode and filter | a surface of 131,072 triangles encoded by the references' encoders; or Draco streams given as files, such as `test/data/draco/*.drc` |
 | `retarget_godot` with `tools/retarget_godot.gd` | Godot 4.7.2's RetargetModifier3D, run headless | 500 random poses of two humanoids |
+| `chain_godot` with `tools/chain_godot.gd` | Godot 4.7.2's CCDIK3D and FABRIK3D, run headless: where the joints or the ends land, and the time a solve. Its `pack` writes the package Godot's release template runs, the build a game ships with | 256 random chains, of 3 and of 8 bones |
 
 Each timing program takes a last argument that runs one side alone (`acl_differential`'s loop, `ozz_differential`'s side, `ik_differential`'s only, `fbx_differential --open`'s side, `gltf_differential`'s side, `mesh_codec_differential`'s side and case), so a side's user instructions a call are the difference of two runs with different repetitions under `perf stat -e instructions:u`, which the machine's load does not change; [size-and-performance.md](../internals/size-and-performance.md#speed) gives the counts and how they were taken. `tools/ozz_runtime_size.sh <ozz source>` measures ozz-animation's runtime at the commit the differentials pin, the size the core is held to.
 
