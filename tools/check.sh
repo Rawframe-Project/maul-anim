@@ -238,7 +238,7 @@ preset linux-gcc-14
 step "the nightly's differential tools build"
 cmake --preset linux-differential >"$out/linux-differential.log"
 cmake --build --preset linux-differential -j "$jobs" --target fbx_differential gltf_differential \
-    acl_differential ozz_differential ik_differential mesh_codec_differential retarget_godot \
+    acl_differential ozz_differential ik_differential mesh_codec_differential retarget_godot chain_godot \
     >>"$out/linux-differential.log"
 
 fuzz_seconds=10

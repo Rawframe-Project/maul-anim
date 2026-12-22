@@ -44,7 +44,7 @@ Where the targets stand, measured on main by the programs named, on an AMD Ryzen
 | Model pass | ozz-animation's `LocalToModelJob` | 4,340 (154 ns, 147 to 199) | 5,238 (231 ns, 223 to 260) | met: 0.83 of ozz's instructions and 0.67 of its time ([#41](https://github.com/Rawframe-Project/maul-anim/issues/41)) | `ozz_differential`, sides 3 and 2 |
 | Two-bone IK | ozz-animation's `IKTwoBoneJob`, its whole cost to a host | 1,298 (99 ns, 94 to 109) a chain in `maniPose_SolveTwoBones`, four a call; 2,237 (250 ns) a single solve | 975 (124 ns, 121 to 128) | met on time: 0.80 of ozz's time in the batch, at 1.3 times its instructions ([#42](https://github.com/Rawframe-Project/maul-anim/issues/42)) | `ik_differential`, loops 8, 0 and 2 |
 | Aim IK | ozz-animation's `IKAimJob`, its whole cost to a host | 1,216 (76 ns, 75 to 77) an aim in `maniPose_SolveAims`, four a call; 1,954 (196 ns) a single solve | 570 (72 ns, 72 to 76) | not met: 1.06 of ozz's time in the batch, at 2.1 times its instructions ([#295](https://github.com/Rawframe-Project/maul-anim/issues/295)) | `ik_differential`, loops 9, 3 and 5 |
-| CCD and FABRIK | Godot's chain solvers | 17,533 and 17,363 (2,584 and 2,894 ns) a solve of 3 bones, 16 iterations at most | none run | not measured ([#35](https://github.com/Rawframe-Project/maul-anim/issues/35)) | `ik_differential`, loops 6 and 7 |
+| CCD and FABRIK | Godot 4.7.2's `CCDIK3D` and `FABRIK3D` in its release template, their modifier's own cost taken off | CCD 12,801 (1,827 ns) a solve of 3 bones and 103,879 (13.2 µs) of 8, FABRIK 8,877 (1,131 ns) and 17,972 (2,036 ns), 16 iterations at most | CCD 31,914 (3.7 µs) and 394,894 (45.7 µs), FABRIK 21,084 (2.3 µs) and 27,448 (3.3 µs) | met: 0.40 and 0.26 of Godot's instructions for CCD, 0.42 and 0.65 for FABRIK ([below](#chain-solvers)) | `chain_godot`; `ik_differential`, loops 6 and 7, times other chains |
 | Motion matching search | Holden's search | | | an exact k-d tree with his picks: 1.1 to 16.5 times fewer instructions than his bounds over runs from about 20,000 frames up, up to 27% more at 5,000 frames with 45 features ([motion-matching.md](motion-matching.md#the-search)) | `bench/bench_match.c` |
 | Spring bones | Godot's spring bone simulator | | | not measured ([#34](https://github.com/Rawframe-Project/maul-anim/issues/34)) | none yet |
 | Draco and meshopt decoding | Google's and meshoptimizer's scalar decoders | 22 to 147 instructions a decoded byte for Draco, 5 to 15 for meshopt's streams, 5 to 36 for its filters ([below](#mesh-codecs)) | 23 to 143; 4 to 15; 1 to 9 | results the same. Met for Draco's sequential coding and meshopt's attributes of version 1 and indices. Not met for Draco's edgebreaker (1.03 to 1.12 times), meshopt's attributes of version 0 (1.01) and triangles (1.29 to 1.61) ([#337](https://github.com/Rawframe-Project/maul-anim/issues/337)), nor the filters (1.27 to 11.7) ([#336](https://github.com/Rawframe-Project/maul-anim/issues/336)) | `mesh_codec_differential` |
@@ -73,6 +73,23 @@ The differentials in `tools/` time both sides on the same data ([development.md]
 | quaternion filter | 528,392 | 11.4 | 8.9 | 1.27 | 1,294 | 2,980 |
 | exponential filter | 792,588 | 5.3 | 1.3 | 4.02 | 5,933 | 32,089 |
 | color filter | 264,196 | 35.8 | 3.0 | 11.73 | 764 | 6,723 |
+
+### Chain solvers
+
+`chain_godot` gives 256 random bent chains with goals in reach to `maniPose_SolveCcd` and `maniPose_SolveFabrik` and to Godot 4.7.2's `CCDIK3D` and `FABRIK3D`, from the same poses, with a tolerance of 1 mm, 16 iterations at most and no limits. FABRIK is one method on both sides and puts the joints in the same places: within 0.4 µm on chains of 3 bones, and within 0.17 mm on 8, where Godot's end rests that far from the goal because it rebuilds the joints from rotations each iteration. The CCDs differ: an iteration of Godot's sweeps once from each joint out to the end, the library's once from the end's parent to the root. Both reach 248 of the 256 goals with 3 bones; with 8 the library reaches 120 and Godot 67.
+
+| Solver, bones | Maul Anim | Without AVX2 | Godot | Godot's modifier alone |
+|---|---|---|---|---|
+| CCD, 3 | 12,801 (1,827 ns) | 16,140 (1,948 ns) | 40,155 (4,461 ns) | 8,241 (777 ns) |
+| FABRIK, 3 | 8,877 (1,131 ns) | 10,966 (1,214 ns) | 29,325 (3,068 ns) | 8,241 (777 ns) |
+| CCD, 8 | 103,879 (13,177 ns) | 135,259 (15,764 ns) | 418,155 (47,780 ns) | 23,261 (2,062 ns) |
+| FABRIK, 8 | 17,972 (2,036 ns) | 22,715 (2,521 ns) | 50,709 (5,344 ns) | 23,261 (2,062 ns) |
+
+Maul Anim's figures are the whole call with the chain set back to its rest. Godot's are a skeleton's update with every chain in one modifier, divided by the chains; its last column is the same update with no iteration, which reads the pose, finds the targets and writes the joints back, and the table above takes it off.
+
+Godot is the project's official release template, the build a game ships with: `-O3 -msse4.2`, without `DEBUG_ENABLED`'s checks. It cannot be rebuilt here for AVX2, so the third column builds the library without it to set beside Godot's; the library still takes 0.34 to 0.83 of its instructions. The editor binary (`-O2`, with those checks), which the nightly runs, puts every joint in the same place and takes more: 124,443 instructions for a CCD of 3 bones, 89,056 of them the modifier's own.
+
+Instructions are cachegrind's, the difference of two runs, on the 9950X; times are the medians of 5 rounds (3 without AVX2), pinned to one CPU at a load average of 4 to 18, so they only indicate.
 
 ## Graph overhead
 

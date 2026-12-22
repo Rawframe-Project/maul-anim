@@ -87,7 +87,7 @@ jobs:
           cmake --preset linux-differential
           cmake --build --preset linux-differential -j 4 \
             --target acl_differential ozz_differential ik_differential mesh_codec_differential \
-                     retarget_godot
+                     retarget_godot chain_godot
       - name: Compression against ACL
         run: |
           f=out/linux-differential/_deps/ozz-src/media/fbx/quaternius/ual.fbx
@@ -124,6 +124,24 @@ jobs:
           timeout 300 "out/$GODOT" --headless --path out/godot-project --script retarget_godot.gd \
             -- "$PWD/out/in.txt" "$PWD/out/out.txt"
           out/linux-differential/retarget_godot check out/in.txt out/out.txt
+      - name: CCD and FABRIK against Godot
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out/godot-project
+          printf 'config_version=5\n' > out/godot-project/project.godot
+          cp tools/chain_godot.gd out/godot-project/
+          for bones in 3 8; do
+            out/linux-differential/chain_godot write "$PWD/out/chains.txt" 256 "$bones"
+            for solver in ccd fabrik; do
+              timeout 120 "out/$GODOT" --headless --path out/godot-project --script chain_godot.gd \
+                -- "$PWD/out/chains.txt" "$PWD/out/places.txt" "$solver" 200
+              out/linux-differential/chain_godot check out/chains.txt out/places.txt "$solver"
+              out/linux-differential/chain_godot time out/chains.txt 200 "$solver"
+            done
+            # The modifier's own cost, which the times above include.
+            timeout 120 "out/$GODOT" --headless --path out/godot-project --script chain_godot.gd \
+              -- "$PWD/out/chains.txt" "$PWD/out/places.txt" none 200
+          done
 
   # The fuzz targets, one per test/fuzz_*.c.
   fuzz-targets:
