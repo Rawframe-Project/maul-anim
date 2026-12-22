@@ -10,9 +10,10 @@
 // specification's stricter rules (channel mode bytes, the triangle code
 // table, FIFO entries never written, LEB128 lengths); the filters within
 // one unit of meshoptimizer's output (exponential exactly), by the
-// specification's formulas on hand cases, and their bits pinned. Run as
-// test_gltf_meshopt --seed <file>... it writes fuzz_meshopt's seeds, a
-// stream a file in fixture order behind its 5-byte prefix.
+// specification's formulas on hand cases, every exponent and every alpha,
+// the same for an element alone as among others, and their bits pinned.
+// Run as test_gltf_meshopt --seed <file>... it writes fuzz_meshopt's
+// seeds, a stream a file in fixture order behind its 5-byte prefix.
 
 // The seed writer uses fopen, which the Microsoft C library deprecates;
 // the request comes before any header that reaches the C library.
@@ -23,6 +24,7 @@
 #include "gltf_meshopt_fixtures.h"
 #include "test_harness.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -264,6 +266,101 @@ static void TestFilterCases(void)
     CHECK(c[0] == 200 && c[1] == 200 && c[2] == 200 && c[3] == 255, "a grey");
 }
 
+// An element's result does not depend on how many are filtered with it.
+static void TestFilterCounts(void)
+{
+    for (size_t k = 0; k < sizeof kMeshoptFilterFixtures / sizeof kMeshoptFilterFixtures[0]; ++k)
+    {
+        const MeshoptFilterFixture* f = &kMeshoptFilterFixtures[k];
+        size_t bytes = (size_t)f->count * f->stride;
+        memcpy(s_stream, f->in, bytes);
+        for (uint32_t i = 0; i < f->count; ++i)
+        {
+            maniMeshoptApplyFilter(s_stream + (size_t)i * f->stride, 1, f->stride,
+                                   (maniMeshoptFilter)f->filter);
+        }
+        size_t wrong = 0;
+        for (uint32_t count = 0; count <= f->count; ++count)
+        {
+            size_t filtered = (size_t)count * f->stride;
+            memcpy(s_out, f->in, bytes);
+            maniMeshoptApplyFilter(s_out, count, f->stride, (maniMeshoptFilter)f->filter);
+            wrong += memcmp(s_out, s_stream, filtered) == 0 &&
+                             memcmp(s_out + filtered, f->in + filtered, bytes - filtered) == 0
+                         ? 0
+                         : 1;
+        }
+        CHECK(wrong == 0, "any count filters the same, and no more");
+    }
+}
+
+// Every exponent with mantissas of both signs and all lengths: m times
+// 2^e, exact in binary64, rounded once.
+static void TestEveryExponent(void)
+{
+    static const int32_t kMantissas[] = {0, 1, -1, 5, -0x555555, 0x7FFFFF, -0x800000};
+    enum
+    {
+        kCount = sizeof kMantissas / sizeof kMantissas[0],
+    };
+    size_t wrong = 0;
+    for (int32_t e = -128; e < 128; ++e)
+    {
+        uint8_t data[4 * kCount];
+        for (uint32_t k = 0; k < kCount; ++k)
+        {
+            maniStoreU32(data + 4u * k, (uint32_t)e << 24 | ((uint32_t)kMantissas[k] & 0xFFFFFFu));
+        }
+        maniMeshoptApplyFilter(data, 1, sizeof data, maniMeshoptExponential);
+        for (uint32_t k = 0; k < kCount; ++k)
+        {
+            float expected = (float)ldexp((double)kMantissas[k], e);
+            uint32_t bits = 0;
+            memcpy(&bits, &expected, sizeof bits);
+            wrong += maniLoadU32(data + 4u * k) == bits ? 0 : 1;
+        }
+    }
+    CHECK(wrong == 0, "every exponent");
+}
+
+// Colors at every alpha of 8 bits but 0, whose scale the specification
+// leaves undefined, within a unit of its formulas in binary64.
+static void TestEveryAlpha(void)
+{
+    uint8_t data[4 * 255];
+    for (uint32_t i = 0; i < 255u; ++i)
+    {
+        data[4u * i] = (uint8_t)(i / 2u);
+        data[4u * i + 1u] = (uint8_t)(i % 13u - 6u);
+        data[4u * i + 2u] = (uint8_t)(i % 7u - 3u);
+        data[4u * i + 3u] = (uint8_t)(i + 1u);
+    }
+    uint8_t out[sizeof data];
+    memcpy(out, data, sizeof data);
+    maniMeshoptApplyFilter(out, 255, 4, maniMeshoptColor);
+    size_t wrong = 0;
+    for (uint32_t i = 0; i < 255u; ++i)
+    {
+        int32_t alpha = data[4u * i + 3u];
+        int32_t full = 1;
+        while (full < alpha)
+        {
+            full = 2 * full + 1;
+        }
+        int32_t y = data[4u * i];
+        int32_t co = (int8_t)data[4u * i + 1u];
+        int32_t cg = (int8_t)data[4u * i + 2u];
+        int32_t a = alpha & (full / 2);
+        const int32_t values[4] = {y + co - cg, y + cg, y - co - cg, 2 * a + a % 2};
+        for (uint32_t k = 0; k < 4u; ++k)
+        {
+            double expected = fmin(fmax((double)values[k] * 255.0 / full, 0.0), 255.0);
+            wrong += fabs((double)out[4u * i + k] - expected) <= 1.0 ? 0 : 1;
+        }
+    }
+    CHECK(wrong == 0, "every alpha");
+}
+
 // The fuzzer's prefix for a fixture: mode, stride, count, version 1.
 static int WriteSeeds(int count, char** paths)
 {
@@ -298,5 +395,8 @@ int main(int argc, char** argv)
     TestIndexRules();
     TestFilters();
     TestFilterCases();
+    TestFilterCounts();
+    TestEveryExponent();
+    TestEveryAlpha();
     return s_failures == 0 ? 0 : 1;
 }
