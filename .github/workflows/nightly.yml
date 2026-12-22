@@ -64,7 +64,7 @@ jobs:
             --expect out/ufbx/fbx_fixture_expect.h test/data/fbx/*.fbx
           python3 tools/fbx_fixtures.py --compare out/ufbx/fbx_fixture_expect.h test/fbx_fixture_expect.h
 
-  # ACL, ozz-animation and Godot, in one Release build: the times are
+  # ACL, ozz-animation, Draco, meshoptimizer and Godot, in one Release build: the times are
   # printed, and the other libraries are built as they ship.
   differentials:
     runs-on: ubuntu-24.04
@@ -86,7 +86,8 @@ jobs:
         run: |
           cmake --preset linux-differential
           cmake --build --preset linux-differential -j 4 \
-            --target acl_differential ozz_differential ik_differential retarget_godot
+            --target acl_differential ozz_differential ik_differential mesh_codec_differential \
+                     retarget_godot
       - name: Compression against ACL
         run: |
           f=out/linux-differential/_deps/ozz-src/media/fbx/quaternius/ual.fbx
@@ -100,6 +101,11 @@ jobs:
       - name: IK against ozz-animation
         if: ${{ !cancelled() }}
         run: out/linux-differential/ik_differential 1000000
+      - name: Mesh codecs against Draco and meshoptimizer
+        if: ${{ !cancelled() }}
+        run: |
+          out/linux-differential/mesh_codec_differential 20
+          out/linux-differential/mesh_codec_differential 200 2 all test/data/draco/*.drc
       - name: Fetch Godot
         if: ${{ !cancelled() }}
         timeout-minutes: 10

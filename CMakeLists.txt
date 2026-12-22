@@ -559,6 +559,38 @@ if(MAUL_ANIM_DIFFERENTIAL)
     target_link_libraries(ik_differential PRIVATE maul-anim)
     maul_apply_flags(ik_differential)
     set_source_files_properties(${MAUL_OZZ_IK_SOURCES} PROPERTIES COMPILE_OPTIONS -w)
+    # The mesh codecs' differential: Google's Draco and meshoptimizer,
+    # each built by its own project, meshoptimizer's decoders scalar as
+    # the library's are.
+    FetchContent_Declare(draco GIT_REPOSITORY https://github.com/google/draco.git
+                               GIT_TAG d429de84b52a860705507da0884764c5d8321423
+                               GIT_SUBMODULES "")
+    FetchContent_Declare(meshoptimizer GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+                                       GIT_TAG f0a684f11ead064e176775c9b796f82a55910e92)
+    # Built for the library's instruction set and with its math flags, so
+    # neither side has more to compile with: no contraction (with it,
+    # Draco's normals differ in their last bits on Arm), no errno.
+    set(MAUL_CXX_FLAGS_BEFORE "${CMAKE_CXX_FLAGS}")
+    if(NOT MSVC)
+        list(JOIN MAUL_ARCH_FLAGS " " MAUL_REFERENCE_FLAGS)
+        string(APPEND CMAKE_CXX_FLAGS
+            " -ffp-contract=off -fno-math-errno ${MAUL_REFERENCE_FLAGS}")
+    endif()
+    FetchContent_MakeAvailable(draco meshoptimizer)
+    set(CMAKE_CXX_FLAGS "${MAUL_CXX_FLAGS_BEFORE}")
+    target_compile_definitions(meshoptimizer PRIVATE MESHOPTIMIZER_NO_SIMD)
+    add_executable(mesh_codec_differential tools/mesh_codec_differential.cc)
+    set_target_properties(mesh_codec_differential PROPERTIES CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_include_directories(mesh_codec_differential SYSTEM PRIVATE ${draco_SOURCE_DIR}/src
+        ${draco_BINARY_DIR} ${PROJECT_BINARY_DIR} ${meshoptimizer_SOURCE_DIR}/src)
+    target_include_directories(mesh_codec_differential PRIVATE ${PROJECT_SOURCE_DIR}/src
+                                                               ${PROJECT_SOURCE_DIR}/bench)
+    if(NOT WIN32 AND NOT APPLE)
+        target_compile_definitions(mesh_codec_differential PRIVATE _POSIX_C_SOURCE=200809L)
+    endif()
+    target_link_libraries(mesh_codec_differential PRIVATE maul-anim draco::draco meshoptimizer)
+    maul_apply_flags(mesh_codec_differential)
     # The Godot differential of retargeting: rigs and poses
     # for Godot's RetargetModifier3D, its results checked.
     add_executable(retarget_godot tools/retarget_godot.c)
