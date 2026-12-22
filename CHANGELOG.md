@@ -5,6 +5,15 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.11.1](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.0...v0.11.1) (2026-12-22)
+
+
+### Changed
+
+* **clip:** write each full-precision channel with its own count ([#332](https://github.com/Rawframe-Project/maul-anim/issues/332)) ([ca51f7d](https://github.com/Rawframe-Project/maul-anim/commit/ca51f7dc803c9aa928c5a7aeb41b1fe30a95b33f)), closes [#324](https://github.com/Rawframe-Project/maul-anim/issues/324)
+* **gltf:** decode meshopt filters and triangles without branches ([#342](https://github.com/Rawframe-Project/maul-anim/issues/342)) ([9044ade](https://github.com/Rawframe-Project/maul-anim/commit/9044adecdb13a3c6e487bba6b3a57bef8e0786f0)), closes [#336](https://github.com/Rawframe-Project/maul-anim/issues/336)
+* **gltf:** read JSON in one pass ([#335](https://github.com/Rawframe-Project/maul-anim/issues/335)) ([a050d97](https://github.com/Rawframe-Project/maul-anim/commit/a050d972946792134e37ab14f93e77e76c0d94f1)), closes [#320](https://github.com/Rawframe-Project/maul-anim/issues/320)
+
 ## [0.11.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.10.0...v0.11.0) (2026-12-05)
 
 ### Added
