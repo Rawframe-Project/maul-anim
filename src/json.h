@@ -55,6 +55,8 @@ typedef struct maniJson
     const uint8_t* text;
     maniJsonValue* values;
     uint32_t count;
+    // The values the allocation holds, count or more.
+    uint32_t capacity;
 } maniJson;
 
 typedef enum maniJsonReason

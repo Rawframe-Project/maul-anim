@@ -207,7 +207,7 @@ clip_plan: allocator bytes clip_codec clip_file clip_view vecmath
 clip_search: allocator bytes clip_codec clip_file clip_plan clip_shell clip_view pose_memory
 decimal: bytes
 decimal_format: decimal
-json: allocator decimal text
+json: allocator decimal fpenv invariant text
 gltf_property: json
 gltf_document: arena gltf_property hierarchy json names
 gltf: allocator arena builder bytes fpenv gltf_animation gltf_buffer gltf_compression gltf_document gltf_layout gltf_names gltf_node gltf_property host_code json
