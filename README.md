@@ -1,77 +1,112 @@
-# Maul Anim
+<h1 align="center">Maul Anim</h1>
 
-Skeletal animation in C: sampling, blending, graphs, motion matching, IK, retargeting and skinning, with glTF and FBX import.
+<p align="center"><b>Character animation in C, the same to the last bit on every machine.</b><br>
+Clips, graphs, motion matching, inverse kinematics, retargeting and skinning, with glTF and FBX import.<br>
+No dependencies. No allocation at run time. MIT.</p>
 
-[![CI](https://github.com/Rawframe-Project/maul-anim/actions/workflows/ci.yml/badge.svg)](https://github.com/Rawframe-Project/maul-anim/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/Rawframe-Project/maul-anim)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Rawframe-Project/maul-anim)](https://github.com/Rawframe-Project/maul-anim/releases)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Rawframe-Project/maul-anim/badge)](https://scorecard.dev/viewer/?uri=github.com/Rawframe-Project/maul-anim)
+<p align="center">
+<a href="https://github.com/Rawframe-Project/maul-anim/actions/workflows/ci.yml"><img src="https://github.com/Rawframe-Project/maul-anim/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/Rawframe-Project/maul-anim/releases"><img src="https://img.shields.io/github/v/release/Rawframe-Project/maul-anim?color=ff7a1a" alt="Release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/Rawframe-Project/maul-anim?color=565d65" alt="License: MIT"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/Rawframe-Project/maul-anim"><img src="https://api.scorecard.dev/projects/github.com/Rawframe-Project/maul-anim/badge" alt="OpenSSF Scorecard"></a>
+</p>
 
-A game character needs more than playing a clip. Clips are blended by speed and direction, switched by state machines, eased across jumps, layered with additive motion, bent by IK so feet meet the ground, shared between rigs of other proportions, and imported from the files artists export. Maul Anim does all of that in one dependency-free library:
+<p align="center"><img src="docs/media/run.webp" width="100%" alt="A crash test dummy with its skeleton drawn over it walks across broken concrete slabs and breaks into a run. Three bars at the left show how much of the pose comes from the walk, the jog and the sprint."></p>
 
-- **Clips and poses**: skeletons, poses in local and model space, clips sampled at the same cost at any time, a forward cursor, and compression to ACL's sizes within an error measured on the skeleton.
-- **Blending and graphs**: per-bone masks, additive layers, blend spaces, state machines, one-shots, sync by phase or markers, inertialization and dead blending, events and root motion, built once and shared by any number of characters.
-- **Motion matching**: an exact search over a motion database, and learned motion matching with an in-library trainer.
-- **IK and secondary motion**: two-bone, aim and look-at, CCD and FABRIK chains with joint limits, full-body solvers, spring bones as VRM defines them, and the seam to any physics engine for ragdolls.
-- **Retargeting and mirroring** between rigs with different rests and proportions.
-- **Skinning**: linear, dual quaternion, blended and centers of rotation, morph targets, palettes for GPUs.
-- **Import**: glTF 2.0 (meshopt and Draco compression, VRM spring bones, OMI physics) and FBX, binary and ASCII.
+<p align="center"><b>Clips go in, one pose comes out, and it fits the world.</b></p>
 
-Results are the same bits on every platform, compiler and SIMD backend, so servers, clients and replays agree. The runtime allocates nothing and starts no thread: assets are views over the program's bytes, and per-character state lives in the program's memory. The offline side (builders, importers, the compressor) can be left out of a shipping build.
+<p align="center"><a href="docs/user/getting-started.md">Get started</a> · <a href="docs/user/graphs.md">Animation graphs</a> · <a href="https://rawframe-project.github.io/maul-anim/">Documentation</a> · <a href="https://rawframe-project.github.io/maul-anim/api.html">API reference</a></p>
+
+Maul Anim read a walk, a jog and a sprint from glTF files. One graph blends them by speed, keeps the strides in step and sets the feet on the slabs. The program gave it the speed and the height of the ground, and got back the bones drawn in white. POSE is a hash of every bone in every frame so far. The dummy, the floor and the light are drawn in Blender; the flat figure further down is drawn by a small script.
+
+## See it move
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/feet.webp" width="100%" alt="The same steps twice, close to the ground. With the clips alone the shoes sink into the concrete slabs. Placed and locked, they stand on them."><br><b>Feet that stand.</b> Set on the ground the program names, and held there.</td>
+<td width="50%"><img src="docs/media/look.webp" width="100%" alt="A lamp moves around a standing dummy. Its back, neck and head turn to follow it."><br><b>Eyes on a target.</b> Back, neck and head share the turn.</td>
+</tr>
+<tr>
+<td><img src="docs/media/bodies.webp" width="100%" alt="A short and broad dummy, a middle one and one with long legs walk side by side with the same movement."><br><b>One walk, three bodies.</b> Each keeps its own bones and its own stride. Retargeting alone does not set the feet; foot placement does.</td>
+<td><img src="docs/media/blend.webp" width="100%" alt="Three dummies move in place: a walk at the left, a sprint at the right, and between them one that changes from the first to the second and back."><br><b>Blending.</b> Any pose between two clips.</td>
+</tr>
+<tr>
+<td><img src="docs/media/flat.webp" width="100%" alt="A flat cut-out runner with its bones drawn over it goes from a walk to a run, reaches for a hanging lantern, closes its hand on it and carries it on."><br><b>2D characters.</b> Flat parts hang from the bones, and a track in a clip swaps the open hand for a closed one.</td>
+<td><img src="docs/media/springs.webp" width="100%" alt="The same flat runner twice. With the clip alone its scarf stays stiff; with spring bones it swings behind the run."><br><b>Spring bones.</b> Scarves, hair and tails follow the motion.</td>
+</tr>
+</table>
+
+There is no separate 2D skeleton: [a 2D character](docs/user/2d-characters.md) is a skeleton whose bones lie in one plane, so blending, inverse kinematics and spring bones work on it as they are. Its rig comes from glTF, FBX or the program's own code; Spine's files are not read.
+
+## Feet that stand
+
+The clips were made for a flat floor. On the slabs their feet go up to 34 cm into the concrete, and slide up to 10 cm while they stand. Two nodes of the graph change that: one sets each foot on its ground and lowers the hips to reach, the other holds a standing foot where it landed. On the slabs the feet then go in by 1.4 cm at most, and a standing foot slides less than 0.3 cm.
+
+```json
+{"kind": "footPlacement", "inputs": [0], "pelvis": "pelvis", "drop": 0.35, "tilt": 0.4,
+ "feet": [{"hip": "thigh_l", "knee": "calf_l", "ankle": "foot_l", "ground": "groundL", "normal": "normalL"},
+          {"hip": "thigh_r", "knee": "calf_r", "ankle": "foot_r", "ground": "groundR", "normal": "normalR"}]}
+```
+
+The ground is the program's own: a ray down from each foot, from any physics engine. [Inverse kinematics and physics](docs/user/ik-and-physics.md) has the solvers, from two bones to the whole body, spring bones for hair and tails, and the seam to ragdolls.
+
+## The same pose everywhere
+
+Every result is the same bits on every platform, compiler and vector backend. A server can test a hit against the pose the player saw, a replay needs only the parameters, and a character's whole state saves to bytes and restores. [How determinism works](docs/internals/determinism.md) explains what holds that promise.
+
+## What is inside
+
+- **Clips**: sampled at any time at the same cost, and compressed within an error measured on the skeleton.
+- **Graphs**: blend spaces, state machines, one-shots, masks, additive layers, sync by phase or by markers, events and root motion. Written as JSON or built from structs, and shared by any number of characters.
+- **Motion matching**: an exact search over a database of clips, and learned motion matching with a trainer in the library.
+- **Inverse kinematics**: two-bone, aim, CCD, FABRIK and full-body solvers, foot placement and foot lock.
+- **Retargeting and mirroring**: between rigs of other proportions and rests.
+- **Skinning**: linear, dual quaternion, blended and centers of rotation, morph targets, and palettes for graphics cards.
+- **Import**: glTF 2.0 with meshopt and Draco compression, VRM spring bones and physics bodies, and FBX, binary and ASCII.
+- **Careful with files**: every file is checked before it is used, and a bad one is refused with a reason.
 
 ## Quick start
 
-It builds with CMake 3.25 or newer and GCC 14 or newer, Clang 19 or newer, or Apple Clang. Ubuntu 24.04's default compiler is GCC 13, which the build refuses, so there install GCC 14, with Git and CMake, and tell CMake to use it:
-
-```sh
-sudo apt install git cmake gcc-14
-export CC=gcc-14
-```
-
-Then, on Linux and macOS:
+You need CMake 3.25 and a C23 compiler: GCC 14, Clang 19 or newer, Apple Clang, or `clang-cl` on Windows. Your own code can be C17 or C++17.
 
 ```sh
 git clone https://github.com/Rawframe-Project/maul-anim.git
 cd maul-anim
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build
+cmake --install build --prefix /path/to/prefix
 ```
 
-A `build/` that GCC 13 already configured keeps that compiler and fails again ("GCC 14 or newer is required"). Remove it and configure again, with `CC` exported as above, then carry on with the rest of the block from `cmake --build build`:
+On Windows, add `-T ClangCL` to the first `cmake` line and `--config Release` to the other two. Visual Studio needs its component "C++ Clang tools for Windows" for that.
 
-```sh
-rm -rf build && cmake -B build -DCMAKE_BUILD_TYPE=Release
-```
-
-On Windows the library builds with `clang-cl`, and on the web with Emscripten; [Getting started](docs/user/getting-started.md) lists what each needs.
-
-Install it with `cmake --install build --prefix <prefix>` and use it from CMake:
+On Ubuntu 24.04, whose default compiler is older, install `gcc-14` and add `-DCMAKE_C_COMPILER=gcc-14` to the first `cmake` line, in a fresh build directory. Then, in your project:
 
 ```cmake
 find_package(maul-anim REQUIRED CONFIG)
 target_link_libraries(game PRIVATE maul-anim::maul-anim)
 ```
 
-or through pkg-config as `maul-anim`. On x86-64 the default build uses AVX2 and FMA; a program calls `maniCheckCpu` once before anything else, or the library is configured with `-DMAUL_ANIM_SIMD=scalar` to run on any CPU with the same results. [Getting started](docs/user/getting-started.md) covers the options and the model the API follows.
+`pkg-config maul-anim` works too.
 
-## Platforms
+**Platforms:** Linux on x86-64 and arm64, macOS, Windows, and the web through Emscripten. x86-64 builds use AVX2 and FMA: a program calls `maniCheckCpu` first, and `-DMAUL_ANIM_SIMD=scalar` builds for older processors, with the same results.
 
-Linux on x86-64 and arm64 with GCC 14 or Clang 19 and newer, macOS with Apple Clang, Windows with `clang-cl`, and WebAssembly with Emscripten; CI builds and tests each. The public headers are C17 and C++17, so any C or C++ program can include them.
+## What to know first
 
-## Documentation
+- **Below 1.0.** A minor release may change the API, the results or the file formats; the [changelog](CHANGELOG.md) says which. Files are built again from their sources.
+- **It is a library, not an editor.** Clips come from the tools artists already use, graphs from JSON or from code.
+- **Memory and threads are the program's.** The runtime allocates nothing and starts no thread. The importers, builders and the compressor can be left out of a shipping build.
+- **Size and speed** are measured against ACL, ozz-animation and others, with the targets that are not met yet, on the [size and performance page](docs/internals/size-and-performance.md).
 
-- [The documentation site](https://rawframe-project.github.io/maul-anim/), with the API reference generated from the headers.
-- [User documentation](docs/README.md): one page per part of the library.
-- [How it works](docs/internals/overview.md) and [how to develop it](docs/operations/development.md).
-- [Changelog](CHANGELOG.md).
+## Learn more
 
-Maul Anim belongs to the Maul family of standalone C libraries, which share one set of conventions.
+[Skeletons and clips](docs/user/skeletons-and-clips.md) · [Importing](docs/user/importing.md) · [Animation graphs](docs/user/graphs.md) · [Motion matching](docs/user/motion-matching.md) · [Retargeting](docs/user/retargeting-and-mirroring.md) · [Skinning](docs/user/skinning.md) · [2D characters](docs/user/2d-characters.md) · [All pages](docs/README.md)
+
+Maul Anim is one of the Maul libraries, standalone C libraries that share one set of conventions. For the ground under the feet there is [Maul3D](https://github.com/Rawframe-Project/maul3d), a physics engine.
 
 ## Contributing
 
-Issues are welcome. Pull requests are accepted for issues a maintainer has approved; see [CONTRIBUTING.md](https://github.com/Rawframe-Project/.github/blob/main/CONTRIBUTING.md). The project is developed with AI coding agents, directed and reviewed by its maintainers; outside contributions follow the [AI policy](https://github.com/Rawframe-Project/.github/blob/main/AI_POLICY.md).
+Bug reports and questions are welcome. Pull requests are accepted for issues a maintainer has approved; see [CONTRIBUTING.md](https://github.com/Rawframe-Project/.github/blob/main/CONTRIBUTING.md). Maul Anim is developed with AI coding agents, directed and reviewed by its maintainers; outside contributions follow the [AI policy](https://github.com/Rawframe-Project/.github/blob/main/AI_POLICY.md).
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The test fixtures under `test/data/` carry their own licenses, named in each folder's `README.md`.
+[MIT](LICENSE). The test files under `test/data/` carry their own licenses, named in each folder's `README.md`. The clips in the pictures come from [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0.
