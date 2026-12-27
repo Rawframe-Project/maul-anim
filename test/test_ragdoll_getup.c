@@ -155,7 +155,7 @@ static void TestSweep(void)
 
 // On its side (turned a quarter about z: the head at -x, the chest
 // facing +z, across the normal): face up by the tie and looking toward
-// the feet, as ALS has it; rolled a little forward, face down and
+// the feet; rolled a little forward, face down and
 // looking where the head lies; a little back, face up again.
 static void TestSide(void)
 {
