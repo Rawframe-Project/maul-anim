@@ -1,8 +1,14 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
 //
 // Google's wrap and canonicalized normal octahedron decoding transforms
 // (d429de8), in its 32-bit wrapping arithmetic.
+//
+// Altered from Draco's wrap and normal octahedron transforms.
+// Theirs: both transforms.
+// Ours: C, and every operation in wrapping 32-bit arithmetic.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco_transform.h"
 

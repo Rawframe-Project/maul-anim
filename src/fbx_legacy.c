@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX files before 6.0, as ufbx reads them. Every top-level
 // Model is an object keyed by its name; a model's Children list names
@@ -8,6 +9,12 @@
 // for the skin and its clusters, which nothing names. A model has no
 // property entries: the last channel driving one of its Lcl properties
 // in file order (any take's, or the model's own) gives its rest value.
+//
+// Altered from ufbx's reader of files before 6.0.
+// Theirs: which nodes are objects, and what a model's channels and links
+// stand for.
+// Ours: the objects and connections in two passes, and the rests.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_legacy.h"
 

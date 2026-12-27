@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // Character space from a frame's Decompressor outputs; see
 // train_kinematics.h. Matrices are column-major, three columns of three.
+//
+// Follows Holden's Motion-Matching (txform.py) in one part.
+// Theirs: a rotation from its two columns, and character space.
+// Ours: scales, and the gradients by hand.
+// Their license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_kinematics.h"
 

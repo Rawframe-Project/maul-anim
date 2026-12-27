@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. (Godot Engine)
 //
 // A 1D space blends the two points either side of the position (clamped
 // to the ends, or wrapped across the seam); a triangulated space the
@@ -10,6 +12,12 @@
 // parameter past the count is none, a weight for an input past the
 // node's is dropped, and a space reads at most the triangles its data
 // words could hold.
+//
+// Triangulated follows Godot's animation_blend_space_2d.cpp in one part.
+// Theirs: outside every triangle, the ends of the nearest edge by the
+// place along it.
+// Ours: the rest.
+// Their license is in LICENSES/MIT-godot.txt.
 
 #include "graph_space.h"
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) Guillaume Blanc (ozz-animation)
 //
 // Aim solves of one pose, four at a time. A group's parent frames are
 // composed on four lanes below the root path its solves share, each
@@ -15,6 +16,13 @@
 // frame take the scalar solve (src/ik_aim.h). Solves are independent (no
 // written bone lies on another solve's root path), so their order never
 // matters and none sees another's corrections.
+//
+// Runs the steps of ik_aim.c, which are altered from ozz-animation's
+// IKAimJob.
+// Theirs: the forward line through an offset point, and the order of the
+// turns.
+// Ours: what ik_aim.c says is ours, and the four lanes.
+// Their license is in LICENSES/MIT-ozz-animation.txt.
 
 #include "fpenv.h"
 #include "ik_aim.h"

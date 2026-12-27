@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX skins' vertex weights, as ufbx reads them: a vertex a
 // control point of the skin's mesh, each cluster's Indexes and Weights
@@ -7,6 +8,12 @@
 // given twice by one cluster summed (ufbx keeps both, so its skinning
 // sum adds them), negative weights refused; SkinningType and the
 // per-vertex blend weights (BlendIndexes, BlendWeights) for the method.
+//
+// Follows ufbx's skin deformers.
+// Theirs: which weights are read and which are skipped, and when a skin's
+// method is blended.
+// Ours: the entries, their order and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "arena.h"
 #include "builder.h"

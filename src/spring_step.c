@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 VRM Consortium (UniVRM)
 //
 // Stepping spring tails and turning joints toward them. A
 // call runs the steps due at the set's rate, each with its inputs (the
@@ -20,6 +21,15 @@
 // next step's placement so the character's motion in the world sways
 // them. The pose's direction and length come from the pose itself, so a
 // joint the animation moves springs toward its animated direction.
+//
+// Follows the pseudocode of the VRMC_springBone 1.0 specification, whose
+// steps UniVRM runs.
+// Theirs: a step's inertia, stiffness and gravity, the length kept, and
+// the push out of each collider with the length kept again.
+// Ours: steps at a fixed rate with inputs between two calls, the
+// character's placement and the external force, the limits' order, and the
+// state in one block.
+// Their license is in LICENSES/MIT-univrm.txt.
 
 #include "bytes.h"
 #include "pose_memory.h"

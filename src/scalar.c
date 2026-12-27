@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND SunPro
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. (fdlibm)
 //
 // Sine and cosine reduce the angle by multiples of pi/2 with pi/2 split in
 // two parts (Cody and Waite), then sum their Taylor series to the 13th and
@@ -10,6 +11,15 @@
 // eight turns and over [0, 1]; one term fewer changes a few of them. Every step is an exactly
 // rounded binary64 operation, so the result is the same everywhere; a NaN result is always the
 // canonical quiet NaN, since NaN payloads differ between platforms.
+//
+// The split constants are fdlibm's (e_rem_pio2.c and e_log.c).
+// Theirs: pi/2 and ln 2 in a head and a tail, and 2 / pi.
+// Ours: the reductions, the series and every function here.
+// Their notice, also in LICENSES/SunPro-fdlibm.txt:
+//
+// Developed at SunSoft, a Sun Microsystems, Inc. business.
+// Permission to use, copy, modify, and distribute this software is freely
+// granted, provided that this notice is preserved.
 
 #include "scalar.h"
 

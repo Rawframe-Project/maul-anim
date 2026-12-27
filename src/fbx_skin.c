@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX skins: a skin's clusters in connection order, each
 // one's linked model a joint found by bone name, its inverse bind the
@@ -8,6 +9,11 @@
 // Transform, the bone's bind world is TransformLink, else its matrix in
 // a bind pose, else its world at rest, and the mesh node's world at rest
 // is taken relative to it.
+//
+// Altered from ufbx's skin clusters.
+// Theirs: where a joint's bind comes from when its matrices are missing.
+// Ours: the joints, the shared inverse binds and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_skin.h"
 

@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2017 Nicholas Frechette & Animation Compression Library contributors (ACL)
 //
 // The shell metric in binary64, so measuring adds no error
 // of its own to what compression made.
+//
+// Altered from ACL's transform error metric.
+// Theirs: the error as the farthest any of three points on the shell
+// moves.
+// Ours: binary64, and the matrices.
+// Their license is in LICENSES/MIT-acl.txt.
 
 #include "clip_shell.h"
 

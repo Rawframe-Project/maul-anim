@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
 //
 // Draco's corner tables: a mesh's corners, each one's vertex
 // and opposite corner, and each vertex's left-most corner; and an
@@ -7,6 +8,11 @@
 // opposites and split vertices. Every walk is bounded and every index
 // checked: an invalid corner or vertex reads as none, never past an
 // array.
+//
+// Altered from Draco's corner_table.
+// Theirs: the steps from a corner to its neighbours.
+// Ours: C, and the bounds.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #ifndef MAUL_ANIM_SRC_GLTF_DRACO_CORNER_H
 #define MAUL_ANIM_SRC_GLTF_DRACO_CORNER_H

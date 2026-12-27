@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 VRM Consortium (UniVRM)
 //
 // Spring motion on the fixture's chain: the steps against a
 // binary64 reference of VRMC_springBone's update, a chain at rest kept,
@@ -9,6 +10,12 @@
 // floor and cones kept (on a mirrored bone too), a turned, moved and
 // scaled character moving alike, gravity in the world; tails between
 // steps kept out of a ball driven into them.
+//
+// The reference follows the pseudocode of the VRMC_springBone 1.0
+// specification, whose steps UniVRM runs.
+// Theirs: a step's inertia, stiffness and gravity, and the length kept.
+// Ours: binary64, and the tests.
+// Their license is in LICENSES/MIT-univrm.txt.
 
 #include "spring_fixture.h"
 #include "spring_view.h"

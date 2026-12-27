@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Zlib
 // Copyright (c) 2026 Sirac Ozmen
+// Author: Samuel R. Buss, sbuss@ucsd.edu. (Inverse Kinematics software)
 //
 // The full-body solve by selectively damped least squares (Buss and
 // Kim, 2005). Columns: three rotation axes (model x, y, z at
@@ -17,6 +18,14 @@
 // The step is taken from the tips up, each bone's turn turning the
 // bones below it; then limits from the top down, a limited bone's
 // change carried to the bones below it.
+//
+// The step follows Buss's code (Jacobian.cpp, CalcDeltaThetasSDLS) as well
+// as the paper.
+// Theirs: each singular vector's sums and its largest turn, in their
+// order.
+// Ours: the paper's hard clamps, effectors with rotations, stiffness, a
+// free top, the decomposition, and how the step is taken.
+// Their license is in LICENSES/Zlib-buss-ik.txt.
 
 #include "body_ik.h"
 #include "fpenv.h"

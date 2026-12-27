@@ -39,6 +39,15 @@ else()
 endif()
 
 run(${CMAKE_COMMAND} --install ${BINARY_DIR} --prefix ${root}/prefix ${config_args})
+# The package carries every license text the repository has.
+file(GLOB texts ${SOURCE_DIR}/LICENSE ${SOURCE_DIR}/LICENSES/*.txt)
+foreach(text IN LISTS texts)
+    get_filename_component(name ${text} NAME)
+    file(GLOB_RECURSE installed ${root}/prefix/*/licenses/maul-anim/${name})
+    if(NOT installed)
+        message(FATAL_ERROR "the package has no ${name}")
+    endif()
+endforeach()
 run(${CMAKE_COMMAND} -S ${SOURCE_DIR}/test/consumer -B ${root}/build ${configure_args})
 run(${CMAKE_COMMAND} --build ${root}/build ${config_args})
 # A shared library is found on the loader's search path: lib on Linux,

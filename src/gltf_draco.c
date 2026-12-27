@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
+// Copyright 2017 The Draco Authors (Draco)
 //
 // Draco bitstream 2.2's mesh decoding, the specification's order with
 // Google's decoder deciding where they differ: the header
@@ -10,6 +12,13 @@
 // transform to their own type. Integer arithmetic is in 32-bit two's complement without
 // overflow (uint32_t, or int64_t where a sum is compared), so any input
 // is defined; floats are binary32 in Google's order.
+//
+// Altered from Draco's mesh and attribute decoders.
+// Theirs: the order of a mesh's parts, the three passes over a decoder's
+// attributes, and the values from their portable form.
+// Ours: C, one arena for all memory, the bounds and the check that no name
+// is given twice.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco.h"
 

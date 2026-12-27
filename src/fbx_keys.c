@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX 6.x keys, as ufbx reads them. A Key list runs time,
 // value and a mode letter per key, then the mode's own values: `L`
@@ -8,6 +9,11 @@
 // KeyVer. Each key's time and value are read ahead with the previous
 // key, so auto slopes see both neighbours. Handles are as for 7.x
 // curves: dx a weight times the gap (binary32), dy dx times the slope.
+//
+// Altered from ufbx's 6.x key lists.
+// Theirs: each mode's values by KeyVer, the auto slopes and the handles.
+// Ours: the parser's parts, its bounds, and the times kept in ticks.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_keys.h"
 

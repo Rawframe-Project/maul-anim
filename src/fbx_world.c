@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX worlds, ufbx's evaluation in binary64: a normal model's
 // world is its parent's times its local; an RrSs or Rrs model's is its
 // parent's unscaled world times its local with the translation scaled by
 // the parent's inherited scale and the scale by its scale source's.
 // Models are evaluated parents first, by a walk of the children lists.
+//
+// Altered from ufbx's ufbxi_update_node.
+// Theirs: a node's world under each way to inherit scale.
+// Ours: the walk over the models, and only those needed.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_world.h"
 

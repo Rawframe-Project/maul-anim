@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
+// Copyright 2017 The Draco Authors (Draco)
 //
 // Google's mesh prediction scheme decoders (d429de8), in
 // the integer arithmetic its builds compute: 32-bit sums wrap, 64-bit
@@ -7,6 +9,13 @@
 // truncate. Walks around a vertex are bounded by the table's corners;
 // where Google's decoder would index with a vertex or value of none, or
 // past a table, the stream is invalid.
+//
+// Altered from Draco's mesh prediction scheme decoders.
+// Theirs: each scheme's prediction, step by step, with its integer square
+// root.
+// Ours: C, wrapping arithmetic where theirs is signed, and a refusal where
+// an index or a divisor is invalid.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco_predict.h"
 

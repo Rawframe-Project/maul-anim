@@ -1,11 +1,17 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
 //
 // Google's DepthFirstTraverser and MaxPredictionDegreeTraverser with its
 // MeshAttributeIndicesEncodingObserver. A face is visited
 // once and a vertex reached once, so a traversal is bounded by the
 // table; a corner whose vertex is none, where Google's would index with
 // it, makes the stream invalid.
+//
+// Altered from Draco's depth first and prediction degree traversers.
+// Theirs: the order both visit corners in.
+// Ours: C, the caller's memory, and a refusal on a corner of no vertex.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco_traverse.h"
 

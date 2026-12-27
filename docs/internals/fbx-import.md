@@ -1,6 +1,6 @@
 # FBX import
 
-FBX has no published specification and its SDK is closed. The binary encoding is described in the Blender Foundation's public notes, and ufbx, an open reader, shows what files in the wild hold. The importer follows ufbx's reading wherever FBX leaves a choice, so ufbx is its reference: a file both read gives the same skeletons, skins, clips and weights. It produces the same files the glTF importer does, through the same builders.
+FBX has no published specification and its SDK is closed. The binary encoding is described in the Blender Foundation's public notes, and ufbx, an open reader, shows what files in the wild hold. The importer follows ufbx's reading wherever FBX leaves a choice, so ufbx is its reference, and many of its files follow ufbx's code ([overview.md](overview.md#where-the-code-comes-from)): a file both read gives the same skeletons, skins, clips and weights. It produces the same files the glTF importer does, through the same builders.
 
 ## One tree from either form
 

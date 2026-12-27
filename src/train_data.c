@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A learned model's training data; see train_data.h. Two
 // passes over the frames: the first finds the bones whose scale changes,
 // the second writes every row.
+//
+// Follows Holden's Motion-Matching (train_decompressor.py) in two parts.
+// Theirs: which values a frame gives the networks, in their order, and
+// their means and deviations.
+// Ours: the sampling, scales, float tracks and events, and the passes.
+// Their license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_data.h"
 

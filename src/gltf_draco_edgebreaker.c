@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
 //
 // Edgebreaker decoding in Google's order: the counts, the
 // topology split events, the traversal's symbols (bits, or for valence
@@ -8,6 +9,14 @@
 // the symbols rebuild the corner table face by face from an active
 // corner stack. Where Google's decoder would index with an invalid
 // vertex or corner, or walk a fan without end, the stream is invalid.
+//
+// Altered from Draco's mesh_edgebreaker_decoder_impl and its traversal
+// decoders.
+// Theirs: the connectivity rebuilt symbol by symbol, standard and valence,
+// the topology splits, and the points given to corners.
+// Ours: C, the caller's memory, and a refusal wherever an index would be
+// invalid.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco_edgebreaker.h"
 

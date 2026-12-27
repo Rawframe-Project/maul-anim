@@ -1,7 +1,14 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2016-     Facebook, Inc            (Adam Paszke)
+// and the others its license names (PyTorch)
 //
 // AdamW with amsgrad; see train_adam.h.
+//
+// Altered from PyTorch's torch.optim.AdamW (_single_tensor_adamw).
+// Theirs: the order of a step with amsgrad, and the defaults.
+// Ours: C, the powers by squaring, and which parts are binary64.
+// Their license is in LICENSES/BSD-3-Clause-pytorch.txt.
 
 #include "train_adam.h"
 

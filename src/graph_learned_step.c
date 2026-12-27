@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A node reached with a weight moves by the magnitude of its time factor
 // times the update's delta, at most MANI_GRAPH_LEARNED_MAX_STEPS steps'
@@ -25,6 +26,11 @@
 // block or the instance's room does not hold (maniGraphLearnedHoused); a
 // query parameter past the count leaves the state's feature, and a tag
 // parameter past it gives the literal.
+//
+// Altered from Holden's Motion-Matching (lmm.h) in one part.
+// His: the test of whether a projection is far enough to jump to.
+// Ours: the node, its clock, its query and its state.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "graph_learned_step.h"
 

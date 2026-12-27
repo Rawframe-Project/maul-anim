@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX models. A model's parent is the model (or the root)
 // it is the child of through an `OO` connection; another parent is
 // refused, as is a cycle, found as the shared forest finds them.
 // Children are listed per parent in connection order, models with no
 // parent connection under the root after those connected to it.
+//
+// Follows ufbx in one part.
+// Theirs: the parent chosen where a model has several.
+// Ours: the rest.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_model.h"
 

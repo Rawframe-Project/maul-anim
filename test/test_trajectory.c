@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // Trajectory prediction: the springs against Holden's
 // formulas in binary64 over random states, goals and steps; one advance
@@ -7,6 +8,12 @@
 // refusals, leaving it unchanged; a sample's values as the database
 // measures its own (the walk's root half a second ahead), turned with
 // the root, and on the ground of a database of up z and forward -x.
+//
+// The reference is altered from Holden's Motion-Matching (controller.cpp
+// and spring.h).
+// His: the springs' closed forms.
+// Ours: binary64, and the tests.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "graph_match_fixture.h"
 #include "vecmath.h"

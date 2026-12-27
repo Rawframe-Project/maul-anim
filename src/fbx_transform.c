@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX's local transform, in binary64 as ufbx evaluates it:
 // T Roff Rp Rpre R Rpost^-1 Rp^-1 Soff Sp S Sp^-1 is one TRS, its
 // rotation Rpre R Rpost^-1, its scale S, its translation what the
 // pivots and offsets give. Angles are reduced in degrees, exactly, so
 // right angles give exact sines.
+//
+// Altered from ufbx's transforms.
+// Theirs: the Euler angles of a quaternion for each order, and the order
+// the pivots and offsets are added in.
+// Ours: the inputs read once, the matrices and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_transform.h"
 

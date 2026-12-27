@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 VRM Consortium (UniVRM)
 //
 // A spring tail against a collider and within a limit, as
 // VRMC_springBone 1.0 and its extensions give them: the distance from a
@@ -10,6 +11,13 @@
 // extension's table fixes them. The extended collider's capsule
 // pseudocode reads its delta before setting it; the delta from the
 // capsule's offset is meant.
+//
+// Follows the pseudocode of the VRMC_springBone 1.0 specification and its
+// extensions, whose steps UniVRM runs.
+// Theirs: the distance and the direction for each collider.
+// Ours: the limits, a collider under any scale, and the answer where a
+// direction has no length.
+// Their license is in LICENSES/MIT-univrm.txt.
 
 #include "spring_shape.h"
 

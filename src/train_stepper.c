@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // The Stepper's training; see train_stepper.h.
+//
+// Altered from Holden's Motion-Matching (train_stepper.py).
+// His: the normalization, the windows, and the losses with their
+// weights.
+// Ours: the gradients by hand, the chunks run in parallel, and the memory.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_stepper.h"
 

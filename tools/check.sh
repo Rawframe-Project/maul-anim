@@ -82,7 +82,7 @@ preset() {
 # library is built from reaches every suite ("all").
 labels_for() {
     case "$1" in
-    *.md | LICENSE | .github/* | tools/check_*.py | tools/build_docs.py | tools/gen_api.py | tools/*.sh) ;;
+    *.md | LICENSE | LICENSES/* | .github/* | tools/check_*.py | tools/build_docs.py | tools/gen_api.py | tools/*.sh) ;;
     tools/size-budget.txt | tools/size_report.py | tools/fbx-deviations.txt | tools/seeds.txt) ;;
     test/fuzz_* | test/seeds/* | bench/*) ;;
     docs/user/*) echo "guide guide_import" ;;

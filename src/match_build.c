@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // Building a motion database: the source checked, every
 // entry's frames sampled (match_sample), each channel normalized as
@@ -8,6 +9,11 @@
 // binary64 over the frames in order, stored in binary32), the search
 // tree ordered and laid out from the normalized features (match_tree),
 // and the file written.
+//
+// Altered from Holden's Motion-Matching (database.h) in one part.
+// His: the normalization of a channel.
+// Ours: the rest of the builder.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "allocator.h"
 #include "builder.h"
