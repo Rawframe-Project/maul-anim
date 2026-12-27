@@ -847,8 +847,36 @@ static void TestChangedBytes(void)
     free(block);
 }
 
-int main(void)
+// Run as test_match_search changed-entry, alone, under a short timeout: a
+// clamped entry's frame count made 2^32 - 1 after the open, with its end
+// NaN or its times so large that a frame no longer moves them, leaves out
+// no frame, and no search steps through the frames it names.
+static void TestChangedEntry(void)
 {
+    Plainer(&s_layout);
+    maniMotionDatabase d;
+    Write(&s_layout, &d);
+    uint32_t frame = 0;
+    uint32_t p = Lone(&s_layout, s_file + d.sections[9], &frame);
+    uint32_t entry = maniLoadU32(s_file + d.sections[9] + (size_t)p * MANI_MATCH_POSITION_SIZE + 4);
+    uint8_t* record = s_file + d.sections[3] + (size_t)entry * MANI_MATCH_ENTRY_SIZE;
+    maniStoreU32(record + 4, maniLoadU32(record + 4) & ~(uint32_t)maniMatchEntryLoop);
+    maniStoreU32(record + 28, UINT32_MAX);
+    maniStoreU32(record + 12, 0x7FC00000u);
+    CHECK(AsScan(&d, 20, frame), "an end that is no number: no frame left out");
+    // Both 1e30 seconds.
+    maniStoreU32(record + 8, 0x7149F2CAu);
+    maniStoreU32(record + 12, 0x7149F2CAu);
+    CHECK(AsScan(&d, 20, frame), "times no frame moves: no frame left out");
+}
+
+int main(int argc, char** argv)
+{
+    if (argc == 2 && strcmp(argv[1], "changed-entry") == 0)
+    {
+        TestChangedEntry();
+        return s_failures == 0 ? 0 : 1;
+    }
     TestAgainstScan();
     TestBoundaries();
     TestRules();

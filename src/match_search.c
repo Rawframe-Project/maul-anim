@@ -58,11 +58,22 @@ typedef struct Entry
     uint32_t count;
 } Entry;
 
+// An entry, its frames past the database's cut at their end, in bytes
+// changed since the open.
 static Entry EntryAt(const maniMotionDatabase* d, uint32_t i)
 {
     const uint8_t* e = maniMatchEntryRecord(d, i);
-    return (Entry){maniLoadU32(e + 4),  LoadF32(e + 8),      LoadF32(e + 12),    LoadF32(e + 16),
-                   maniLoadU32(e + 20), maniLoadU32(e + 24), maniLoadU32(e + 28)};
+    uint32_t first = maniLoadU32(e + 24);
+    first = first < d->frameCount ? first : d->frameCount;
+    uint32_t count = maniLoadU32(e + 28);
+    uint32_t room = d->frameCount - first;
+    return (Entry){maniLoadU32(e + 4),
+                   LoadF32(e + 8),
+                   LoadF32(e + 12),
+                   LoadF32(e + 16),
+                   maniLoadU32(e + 20),
+                   first,
+                   count < room ? count : room};
 }
 
 // The entry holding a frame, as its position names it; UINT32_MAX for
@@ -176,8 +187,9 @@ static uint32_t Stop(const Search* s, const Entry* e)
     }
     double guess =
         ((double)e->end - (double)s->q->endExclusion - (double)e->start) * (double)s->d->sampleRate;
-    // Times that are no numbers, in bytes changed since the open, guess 0.
-    uint32_t m = !(guess > 0.0) ? 0 : guess >= (double)e->count ? e->count : (uint32_t)guess;
+    // Times that are no numbers, in bytes changed since the open, leave
+    // out no frame, as NearEnd has it: guessed so, no step settles them.
+    uint32_t m = guess <= 0.0 ? 0 : guess < (double)e->count ? (uint32_t)guess : e->count;
     while (m > 0 && NearEnd(s, e, m - 1))
     {
         --m;

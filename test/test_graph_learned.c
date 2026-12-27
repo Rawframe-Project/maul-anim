@@ -1089,6 +1089,37 @@ static void TestViewChangedAfterBind(void)
           "a view holding no weights: the node's evaluations refused as the model's data");
 }
 
+// The period made NaN after the open, so a projection by it never comes,
+// under a model whose steps are so long that the largest update is one:
+// the time since the last stops at the largest number, and the state
+// restores. Last, as it rebuilds the fixture's model.
+static void TestPeriodChanged(void)
+{
+    RootOutputs(30, 0.0f);
+    maniLearnedModelSource source = Source();
+    source.stepRate = 1.2e-38f;
+    CHECK(Opened(&source, &s_learned), "a model of the longest steps");
+    maniGraph g;
+    maniGraphInstance* instance = Learning(LearnedNode(0.1f, 0.0f), &g);
+    maniRootMove move;
+    CHECK(maniGraphInstance_Update(instance, 0.0f, NULL, 0, NULL, &move) == mani_success,
+          "no move over no time");
+    uint32_t data = maniLoadU32(g.nodes + 12);
+    uint8_t* period = (uint8_t*)(uintptr_t)g.data + 4 * (size_t)(data + maniGraphLearnedPeriod);
+    uint32_t kept = maniLoadU32(period);
+    maniStoreU32(period, 0x7FC00000u);
+    // The move over such steps may pass the float range.
+    for (int k = 0; k < 2; ++k)
+    {
+        maniResult r = maniGraphInstance_Update(instance, FLT_MAX, NULL, 0, NULL, &move);
+        CHECK(r == mani_success || r == mani_errorFormat, "the largest update");
+    }
+    maniStoreU32(period, kept);
+    float since = 0.0f;
+    memcpy(&since, &LearnedBlock(instance, &g, 0)[maniGraphLearnedSince], sizeof since);
+    CHECK(since == FLT_MAX && Restores(instance), "a timer past the largest number stops there");
+}
+
 int main(void)
 {
     Open();
@@ -1114,5 +1145,6 @@ int main(void)
     TestRootOverflow();
     TestChangedBytes();
     TestViewChangedAfterBind();
+    TestPeriodChanged();
     return s_failures == 0 ? 0 : 1;
 }

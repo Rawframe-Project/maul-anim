@@ -369,7 +369,9 @@ extern "C"
     // more (0 to 1) while it leads to the input and has further to go
     // than that stop reaches, so it does not run past the input for it;
     // 0.1 and 0.3 are the JSON form's defaults, and inertialization takes
-    // both 0.
+    // both 0. A bone that turns faster than 80 radians a second and a
+    // scale that changes faster than by e^10 a second have jumped and
+    // carry no speed into dead blending; a position has no such limit.
     typedef struct maniGraphInertializeNodeSource
     {
         uint32_t trigger;

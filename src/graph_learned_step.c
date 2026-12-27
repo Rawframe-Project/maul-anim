@@ -399,7 +399,7 @@ void maniGraphAdvanceLearned(maniGraphUpdate* u, uint32_t p)
     bool triggered =
         maniGraphTakeTrigger(u->graph, u->instance->cells, Word(&l, maniGraphLearnedTrigger));
     bool due = !has || triggered || since >= (double)FloatOf(Word(&l, maniGraphLearnedPeriod));
-    block[maniGraphLearnedSince] = BitsOf(due ? 0.0f : (float)since);
+    block[maniGraphLearnedSince] = BitsOf(due ? 0.0f : maniGraphSeconds(since));
     if (due)
     {
         Project(&l);
