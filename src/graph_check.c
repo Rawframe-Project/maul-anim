@@ -489,17 +489,16 @@ static maniBuildResult CheckShotNode(const maniGraphSource* source, const maniGr
     return s->mask != NULL ? CheckMask(source, s->mask, node) : Outcome(mani_success);
 }
 
-// An inertialize node: an optional trigger, a known method, its carry times and duration.
+// An inertialize node: trigger, method, carry settings and duration.
 static maniBuildResult CheckInertialize(const maniGraphSource* source, const maniGraphNodeSource* n,
                                         uint32_t node)
 {
     const maniGraphInertializeNodeSource* s = &n->inertialize;
     maniGraphParameterType trigger = maniGraphParameterTrigger;
-    maniGraphInertia times = {0, s->method, s->stopTime, s->glideTime, NULL};
+    maniGraphInertia carry = {0, s->method, s->stopTime, s->glideTime, s->maxSpeed, NULL};
     bool ok =
         (s->trigger == MANI_NO_PARAMETER || ParameterOf(source, s->trigger, trigger, trigger)) &&
-        (uint32_t)s->method <= maniGraphDeadBlending &&
-        maniGraphCarryTimesValid(&times) == UINT32_MAX;
+        (uint32_t)s->method <= maniGraphDeadBlending && maniGraphCarryValid(&carry) == UINT32_MAX;
     return ok ? CheckScalar(source, s->duration, node, 0, 0.0f, HUGE_VALF)
               : maniGraphRefuse(maniBuildReasonNode, node, 0);
 }

@@ -97,7 +97,7 @@ Both limits are per second, so a motion meets the same limit at any update rate.
 
 A wheel or a propeller can turn faster than 80 radians a second for real. Its spin stops when a transition starts, until the blend brings in the input's.
 
-A position has no such limit, since its unit is the host's: a bone that teleports just before a transition runs on past the place it reached. Inertialization needs none of this. It eases the offset between the two poses, which never grows past what it was.
+A position's limit is the node's `maxSpeed`, since its unit is the host's. It is compared with the bone's local speed, which leaves out the scales above the bone. Without a limit a bone that teleports just before a transition runs on past the place it reached. Inertialization needs none of this. It eases the offset between the two poses, which never grows past what it was.
 
 ## Other node kinds
 

@@ -41,7 +41,7 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `machine` | `entry`, `chainLimit`: 0; `transitions`, `finals`: none |
 | Transition | `priority`: 0; `interruption`: `"none"`; `entry`: `"restart"`; `fade`: `"linear"`; `duration`, `cooldown`: 0; `conditions`: none |
 | `oneShot` | `fadeOutTrigger`, `abort`: none; `curve`: `"linear"`; `fadeIn`, `fadeOut`: 0; `mask`: the whole body |
-| `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `stopTime` 0.1, `glideTime` 0.3 |
+| `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `stopTime` 0.1, `glideTime` 0.3, `maxSpeed` 0 (no limit; [set it](#not-obvious)) |
 | `match` | `trigger`: none; `query`: empty; `period`: 0.1; `jumpThreshold`, `endExclusion`, `historyTime`, `continuingBias`, `transitionCost`, `historyCount`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
 | `learned` | `trigger`: none; `query`: empty; `period`: 0.1; `transitionCost`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
 | `spring` | `position`, `rotation`, `reset`, `force`: none |
@@ -105,7 +105,7 @@ Clips carry float tracks besides bones: a face's expression weights, a material'
 | blend space (1D, triangles, bands) | weighs its inputs by a position among points: a speed, a direction, a 2D stick |
 | machine | states with transitions on conditions (parameters, triggers, time in state, a clip's phase, end or event) and cross-fades |
 | one-shot | plays a shot (an attack, an emote) over a base, fading in and out |
-| inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending; dead blending carries no speed from a scale that changes faster than by e^10 a second or a turn faster than 80 radians a second, so a fast wheel's spin stops when a transition starts) |
+| inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending; dead blending carries on the speed bones had, so [set its `maxSpeed`](#not-obvious)) |
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |
 | two-bone, aim, CCD, FABRIK, full-body | IK on the pose ([Inverse kinematics and physics](ik-and-physics.md)) |
 | foot placement | feet on slopes and steps: the pelvis lowered, each leg solved onto its ground, each foot turned toward its normal |
@@ -125,4 +125,5 @@ Clips carry float tracks besides bones: a face's expression weights, a material'
 - A node fed by several parents plays once; its playhead serves them all.
 - A time scale that reads a parameter needs the parameter's bounds. The product of the time scales on any path from the output is at most `MANI_MAX_GRAPH_TIME_FACTOR` (1e6) in size, a parameter's counted at the larger size of its bounds; the builder refuses a graph past it with `mani_errorLimit`, and the opener a file past it with `mani_errorFormat`. Scales on parallel branches do not multiply.
 - Sync groups keep clips of different lengths in step by phase, or by marker names when every member has them, so a run that starts on the other foot stays in step with a walk.
+- Set `maxSpeed` on an inertialize node that uses dead blending. Dead blending carries each bone on by the speed it had in the last update, so a prop that teleports just before a transition flies on past its new place: by 2.6 times the jump at 60 updates a second, by more at higher rates. A bone that moves faster than `maxSpeed` has jumped and carries no speed. The program has to choose the value, since only it knows its units; left out it means no limit. It is compared with the bone's own speed, relative to its parent and in the parent's units a second, so under a scaled bone divide the number by that scale. For a character whose bones are in meters 15 is a good start. For bones in centimeters it is 1500, also when a root scaled by 0.01 makes the character meters tall, as many exports do; there 15 would take every step of the hips for a jump. The reason for 15: a sprinter reaches about 12, and the fastest run in the motion capture we measured 5. A bone that carries a vehicle or a projectile needs more. Scales and turns have fixed limits that need no setting: a factor of e^10 and 80 radians a second.
 - A pose parameter (`maniGraphInstance_SetPose`) copies the pose in; the program may reuse its pose afterwards.

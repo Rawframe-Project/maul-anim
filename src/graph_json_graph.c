@@ -511,7 +511,7 @@ MANI_NODISCARD static bool Inertialize(Reader* r, const Scope* scope, const uint
 {
     static const char* const kMethods[] = {"inertialization", "deadBlending"};
     *s = (maniGraphInertializeNodeSource){
-        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.0f}, 0.0f, 0.0f};
+        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.0f}, 0.0f, 0.0f, 0.0f};
     s->method = f[3] == ABSENT ? 0u : maniGraphJsonWord(r, f[3], kMethods, 2);
     if (s->method == maniGraphDeadBlending)
     {
@@ -522,7 +522,8 @@ MANI_NODISCARD static bool Inertialize(Reader* r, const Scope* scope, const uint
            (s->method < 2 || maniGraphJsonFault(r, f[3], maniGraphFormValue)) &&
            (f[4] == ABSENT || maniGraphJsonScalar(r, scope, f[4], &s->duration)) &&
            (f[5] == ABSENT || maniGraphJsonFloat(r, f[5], &s->stopTime)) &&
-           (f[6] == ABSENT || maniGraphJsonFloat(r, f[6], &s->glideTime));
+           (f[6] == ABSENT || maniGraphJsonFloat(r, f[6], &s->glideTime)) &&
+           (f[7] == ABSENT || maniGraphJsonFloat(r, f[7], &s->maxSpeed));
 }
 
 MANI_NODISCARD static bool ClipNode(Reader* r, const Scope* scope, const uint32_t* f,
@@ -649,8 +650,8 @@ static const KindForm kForms[] = {
      7u},
     {"inertialize",
      maniGraphNodeInertialize,
-     {"kind", "inputs", "trigger", "method", "duration", "stopTime", "glideTime"},
-     7,
+     {"kind", "inputs", "trigger", "method", "duration", "stopTime", "glideTime", "maxSpeed"},
+     8,
      3u},
     {"match",
      maniGraphNodeMatch,

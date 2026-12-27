@@ -464,7 +464,7 @@ static maniGraphSource Graph(uint32_t mirrors, const maniMirrorMap* map)
     s_nodes[1 + mirrors] = (maniGraphNodeSource){
         maniGraphNodeInertialize, 1, mirrors > 0 ? kSecond : kFirst,
         .inertialize = {
-            MANI_NO_PARAMETER, maniGraphInertialization, {MANI_NO_PARAMETER, 0.0f}, 0, 0}};
+            MANI_NO_PARAMETER, maniGraphInertialization, {MANI_NO_PARAMETER, 0.0f}, 0, 0, 0}};
     return (maniGraphSource){.skeleton = &s_skeleton,
                              .parameters = kQueryParameters,
                              .clips = s_slots,

@@ -94,7 +94,7 @@ static inline maniGraphNodeSource Above(uint32_t input)
     inputs[0] = input;
     return (maniGraphNodeSource){
         maniGraphNodeInertialize, 1, inputs,
-        .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, LITERAL(0.0f), 0, 0}};
+        .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, LITERAL(0.0f), 0, 0, 0}};
 }
 
 static const maniGraphDatabaseSource kDatabaseSlot[1] = {{&s_database, "moves", 5}};

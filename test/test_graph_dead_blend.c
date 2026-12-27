@@ -123,7 +123,7 @@ static _Alignas(32) uint32_t s_deadBlock[MANI_GRAPH_INERTIA_BLOCK(3, 1)];
 // (positive before) takes no speed and holds.
 static void TestDeadScale(void)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     maniGraphResetInertia(s_deadBlock, &node);
     maniGraphTrs last = {{0, 0, 0}, {0, 0, 0, 1}, {2.0f, 2.0f, -1.0f}};
     maniGraphTrs before = {{0, 0, 0}, {0, 0, 0, 1}, {1.8f, 1.8f, 1.5f}};
@@ -154,7 +154,7 @@ static float DeadAt(uint32_t k)
 // captured for dead blending.
 static void DeadCaptures(maniGraphTrs last, maniGraphTrs before, maniTransform input, float dt)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     maniGraphResetInertia(s_deadBlock, &node);
     maniGraphTrsHold(s_deadBlock, maniGraphInertiaHistory(s_deadBlock, 3, true), 0, last);
     maniGraphTrsHold(s_deadBlock, maniGraphInertiaHistory(s_deadBlock, 3, false), 0, before);
@@ -174,7 +174,7 @@ static void TestDeadTurn(void)
     double y = Lasts(-1.0, -0.4);
     CHECK(fabs((double)DeadAt(15) + 1.0) < 1e-3 && fabs((double)DeadAt(24) - y) < 1e-3,
           "a turn's speed and time on the shorter arc");
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
     maniTransform x = maniPose_GetLocal(s_pose, 0);
     double angle = (0.4 - Gone(1.0, y, 0.1)) * (1.0 - 0.104);
@@ -198,7 +198,7 @@ static void TestDeadEdges(void)
     DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, 0.1f);
     uint32_t at = CaptureAt(maniGraphDeadBlending, 0);
     maniGraphInertiaSet(s_deadBlock, at + 19, 0.0f);
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
     CHECK(NearF(maniPose_GetLocal(s_pose, 0).translation.x, 1.0 - 0.104),
           "no time to last: nothing carried");
@@ -211,7 +211,7 @@ static void TestDeadShortSteps(void)
     static const float kSteps[7] = {1e-45f, 2.8e-39f, 1e-36f, 1e-30f, 1e-20f, 1e-9f, 1e-4f};
     maniGraphTrs last = {{1.0f, -2.0f, 3.0f}, {0.6f, 0, 0, 0.8f}, {2.0f, 1.0f, 0.5f}};
     maniGraphTrs before = {{0.9f, 5.0f, -3.0f}, {0, 0.6f, 0, 0.8f}, {1.0f, 2.0f, 0.4f}};
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     for (int k = 0; k < 7; ++k)
     {
         DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, kSteps[k]);
@@ -241,7 +241,7 @@ static void TestDeadShortSteps(void)
 // The largest scale and turn from the input over half a second's blend.
 static void DeadPeaks(double* scale, double* angle)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
     *scale = 0.0;
     *angle = 0.0;
     for (int k = 1; k < 60; ++k)
@@ -284,6 +284,51 @@ static void TestDeadJumps(void)
     }
 }
 
+// A bone that moves by one unit within an update, under a greatest speed
+// of 15 units a second: a jump at any rate, no speed, and the blend never
+// passes where it ended; just below the limit its speed is carried on.
+// Without a limit the bone runs on.
+static void TestDeadTeleport(void)
+{
+    maniTransform input = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
+    maniGraphTrs before = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
+    maniGraphTrs last = {{0.6f, 0, 0.8f}, {0, 0, 0, 1}, {1, 1, 1}};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 15.0f, NULL};
+    static const float kRates[4] = {16.0f, 60.0f, 240.0f, 1000.0f};
+    for (int k = 0; k < 4; ++k)
+    {
+        float dt = 1.0f / kRates[k];
+        DeadCaptures(last, before, input, dt);
+        CHECK(DeadAt(10) > 9.0f && DeadAt(12) > 12.0f, "no limit: the jump's speed");
+        maniGraphDeadCapture(s_deadBlock, &node, maniPoseLocals(s_pose), true, dt);
+        CHECK(DeadAt(10) == 0.0f && DeadAt(11) == 0.0f && DeadAt(12) == 0.0f,
+              "past the limit by its length: a jump, no speed");
+        maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
+        maniTransform x = maniPose_GetLocal(s_pose, 0);
+        CHECK(NearF(x.translation.x, 0.6 * (1.0 - 0.104)) &&
+                  NearF(x.translation.z, 0.8 * (1.0 - 0.104)),
+              "blended from where it was");
+        maniGraphTrs near = {{8.9f * dt, 0, 11.9f * dt}, {0, 0, 0, 1}, {1, 1, 1}};
+        DeadCaptures(near, before, input, dt);
+        maniGraphDeadCapture(s_deadBlock, &node, maniPoseLocals(s_pose), true, dt);
+        CHECK(fabs((double)DeadAt(10) - 8.9) < 1e-3 && fabs((double)DeadAt(12) - 11.9) < 1e-3,
+              "below the limit: its speed");
+    }
+    maniGraph g;
+    static const float kLimits[2] = {1.0f, 3.0f};
+    for (int k = 0; k < 2; ++k)
+    {
+        maniGraphNodeSource limited = Dead();
+        limited.inertialize.maxSpeed = kLimits[k];
+        maniGraphInstance* instance = Eased(limited, 3, 2.0f, 1, &g);
+        Steps(instance, 3);
+        Pull(instance, 0);
+        (void)Step(instance, 0.1f, 0);
+        CHECK(fabs((double)DeadWord(instance, &g, 0, 10) - (k == 0 ? 0.0 : 2.0)) < 1e-4,
+              "a walk at 2 units a second under the node's own limit");
+    }
+}
+
 static _Alignas(8) uint8_t s_saved[2][8192];
 static _Alignas(8) uint8_t s_other[16384];
 
@@ -308,12 +353,13 @@ static void TestDeadSaved(void)
     CHECK(a.translation.x == b.translation.x && a.translation.x != 0.0f, "blended alike");
     size_t block = size - 4 * (size_t)MANI_GRAPH_INERTIA_BLOCK(3, maniGraphDeadBlending);
     uint32_t capture = CaptureAt(maniGraphDeadBlending, 2);
-    const uint32_t kBad[5][2] = {{capture + 4, 0x7F800000u},
-                                 {capture + 18, 0x7FC00000u},
-                                 {capture + 27, 0xBF800000u},
-                                 {capture + 19, 0x40400000u},
-                                 {capture + 20, 0x3B000000u}};
-    for (int k = 0; k < 5; ++k)
+    // The last six are speeds past a limit: 2e18 units, 81 radians, 10.1.
+    const uint32_t kBad[11][2] = {
+        {capture + 4, 0x7F800000u},  {capture + 18, 0x7FC00000u}, {capture + 27, 0xBF800000u},
+        {capture + 19, 0x40400000u}, {capture + 20, 0x3B000000u}, {capture + 10, 0x5DDE0B6Bu},
+        {capture + 10, 0xDDDE0B6Bu}, {capture + 13, 0x42A20000u}, {capture + 13, 0xC2A20000u},
+        {capture + 16, 0x4121999Au}, {capture + 18, 0xC121999Au}};
+    for (int k = 0; k < 11; ++k)
     {
         memcpy(s_saved[1], s_saved[0], size);
         maniStoreU32(s_saved[1] + block + 4 * kBad[k][0], kBad[k][1]);
@@ -321,6 +367,15 @@ static void TestDeadSaved(void)
         CHECK(r.result == mani_errorFormat && r.offset == block + 4 * kBad[k][0],
               "a saved block refused at its word");
     }
+    maniGraphNodeSource limited = Dead();
+    limited.inertialize.maxSpeed = 3.0f;
+    instance = Eased(limited, 3, 2.0f, 1, &g);
+    Steps(instance, 2);
+    Pull(instance, 0);
+    Steps(instance, 1);
+    CHECK(Restores(instance), "a speed below the node's own limit restored");
+    maniGraphInertiaSet(Block(instance, &g, 3), CaptureAt(maniGraphDeadBlending, 0) + 10, 3.1f);
+    CHECK(!Restores(instance), "one past it refused");
 }
 
 int main(void)
@@ -335,6 +390,7 @@ int main(void)
     TestDeadEdges();
     TestDeadShortSteps();
     TestDeadJumps();
+    TestDeadTeleport();
     TestDeadSaved();
     return s_failures == 0 ? 0 : 1;
 }

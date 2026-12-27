@@ -507,14 +507,14 @@ static uint32_t PutTurn(const maniGraphSource* source, uint8_t* d, uint32_t at,
 }
 
 // An inertialize node's words: its trigger, method, duration and
-// carry times, its block; its block taken.
+// carry settings, its block; its block taken.
 static uint32_t PutInertia(const maniGraphSource* source, uint8_t* d, uint32_t at,
                            const maniGraphInertializeNodeSource* s, Layout* lay)
 {
-    const float times[2] = {s->stopTime, s->glideTime};
+    const float carry[3] = {s->stopTime, s->glideTime, s->maxSpeed};
     const uint32_t head[2] = {s->trigger, s->method};
     at = maniGraphPutScalar(d, maniGraphPutWords(d, at, head, 2), s->duration);
-    at = maniGraphPutWords(d, maniGraphPutFloats(d, at, times, 2), &lay->blockAt, 1);
+    at = maniGraphPutWords(d, maniGraphPutFloats(d, at, carry, 3), &lay->blockAt, 1);
     lay->blockAt +=
         MANI_GRAPH_INERTIA_BLOCK(maniSkeleton_GetBoneCount(source->skeleton), s->method);
     return at;

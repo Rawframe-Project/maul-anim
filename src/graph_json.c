@@ -231,6 +231,7 @@ static void PutInertialize(Writer* w, const maniGraphSource* source,
         // Left out at the reader's defaults.
         maniGraphJsonPutNumberOr(w, "stopTime", s->stopTime, MANI_CARRY_STOP_TIME);
         maniGraphJsonPutNumberOr(w, "glideTime", s->glideTime, MANI_CARRY_GLIDE_TIME);
+        maniGraphJsonPutNumberOr(w, "maxSpeed", s->maxSpeed, 0.0f);
     }
 }
 
