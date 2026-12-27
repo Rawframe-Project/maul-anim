@@ -289,6 +289,12 @@ if(MAUL_ANIM_BUILD_TESTS)
         endif()
         maul_add_test(fpenv_api WHITEBOX)
         maul_add_test(match_search WHITEBOX)
+        # An entry whose changed bytes name 2^32 - 1 frames: run alone, so
+        # its own short timeout bounds the searches.
+        if(TARGET test_match_search)
+            add_test(NAME match_search_changed_entry COMMAND test_match_search changed-entry)
+            set_tests_properties(match_search_changed_entry PROPERTIES LABELS match_search TIMEOUT 10)
+        endif()
         maul_add_test(graph_match WHITEBOX)
         maul_add_test(graph_match_file WHITEBOX)
         maul_add_test(graph_models WHITEBOX)

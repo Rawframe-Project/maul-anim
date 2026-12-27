@@ -82,7 +82,22 @@ A transition marked inertial switches at once and asks the inertialize node abov
 
 Poses exist only during evaluation, so the node captures on its first evaluation after a request: per bone, the offset from its last output to the new input (direction and length for translation and scale, axis and angle for rotation) and its speed from its last two outputs, when they came from consecutive updates. The offset then decays by Bollo's quintic of zero jerk at its end. Each node keeps its last two outputs, so a frame with nothing to ease costs one copy.
 
-Dead blending, the node's other method, is an idea of [Daniel Holden's](https://theorangeduck.com/page/dead-blending): each bone's last output runs on by the speed it had, that speed dies, and the pose is blended from there into the input by a smoothstep. How the speed dies is this library's own ([`src/carry_blend.c`](../../src/carry_blend.c), written anew from a specification, without the earlier code). It falls on a straight line, since braking evenly has the smallest peak acceleration of all ways to stop within a distance. It lasts `stopTime`, and up to `glideTime` longer where the input lies further ahead than that stop reaches; the smooth value below the way left and the way a full glide covers keeps the axis from passing the input for it. Speed has no jump, and small changes of the speed or the distance change the result by little.
+Dead blending, the node's other method, is an idea of [Daniel Holden's](https://theorangeduck.com/page/dead-blending): each bone's last output runs on by the speed it had, that speed dies, and the pose is blended from there into the input by a smoothstep. How the speed dies is this library's own ([`src/carry_blend.c`](../../src/carry_blend.c), written anew from a specification, without the earlier code). It falls on a straight line, since braking evenly has the smallest peak acceleration of all ways to stop within a distance. It lasts `stopTime`, and up to `glideTime` longer where the input lies further ahead than that stop reaches; the smooth value below the way left and the way a full glide covers keeps the axis from passing the input for it. Below the limits that follow, speed has no jump, and small changes of the speed or the distance change the result by little.
+
+A bone whose scale or turn jumps between two poses, as a key that pops to show a prop does, has no motion to run on with. Taken as a speed, a scale that doubles within one update at 60 Hz would run on to 14 times the size, and more the shorter the update. So a scale that changes faster than by a factor of e^10 a second, and a bone that turns faster than 80 radians a second, carry no speed: the blend starts from where the bone is. At a limit the result does jump: a bone just below it runs on, one just above it does not.
+
+The limit on turns was set by clips (33 clips of 10 public glTF samples, and motion capture at 60 Hz), whose fastest bone turns at 58 radians a second. The limit on scale is a judgement: only one of those clips animates scale, by e^1.1 a second.
+
+Both limits are per second, so a motion meets the same limit at any update rate. Whether a jump passes one depends on the update it happens in. A smaller jump still counts as a motion and runs on, with a `stopTime` of 0.1 by up to 229 degrees, or 1.65 times the scale:
+
+| Updates a second | Largest turn taken for a motion | Largest change of scale |
+| --- | --- | --- |
+| 60 | 76 degrees | 1.18 times |
+| 30 | 153 degrees | 1.40 times |
+
+A wheel or a propeller can turn faster than 80 radians a second for real. Its spin stops when a transition starts, until the blend brings in the input's.
+
+A position has no such limit, since its unit is the host's: a bone that teleports just before a transition runs on past the place it reached. Inertialization needs none of this. It eases the offset between the two poses, which never grows past what it was.
 
 ## Other node kinds
 

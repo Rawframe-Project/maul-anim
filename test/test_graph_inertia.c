@@ -245,9 +245,10 @@ static void TestSeek(void)
 static _Alignas(32) uint32_t s_block[MANI_GRAPH_INERTIA_BLOCK(3, 0)];
 static _Alignas(32) uint8_t s_inputMemory[4096];
 
-// Bone 0's last two outputs (consecutive, 0.1 s apart) and the input,
+// Bone 0's last two outputs (consecutive, dt seconds apart) and the input,
 // set by hand; one evaluation captures and applies 0.1 s in.
-static void Captures(maniGraphTrs last, maniGraphTrs before, maniTransform input, maniPose* in)
+static void Captures(maniGraphTrs last, maniGraphTrs before, maniTransform input, maniPose* in,
+                     float dt)
 {
     maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, NULL};
     maniGraphResetInertia(s_block, &node);
@@ -265,7 +266,7 @@ static void Captures(maniGraphTrs last, maniGraphTrs before, maniTransform input
     s_block[maniGraphInertiaPrevSerial] = 4;
     s_block[maniGraphInertiaLastSerial] = 5;
     maniGraphInertiaSet(s_block, maniGraphInertiaStep, 0.1f);
-    maniGraphInertiaSet(s_block, maniGraphInertiaLastStep, 0.1f);
+    maniGraphInertiaSet(s_block, maniGraphInertiaLastStep, dt);
     maniGraphInertiaSet(s_block, maniGraphInertiaPending, 0.5f);
     maniPose_SetLocal(in, 0, input);
     maniGraphInertiaEvaluate(s_block, &node, in, s_pose);
@@ -286,7 +287,7 @@ static void TestChannels(void)
           "a pose");
     maniGraphTrs last = {{0, 0, 0}, AboutZ(0.4f), {2.0f, 2.0f, 2.0f}};
     maniGraphTrs before = {{0, 0, 0}, AboutZ(0.5f), {2.1f, 2.1f, 2.1f}};
-    Captures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, in);
+    Captures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, in, 0.1f);
     CHECK(NearF(Word(8), 1.0) && NearF(Word(9), 0.4) && fabs((double)Word(10) + 1.0) < 1e-3 &&
               NearF(Word(11), 0.5),
           "a turn about z, closing at 1 per second");
@@ -295,7 +296,7 @@ static void TestChannels(void)
               fabs((double)maniPose_GetLocal(s_pose, 0).scale.x - 1.0 - grown) < 1e-5,
           "a scale closing along its offset, eased");
     maniQuat x = maniQuatFromAxisAngle((maniVec3){1.0f, 0.0f, 0.0f}, 0.5f);
-    Captures(last, before, (maniTransform){{0, 0, 0}, x, {1, 1, 1}}, in);
+    Captures(last, before, (maniTransform){{0, 0, 0}, x, {1, 1, 1}}, in, 0.1f);
     maniVec3 axis = {Word(6), Word(7), Word(8)};
     maniQuat back = maniQuatMul(maniQuatFromAxisAngle(axis, Word(9)), x);
     float eased = maniGraphQuintic(Word(9), Word(10), Word(11), 0.1f);
@@ -304,6 +305,28 @@ static void TestChannels(void)
     CHECK(fabs(fabs((double)maniQuatDot(back, last.r)) - 1.0) < 1e-5 &&
               fabs(fabs((double)maniQuatDot(want, out.rotation)) - 1.0) < 1e-6,
           "the turn taken from the input's rotation and applied before it");
+}
+
+// The last two outputs a very short step apart: the cut leaves the input
+// alone 0.1 s in, and the block is one a restore takes.
+static void TestShortStep(void)
+{
+    maniPose* in = NULL;
+    CHECK(maniInitPose(&s_skeleton, s_inputMemory, sizeof s_inputMemory, &in) == mani_success,
+          "a pose");
+    static const float kSteps[4] = {1e-45f, 1e-39f, 1e-30f, 1e-4f};
+    maniGraphTrs last = {{1.0f, 0, 0}, AboutZ(0.4f), {2.0f, 2.0f, 2.0f}};
+    maniGraphTrs before = {{3.0f, 0, 0}, AboutZ(0.5f), {2.1f, 2.1f, 2.1f}};
+    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, NULL};
+    for (int k = 0; k < 4; ++k)
+    {
+        Captures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, in, kSteps[k]);
+        maniTransform x = maniPose_GetLocal(s_pose, 0);
+        CHECK(x.translation.x == 0.0f && x.rotation.w == 1.0f && x.scale.x == 1.0f,
+              "a very short step: the input past the cut");
+        CHECK(maniGraphSavedInertiaValid((const uint8_t*)s_block, &node) == UINT32_MAX,
+              "a very short step: a block that restores");
+    }
 }
 
 // The walk backward at 3 per second toward the run: the duration cut to
@@ -679,6 +702,7 @@ int main(int argc, char** argv)
     TestRotation();
     TestSeek();
     TestChannels();
+    TestShortStep();
     TestCut();
     TestFirst();
     TestScaled();

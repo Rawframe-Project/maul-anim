@@ -105,7 +105,7 @@ Clips carry float tracks besides bones: a face's expression weights, a material'
 | blend space (1D, triangles, bands) | weighs its inputs by a position among points: a speed, a direction, a 2D stick |
 | machine | states with transitions on conditions (parameters, triggers, time in state, a clip's phase, end or event) and cross-fades |
 | one-shot | plays a shot (an attack, an emote) over a base, fading in and out |
-| inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending) |
+| inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending; dead blending carries no speed from a scale that changes faster than by e^10 a second or a turn faster than 80 radians a second, so a fast wheel's spin stops when a transition starts) |
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |
 | two-bone, aim, CCD, FABRIK, full-body | IK on the pose ([Inverse kinematics and physics](ik-and-physics.md)) |
 | foot placement | feet on slopes and steps: the pelvis lowered, each leg solved onto its ground, each foot turned toward its normal |

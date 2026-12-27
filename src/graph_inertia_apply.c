@@ -26,6 +26,7 @@
 #include "maul-anim/graphbuild.h"
 #include "maul-anim/pose.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -76,11 +77,13 @@ static Channel Load(const uint32_t* block, uint32_t at)
 }
 
 // The speed toward the offset clamped to at most 0 and the duration cut
-// so the curve does not pass 0. dt 0: no speed.
+// so the curve does not pass 0. dt 0: no speed; one so short that the
+// speed passes the float range: the largest, so a saved state restores.
 static Channel Settle(maniVec3 direction, float x0, float before, float dt, float duration)
 {
     float v0 = dt > 0.0f ? (x0 - before) / dt : 0.0f;
     v0 = v0 < 0.0f ? v0 : 0.0f;
+    v0 = v0 < -FLT_MAX ? -FLT_MAX : v0;
     float cut = v0 < 0.0f ? -5.0f * x0 / v0 : duration;
     return (Channel){direction, x0, v0, cut < duration ? cut : duration};
 }

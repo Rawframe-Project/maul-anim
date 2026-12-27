@@ -204,6 +204,86 @@ static void TestDeadEdges(void)
           "no time to last: nothing carried");
 }
 
+// Two outputs a very short step apart, every axis moved: a finite capture
+// and a finite pose, whatever the step. The shortest steps give no speed.
+static void TestDeadShortSteps(void)
+{
+    static const float kSteps[7] = {1e-45f, 2.8e-39f, 1e-36f, 1e-30f, 1e-20f, 1e-9f, 1e-4f};
+    maniGraphTrs last = {{1.0f, -2.0f, 3.0f}, {0.6f, 0, 0, 0.8f}, {2.0f, 1.0f, 0.5f}};
+    maniGraphTrs before = {{0.9f, 5.0f, -3.0f}, {0, 0.6f, 0, 0.8f}, {1.0f, 2.0f, 0.4f}};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    for (int k = 0; k < 7; ++k)
+    {
+        DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, kSteps[k]);
+        bool finite = true;
+        for (uint32_t w = 0; w < 28; ++w)
+        {
+            finite = finite && isfinite(DeadAt(w));
+        }
+        CHECK(finite, "a very short step: a finite capture");
+        for (uint32_t w = 13; w < 19; ++w)
+        {
+            finite = finite && DeadAt(w) == 0.0f;
+        }
+        CHECK(finite && (k > 3 || DeadAt(10) == 0.0f), "very short steps: jumps, no speed");
+        maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
+        maniTransform x = maniPose_GetLocal(s_pose, 0);
+        float f[10];
+        memcpy(f, &x, sizeof f);
+        for (int w = 0; w < 10; ++w)
+        {
+            finite = finite && isfinite(f[w]);
+        }
+        CHECK(finite, "a very short step: a finite pose");
+    }
+}
+
+// The largest scale and turn from the input over half a second's blend.
+static void DeadPeaks(double* scale, double* angle)
+{
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, NULL};
+    *scale = 0.0;
+    *angle = 0.0;
+    for (int k = 1; k < 60; ++k)
+    {
+        maniPose_SetLocal(s_pose, 0, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}});
+        maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), (float)k / 120.0f, 0.5f);
+        maniTransform x = maniPose_GetLocal(s_pose, 0);
+        double a = 2.0 * atan2(fabs((double)x.rotation.z), fabs((double)x.rotation.w));
+        *scale = fmax(*scale, (double)x.scale.x);
+        *angle = fmax(*angle, a);
+    }
+}
+
+// A scale that doubles and a turn of 2.6 radians within one update are
+// jumps at any rate: they carry no speed, and the blend never passes
+// where they ended. The fastest motions below the limits, 9.9 a second in
+// the scale's logarithm and 79 radians a second, are carried on.
+static void TestDeadJumps(void)
+{
+    maniTransform input = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
+    maniGraphTrs last = {{0, 0, 0}, AboutZ(2.6f), {2.0f, 2.0f, 2.0f}};
+    maniGraphTrs before = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
+    static const float kRates[4] = {31.0f, 60.0f, 120.0f, 1000.0f};
+    for (int k = 0; k < 4; ++k)
+    {
+        DeadCaptures(last, before, input, 1.0f / kRates[k]);
+        double scale = 0.0;
+        double angle = 0.0;
+        DeadPeaks(&scale, &angle);
+        CHECK(DeadAt(15) == 0.0f && DeadAt(16) == 0.0f && scale <= 2.0 && angle <= 2.6001,
+              "a jump: no speed, nothing past where it ended");
+        float dt = 1.0f / kRates[k];
+        maniGraphTrs near = {{0, 0, 0}, AboutZ(79.0f * dt), {expf(9.9f * dt), 1.0f, 1.0f}};
+        DeadCaptures(near, before, input, dt);
+        CHECK(fabs((double)DeadAt(15) - 79.0) < 0.05 && fabs((double)DeadAt(16) - 9.9) < 0.01,
+              "a fast motion: its speed");
+        maniGraphTrs past = {{0, 0, 0}, AboutZ(81.0f * dt), {expf(10.1f * dt), 1.0f, 1.0f}};
+        DeadCaptures(past, before, input, dt);
+        CHECK(DeadAt(15) == 0.0f && DeadAt(16) == 0.0f, "past the limits: none");
+    }
+}
+
 static _Alignas(8) uint8_t s_saved[2][8192];
 static _Alignas(8) uint8_t s_other[16384];
 
@@ -253,6 +333,8 @@ int main(void)
     TestDeadScale();
     TestDeadTurn();
     TestDeadEdges();
+    TestDeadShortSteps();
+    TestDeadJumps();
     TestDeadSaved();
     return s_failures == 0 ? 0 : 1;
 }
