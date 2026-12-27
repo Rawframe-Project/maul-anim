@@ -176,7 +176,8 @@ static uint32_t Stop(const Search* s, const Entry* e)
     }
     double guess =
         ((double)e->end - (double)s->q->endExclusion - (double)e->start) * (double)s->d->sampleRate;
-    uint32_t m = guess <= 0.0 ? 0 : guess >= (double)e->count ? e->count : (uint32_t)guess;
+    // Times that are no numbers, in bytes changed since the open, guess 0.
+    uint32_t m = !(guess > 0.0) ? 0 : guess >= (double)e->count ? e->count : (uint32_t)guess;
     while (m > 0 && NearEnd(s, e, m - 1))
     {
         --m;

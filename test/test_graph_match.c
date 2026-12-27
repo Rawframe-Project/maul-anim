@@ -21,6 +21,7 @@
 #include "graph_match_fixture.h"
 #include "graph_match_step.h"
 #include "match_search.h"
+#include "match_view.h"
 
 #include "maul-anim/mirror.h"
 #include "maul-anim/mirrorbuild.h"
@@ -825,6 +826,100 @@ static void TestViewChangedAfterBind(void)
           "a view that no longer checks: the node held, evaluated and saved");
 }
 
+// The bytes changed after the open: a time scale's literal made infinite
+// or NaN over a node in its clamped run. An update by nothing, whose
+// product with it is no number, and one by a tenth keep the playhead.
+static void TestScaleChanged(void)
+{
+    static const uint32_t kBad[] = {0x7F800000u, 0xFF800000u, 0x7FC00000u};
+    static const uint32_t kScaled[1] = {0};
+    MatchParameters();
+    maniGraphNodeSource nodes[3] = {
+        MatchNode(10.0f),
+        {maniGraphNodeTimeScale, 1, kScaled, .timeScale = {LITERAL(2.0f)}},
+        Above(1)};
+    maniGraph g;
+    maniGraphInstance* instance = MakeMatch((maniGraphSource){.parameters = s_matchParameters,
+                                                              .nodes = nodes,
+                                                              .parameterCount = 4,
+                                                              .nodeCount = 3,
+                                                              .output = 2},
+                                            &g);
+    Ahead(instance, 0.0f, 0.0f);
+    Update(instance, 0.0f);
+    Update(instance, 0.2f);
+    CHECK(Playing(instance, &g, 0, 1, 0.4), "the run at twice the time");
+    double time = State(instance, &g, 0)->time;
+    CHECK(maniLoadU16(g.nodes + MANI_GRAPH_NODE_SIZE) == maniGraphNodeTimeScale, "the scale at 1");
+    uint32_t data = maniLoadU32(g.nodes + MANI_GRAPH_NODE_SIZE + 12);
+    uint8_t* scale = (uint8_t*)(uintptr_t)g.data + 4 * (size_t)(data + 1);
+    uint32_t kept = maniLoadU32(scale);
+    for (size_t k = 0; k < sizeof kBad / sizeof kBad[0]; ++k)
+    {
+        maniStoreU32(scale, kBad[k]);
+        Update(instance, 0.0f);
+        Update(instance, 0.1f);
+        CHECK(Playing(instance, &g, 0, 1, time) && Restores(instance),
+              "a scale that is no finite number moves nothing");
+    }
+    maniStoreU32(scale, kept);
+    Update(instance, 0.1f);
+    CHECK(Playing(instance, &g, 0, 1, 0.6), "put back, it plays on");
+}
+
+// The database's bytes changed after the open: the clamped run's start or
+// end made no time, or its end before its start. The node playing it
+// keeps its playhead; one that would jump to a frame without a time does
+// not. Put back, both go on.
+static void TestEntryChanged(void)
+{
+    static const uint32_t kBad[][2] = {{8, 0x7FC00000u},  {8, 0x7F800000u},  {8, 0xFF800000u},
+                                       {12, 0x7FC00000u}, {12, 0x7F800000u}, {12, 0xBF800000u}};
+    maniGraph g;
+    maniGraphInstance* instance = Matching(MatchNode(0.05f), &g);
+    Ahead(instance, 0.0f, 0.0f);
+    uint8_t* entry = (uint8_t*)(uintptr_t)maniMatchEntryRecord(&s_database, 1);
+    uint32_t start = maniLoadU32(entry + 8);
+    maniStoreU32(entry + 8, 0x7FC00000u);
+    Update(instance, 0.0f);
+    CHECK(Playing(instance, &g, 0, MANI_GRAPH_MATCH_NO_ENTRY, 0.0) && Restores(instance),
+          "no jump to a frame without a time");
+    maniStoreU32(entry + 8, start);
+    Update(instance, 0.0f);
+    Update(instance, 0.3f);
+    CHECK(Playing(instance, &g, 0, 1, 0.3), "put back, the run picked and played");
+    for (size_t k = 0; k < sizeof kBad / sizeof kBad[0]; ++k)
+    {
+        uint32_t kept = maniLoadU32(entry + kBad[k][0]);
+        maniStoreU32(entry + kBad[k][0], kBad[k][1]);
+        Update(instance, 0.0f);
+        Update(instance, 0.1f);
+        CHECK(isfinite(State(instance, &g, 0)->time) &&
+                  maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_pose) ==
+                      mani_success,
+              "an entry that is no span leaves a finite playhead");
+        maniStoreU32(entry + kBad[k][0], kept);
+        CHECK(Restores(instance), "put back, the state restores");
+    }
+}
+
+// The period made NaN after the open, so a search by the clock never
+// comes: the clock stops at the largest number, and the state restores.
+static void TestPeriodChanged(void)
+{
+    maniGraph g;
+    maniGraphInstance* instance = Matching(MatchNode(10.0f), &g);
+    Update(instance, 0.0f);
+    uint32_t data = maniLoadU32(g.nodes + 12);
+    uint8_t* period = (uint8_t*)(uintptr_t)g.data + 4 * (size_t)(data + maniGraphMatchPeriod);
+    uint32_t kept = maniLoadU32(period);
+    maniStoreU32(period, 0x7FC00000u);
+    Update(instance, FLT_MAX);
+    Update(instance, FLT_MAX);
+    maniStoreU32(period, kept);
+    CHECK(Restores(instance), "a clock past the largest number stops there");
+}
+
 int main(void)
 {
     Open();
@@ -841,6 +936,9 @@ int main(void)
     TestHistoryChanged();
     TestSeek();
     TestScaled();
+    TestScaleChanged();
+    TestEntryChanged();
+    TestPeriodChanged();
     TestWraps();
     TestContinuing();
     TestContinuingFrame();

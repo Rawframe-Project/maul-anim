@@ -90,6 +90,14 @@ typedef struct Share
     uint32_t inertia;
 } Share;
 
+static float Finite(float value)
+{
+    return isfinite(value) ? value : 0.0f;
+}
+
+// The one place a node takes its weights, time factor and seek. The
+// opener lets no share be other than finite; one that is not (the bytes
+// changed since the open) is 0, so every playhead stays finite.
 static void Give(const Update* u, uint32_t input, Share share)
 {
     if (input == MANI_GRAPH_NO_NODE)
@@ -97,12 +105,13 @@ static void Give(const Update* u, uint32_t input, Share share)
         return;
     }
     maniGraphNodeState* s = Node(u, input);
-    s->weight += share.weight;
-    s->rootWeight += share.rootWeight;
+    float weight = Finite(s->weight + share.weight);
+    s->weight = weight > 0.0f ? weight : 0.0f;
+    s->rootWeight = Finite(s->rootWeight + share.rootWeight);
     if ((s->flags & MANI_GRAPH_REACHED) == 0)
     {
-        s->factor = share.factor;
-        s->seekTo = share.seekTo;
+        s->factor = Finite(share.factor);
+        s->seekTo = Finite(share.seekTo);
         s->inertia = share.inertia;
         s->flags = MANI_GRAPH_REACHED | (share.flags & (MANI_GRAPH_SEEKING | MANI_GRAPH_PHASE));
     }

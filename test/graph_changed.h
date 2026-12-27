@@ -10,7 +10,8 @@
 // new instances of a binding made before any change,
 // on an instance made then, and on instances of the graph bound again;
 // then the getters are read. The bytes are not checked again after the
-// open, so the results are some values and states; no call reads or
+// open, so the results are some values and states, every node's playhead
+// and weight finite; no call reads or
 // writes past the bindings or the instances (heap blocks of their exact
 // length, so AddressSanitizer sees it) and none traps. Each change put
 // back gives the graph's state again on both bindings. Included by one
@@ -28,6 +29,7 @@
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -105,7 +107,9 @@ static inline void ChangedCalls(ChangedRun* c, const maniGraphBinding* binding,
     for (uint32_t p = 0; p < maniGraph_GetNodeCount(g); ++p)
     {
         maniGraphNodeView view;
-        (void)maniGraphInstance_InspectNode(instance, p, &view);
+        CHECK(maniGraphInstance_InspectNode(instance, p, &view) != mani_success ||
+                  (isfinite(view.time) && isfinite(view.weight) && view.weight >= 0.0f),
+              "a node's playhead and weight finite");
     }
     if (maniGraphInstance_Save(instance, out->bytes, sizeof out->bytes, &out->size) != mani_success)
     {
@@ -215,8 +219,12 @@ static inline bool ChangedBack(ChangedRun* c)
 // word put back; false when the graph does not give its state again.
 static inline bool ChangedWord(ChangedRun* c, uint8_t* word)
 {
-    static const uint32_t kValues[] = {
-        0u, 1u, 2u, 3u, 7u, 1000u, 0xFFFFu, 0x10000u, 0x7FFFFFFFu, 0xFFFFFFFEu, 0xFFFFFFFFu};
+    // The last four as binary32: infinity, its negative, the largest and
+    // a negative number; 0x7FFFFFFF and above are NaN.
+    static const uint32_t kValues[] = {0u,          1u,          2u,          3u,
+                                       7u,          1000u,       0xFFFFu,     0x10000u,
+                                       0x7FFFFFFFu, 0xFFFFFFFEu, 0xFFFFFFFFu, 0x7F800000u,
+                                       0xFF800000u, 0x7F7FFFFFu, 0xC0000000u};
     uint32_t kept = maniLoadU32(word);
     for (size_t v = 0; v < sizeof kValues / sizeof kValues[0]; ++v)
     {

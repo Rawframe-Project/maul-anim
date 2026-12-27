@@ -130,6 +130,19 @@ static void Events(const Match* m, uint32_t slot, const maniClip* clip, const ma
     }
 }
 
+// The entry playing; false with none, and for one whose start and end no
+// longer make a span (the database's bytes changed since the open).
+MANI_NODISCARD static bool EntryOf(const Match* m, maniMatchEntry* e)
+{
+    if (maniMotionDatabase_GetEntry(m->d, m->block[maniGraphMatchEntry], e) != mani_success)
+    {
+        return false;
+    }
+    bool loop = (e->flags & maniMatchEntryLoop) != 0;
+    return e->start >= 0.0f && e->end < HUGE_VALF &&
+           (loop ? e->end > e->start : e->end >= e->start);
+}
+
 // The playhead moved through its entry; whether a clamped entry reached
 // its end.
 MANI_NODISCARD static bool Play(const Match* m, double step)
@@ -138,7 +151,7 @@ MANI_NODISCARD static bool Play(const Match* m, double step)
     s->from = s->time;
     s->step = 0.0;
     maniMatchEntry e;
-    if (maniMotionDatabase_GetEntry(m->d, m->block[maniGraphMatchEntry], &e) != mani_success)
+    if (!EntryOf(m, &e))
     {
         return false;
     }
@@ -187,7 +200,7 @@ static Continuing ContinuingOf(const Match* m)
 {
     Continuing c = {MANI_MATCH_NO_FRAME, MANI_MATCH_NO_FRAME, 0.0f};
     maniMatchEntry e;
-    if (maniMotionDatabase_GetEntry(m->d, m->block[maniGraphMatchEntry], &e) != mani_success)
+    if (!EntryOf(m, &e))
     {
         return c;
     }
@@ -287,6 +300,11 @@ static void Jump(const Match* m, uint32_t frame)
     uint32_t entry = 0;
     float time = 0.0f;
     (void)maniMotionDatabase_GetFrame(m->d, frame, &entry, &time);
+    if (!isfinite(time))
+    {
+        // An entry's start changed since the open: no place to jump to.
+        return;
+    }
     bool had = m->block[maniGraphMatchEntry] != MANI_GRAPH_MATCH_NO_ENTRY;
     m->block[maniGraphMatchEntry] = entry;
     m->s->time = (double)time;
@@ -374,7 +392,7 @@ void maniGraphAdvanceMatch(maniGraphUpdate* u, uint32_t p)
         maniGraphTakeTrigger(u->graph, u->instance->cells, Word(&m, maniGraphMatchTrigger));
     bool due = block[maniGraphMatchEntry] == MANI_GRAPH_MATCH_NO_ENTRY || ended || triggered ||
                clock >= (double)FloatOf(Word(&m, maniGraphMatchPeriod));
-    block[maniGraphMatchClock] = BitsOf(due ? 0.0f : (float)clock);
+    block[maniGraphMatchClock] = BitsOf(due ? 0.0f : maniGraphSeconds(clock));
     if (due)
     {
         Search(&m, ended);
