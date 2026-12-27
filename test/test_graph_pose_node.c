@@ -209,9 +209,8 @@ static void TestWayBack(void)
     maniGraphNodeSource nodes[4] = {
         PoseNode(1), ClipNode(0, 1.0f, maniGraphLoopRepeat),
         (maniGraphNodeSource){maniGraphNodeMachine, 2, kStates, .machine = {kUp, 1, 0, 0, 0, NULL}},
-        (maniGraphNodeSource){
-            maniGraphNodeInertialize, 1, kMachine,
-            .inertialize = {MANI_NO_PARAMETER, 0, LITERAL(0.0f), 0.0f, 0.0f, 0.0f}}};
+        (maniGraphNodeSource){maniGraphNodeInertialize, 1, kMachine,
+                              .inertialize = {MANI_NO_PARAMETER, 0, LITERAL(0.0f), 0.0f, 0.0f}}};
     maniGraphInstance* instance = Make(PoseSource(nodes, 4), &g);
     SetRagdoll(instance);
     CHECK(Gap(Hips(instance, 0.3f), Moved(0).translation) < 1e-6, "the ragdoll before");

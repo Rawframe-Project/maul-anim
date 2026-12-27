@@ -146,7 +146,8 @@ graph_lock: bytes graph_file ik_frame vecmath
 graph_modify: bytes graph_chain graph_file modify
 graph_learned_check: graph_match
 graph_inertia: bytes graph_file pose_memory vecmath
-graph_dead_blend: elementary_float graph_file graph_inertia pose_memory scalar vecmath
+carry_blend:
+graph_dead_blend: carry_blend elementary_float graph_file graph_inertia pose_memory scalar vecmath
 graph_inertia_apply: graph_dead_blend graph_file graph_inertia pose_memory scalar vecmath
 graph_shot_step: graph_file graph_instance graph_shot
 graph_emit: bytes clip_view graph_file graph_inertia graph_instance invariant root_motion
@@ -186,13 +187,13 @@ graph_mirror: graph_check
 graph_build_words: bytes
 graph_build_ik: bytes graph_build_words graph_file ik_chain
 graph_build: allocator builder bytes container fpenv graph_build_ik graph_build_words graph_check graph_file graph_inertia graph_inline graph_learned graph_lock graph_machine_check graph_match graph_match_check graph_mirror graph_spring graph_turn invariant skeleton_view sort triangulate
-graph_json: allocator builder fpenv graph_json_body graph_json_ik graph_json_modify graph_json_search graph_json_write invariant
+graph_json: allocator builder carry_blend fpenv graph_json_body graph_json_ik graph_json_modify graph_json_search graph_json_write invariant
 graph_json_modify: arena graph_json_ik graph_json_read graph_json_write json
 graph_json_ik: arena graph_json_read graph_json_write ik_chain json
 graph_json_body: arena graph_json_ik graph_json_read graph_json_write json
 graph_json_write: decimal_format
 graph_json_read: arena container decimal json sort
-graph_json_graph: arena builder fpenv graph_json_body graph_json_ik graph_json_machine graph_json_modify graph_json_read graph_json_search graph_json_space json skeleton_view
+graph_json_graph: arena builder carry_blend fpenv graph_json_body graph_json_ik graph_json_machine graph_json_modify graph_json_read graph_json_search graph_json_space json skeleton_view
 graph_json_space: arena graph_json_read json
 graph_json_machine: arena graph_json_read json
 graph_json_search: arena graph_json_read graph_json_write invariant json

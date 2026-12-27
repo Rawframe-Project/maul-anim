@@ -103,7 +103,10 @@ static MANI_NOINLINE maniResult RagdollGetUpPlacementWork(const maniRagdoll* rag
     maniVec3 heading = maniVec3Add(head, chest);
     if (maniVec3Dot(heading, heading) < 1e-6f)
     {
-        // The two cancel, equal and opposite: the head's way, as ALS's.
+        // The two cancel, equal and opposite: the head's way, along which
+        // a get-up clip starts. That getting up looks along the body,
+        // toward the feet face up, is an idea Unreal's Advanced
+        // Locomotion System also has; the sum above is this file's own.
         heading = maniVec3Dot(head, head) >= 1e-6f ? head : chest;
     }
     heading = maniVec3Normalize(heading, heading);

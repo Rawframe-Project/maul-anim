@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Dead blending: an inertialize node's request captured as
-// its last output, speeds and decay rates per axis, and applied as that
-// output extrapolated in closed form, cross-faded into the input.
+// its last output, speeds and the seconds they last per axis, and applied
+// as that output extrapolated in closed form, cross-faded into the input.
 
 #ifndef MAUL_ANIM_SRC_GRAPH_DEAD_BLEND_H
 #define MAUL_ANIM_SRC_GRAPH_DEAD_BLEND_H

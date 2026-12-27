@@ -5,7 +5,8 @@
 // +inf when there is none; seconds are not negative; flags name only the
 // four states; inertialization's directions and axes are unit or zero,
 // as a capture leaves them (checked to a loose bound: the capture
-// normalizes in binary32); dead blending's decay rates are not negative.
+// normalizes in binary32); dead blending's speeds last as long as a
+// capture lets them, or 0 seconds before one is taken.
 
 #include "graph_inertia.h"
 
@@ -45,12 +46,9 @@ static uint32_t Word(const maniGraph* g, uint32_t at)
 
 maniGraphInertia maniGraphInertiaOf(const maniGraph* g, uint32_t data)
 {
-    return (maniGraphInertia){g->skeletonBoneCount,
-                              Word(g, data + maniGraphInertiaMethod),
-                              FloatOf(Word(g, data + maniGraphInertiaHalfLifeScale)),
-                              FloatOf(Word(g, data + maniGraphInertiaHalfLifeMin)),
-                              FloatOf(Word(g, data + maniGraphInertiaHalfLifeMax)),
-                              NULL};
+    return (maniGraphInertia){g->skeletonBoneCount, Word(g, data + maniGraphInertiaMethod),
+                              FloatOf(Word(g, data + maniGraphInertiaStopTime)),
+                              FloatOf(Word(g, data + maniGraphInertiaGlideTime)), NULL};
 }
 
 maniGraphTrs maniGraphTrsRead(const float* slot)
@@ -168,14 +166,14 @@ MANI_NODISCARD static bool CaptureValid(const uint8_t* bytes)
     return (length == 0.0f || (length > 0.99f && length < 1.01f)) && v[5] >= 0.0f;
 }
 
-// Dead blending's capture: finite, its decay rates (the last nine) not
-// negative.
+// Dead blending's capture: finite, the seconds its speeds last (the last
+// nine) those a capture gives, or 0 before one is taken.
 static uint32_t DeadValid(const uint8_t* bytes)
 {
     for (uint32_t k = 0; k < 28; ++k)
     {
         float v = FloatOf(maniLoadU32(bytes + 4 * k));
-        if (!isfinite(v) || (k >= 19 && v < 0.0f))
+        if (!isfinite(v) || (k >= 19 && v != 0.0f && !(v >= 0.01f && v <= 2.0f)))
         {
             return k;
         }
@@ -217,25 +215,20 @@ static uint32_t ParameterType(const maniGraph* g, uint32_t parameter)
                : UINT32_MAX;
 }
 
-uint32_t maniGraphHalfLivesValid(const maniGraphInertia* node)
+uint32_t maniGraphCarryTimesValid(const maniGraphInertia* node)
 {
-    const float v[3] = {node->halfLifeScale, node->halfLifeMin, node->halfLifeMax};
+    float stop = node->stopTime;
+    float glide = node->glideTime;
     bool dead = node->method != maniGraphInertialization;
-    const bool valid[3] = {dead ? Seconds(v[0]) : v[0] == 0.0f,
-                           dead ? v[1] > 0.0f && v[1] < HUGE_VALF : v[1] == 0.0f,
-                           dead ? v[2] >= v[1] && v[2] < HUGE_VALF : v[2] == 0.0f};
-    for (uint32_t k = 0; k < 3; ++k)
+    if (!(dead ? stop >= 0.01f && stop <= 1.0f : stop == 0.0f))
     {
-        if (!valid[k])
-        {
-            return k;
-        }
+        return 0;
     }
-    return UINT32_MAX;
+    return (dead ? glide >= 0.0f && glide <= 1.0f : glide == 0.0f) ? UINT32_MAX : 1u;
 }
 
 // Its trigger none or a trigger; its method known; its duration a float
-// parameter or a literal finite and not negative; its half-lives as its
+// parameter or a literal finite and not negative; its carry times as its
 // method wants them; its block where the count puts it.
 uint32_t maniGraphInertiaValid(const maniGraph* g, uint32_t data, uint32_t block)
 {
@@ -258,10 +251,10 @@ uint32_t maniGraphInertiaValid(const maniGraph* g, uint32_t data, uint32_t block
         return data + maniGraphInertiaDurationScalar;
     }
     maniGraphInertia node = maniGraphInertiaOf(g, data);
-    uint32_t wrong = maniGraphHalfLivesValid(&node);
+    uint32_t wrong = maniGraphCarryTimesValid(&node);
     if (wrong != UINT32_MAX)
     {
-        return data + maniGraphInertiaHalfLifeScale + wrong;
+        return data + maniGraphInertiaStopTime + wrong;
     }
     return Word(g, data + maniGraphInertiaBlock) == block ? UINT32_MAX
                                                           : data + maniGraphInertiaBlock;

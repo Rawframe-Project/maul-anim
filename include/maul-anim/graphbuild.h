@@ -353,9 +353,9 @@ extern "C"
         // Bollo's inertialization: the offset from its last output to its
         // input decays to 0 by a quintic over the requested seconds.
         maniGraphInertialization = 0,
-        // Holden's dead blending: its last output, extrapolated by its
-        // speed decaying per axis, cross-faded into its input by a
-        // smoothstep over the requested seconds.
+        // Dead blending, an idea of Daniel Holden's: its last output runs
+        // on by its speed, which dies evenly on each axis, cross-faded
+        // into its input by a smoothstep over the requested seconds.
         maniGraphDeadBlending = 1,
     };
 
@@ -365,19 +365,18 @@ extern "C"
     // parents' path takes them) and from its trigger (MANI_NO_PARAMETER
     // for none), for duration seconds (not negative); the least of one
     // update's requests is taken. Dead blending's speed on each axis
-    // decays with a half-life of halfLifeScale times the distance to the
-    // input over the speed, clamped to halfLifeMin and halfLifeMax
-    // seconds (0 < halfLifeMin <= halfLifeMax, halfLifeScale not
-    // negative; Holden's 0.3, 0.1 and 1.0 are the JSON form's defaults);
-    // inertialization takes all three 0.
+    // dies over stopTime seconds (0.01 to 1), and over up to glideTime
+    // more (0 to 1) while it leads to the input and has further to go
+    // than that stop reaches, so it does not run past the input for it;
+    // 0.1 and 0.3 are the JSON form's defaults, and inertialization takes
+    // both 0.
     typedef struct maniGraphInertializeNodeSource
     {
         uint32_t trigger;
         maniGraphInertializeMethod method;
         maniGraphScalar duration;
-        float halfLifeScale;
-        float halfLifeMin;
-        float halfLifeMax;
+        float stopTime;
+        float glideTime;
     } maniGraphInertializeNodeSource;
 
     // Tags a motion matching node reads: the bits of an int parameter, or
@@ -983,8 +982,8 @@ extern "C"
     /// empty; a one-shot's fadeOutTrigger and abort none, curve "linear",
     /// fadeIn and fadeOut 0, mask none (the whole body); an
     /// inertialize node's trigger none, method "inertialization",
-    /// duration 0 and, for "deadBlending", halfLifeScale 0.3, halfLifeMin
-    /// 0.1 and halfLifeMax 1.0; a motion matching node's trigger none,
+    /// duration 0 and, for "deadBlending", stopTime 0.1 and
+    /// glideTime 0.3; a motion matching node's trigger none,
     /// query empty, period 0.1, jumpThreshold, endExclusion, historyTime,
     /// continuingBias, transitionCost and historyCount 0, requiredTags
     /// and excludedTags 0 (a whole number, or {"parameter": name}) and
