@@ -26,7 +26,8 @@ enum
     maniGraphInertiaDurationScalar = 2,
     maniGraphInertiaStopTime = 4,
     maniGraphInertiaGlideTime = 5,
-    maniGraphInertiaBlock = 6,
+    maniGraphInertiaMaxSpeed = 6,
+    maniGraphInertiaBlock = 7,
 };
 
 // A block's header words, and its flags.
@@ -81,8 +82,22 @@ typedef struct maniGraphInertia
     uint32_t method;
     float stopTime;
     float glideTime;
+    float maxSpeed;
     const uint8_t* groups;
 } maniGraphInertia;
+
+// The fastest dead blending lets a bone turn and change its scale; anything
+// faster is a jump between two poses (a key that pops, a cut), not a
+// motion to carry on, and has no speed. Per second, so that a motion meets
+// the same limit at any step. Turning: 80 radians, over 12 turns; in the
+// clips measured bones turn at up to 58. Scale: a factor of e^10, a
+// judgement, as only one of the clips animates scale, by e^1.1.
+#define MANI_GRAPH_MOST_TURN 80.0f
+#define MANI_GRAPH_MOST_LOG  10.0f
+
+// The fastest it lets a bone move: the node's maxSpeed, as the unit is the
+// host's, or where it names none a speed that keeps the pose a number.
+float maniGraphMostLength(const maniGraphInertia* node);
 
 // Whether bone b's group is evaluated.
 MANI_NODISCARD static inline bool maniGraphInertiaEvaluates(const maniGraphInertia* node,
@@ -137,10 +152,10 @@ void maniGraphResetInertia(uint32_t* block, const maniGraphInertia* node);
 // at bytes), or UINT32_MAX.
 uint32_t maniGraphSavedInertiaValid(const uint8_t* bytes, const maniGraphInertia* node);
 
-// The first wrong of a node's carry times (stop 0, glide 1) or
-// UINT32_MAX: dead blending's in carry_blend.h's ranges,
-// inertialization's both 0.
-uint32_t maniGraphCarryTimesValid(const maniGraphInertia* node);
+// The first wrong of a node's carry settings (stop 0, glide 1, greatest
+// speed 2) or UINT32_MAX: dead blending's times in carry_blend.h's ranges
+// and its speed finite and not negative, inertialization's all 0.
+uint32_t maniGraphCarryValid(const maniGraphInertia* node);
 
 // The first wrong data word of the inertialize node whose words begin at
 // data and whose block starts at block, or UINT32_MAX.

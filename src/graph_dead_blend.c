@@ -44,17 +44,6 @@ static float Get(const maniVec3* v, uint32_t k)
     return k == 0 ? v->x : (k == 1 ? v->y : v->z);
 }
 
-// The fastest a bone may move, turn and change its scale; anything faster
-// is a jump between two poses (a key that pops, a cut), not a motion to
-// carry on, and has no speed. Per second, so that a motion meets the same
-// limit at any step. Turning: 80 radians, over 12 turns; in the clips
-// measured bones turn at up to 58. Scale: a factor of e^10, a judgement,
-// as only one of the clips animates scale, by e^1.1. A position is in the
-// host's units, which name no such limit; its own keeps the pose a number.
-#define MOST_LENGTH 1e18f
-#define MOST_TURN   80.0f
-#define MOST_LOG    10.0f
-
 // One channel's speeds and the seconds they last, from the distances to
 // the input.
 static void Channel(uint32_t* block, uint32_t at, const maniGraphInertia* node, maniVec3 speed,
@@ -93,7 +82,7 @@ static void Scales(maniVec3 last, maniVec3 before, maniVec3 input, float rate, m
         bool earlier = LogScale(p[k], &lp);
         bool target = LogScale(in[k], &li);
         float grown = positive && earlier ? (lx - lp) * rate : 0.0f;
-        v[k] = fabsf(grown) <= MOST_LOG ? grown : 0.0f;
+        v[k] = fabsf(grown) <= MANI_GRAPH_MOST_LOG ? grown : 0.0f;
         d[k] = positive && target ? li - lx : 0.0f;
     }
     *speed = (maniVec3){v[0], v[1], v[2]};
@@ -120,10 +109,11 @@ void maniGraphDeadCapture(uint32_t* block, const maniGraphInertia* node, float* 
         uint32_t capture = maniGraphInertiaCapture(node, b);
         maniGraphTrsKeep(block, capture + Origin, x);
         maniVec3 moved = maniVec3Scale(maniVec3Sub(x.t, p.t), rate);
-        Channel(block, capture, node, Motion(moved, MOST_LENGTH), maniVec3Sub(in.t, x.t));
+        Channel(block, capture, node, Motion(moved, maniGraphMostLength(node)),
+                maniVec3Sub(in.t, x.t));
         maniVec3 turn =
             maniVec3Scale(maniQuatToRotationVector(maniQuatMul(x.r, maniQuatConjugate(p.r))), rate);
-        Channel(block, capture + 3, node, Motion(turn, MOST_TURN),
+        Channel(block, capture + 3, node, Motion(turn, MANI_GRAPH_MOST_TURN),
                 maniQuatToRotationVector(maniQuatMul(in.r, maniQuatConjugate(x.r))));
         maniVec3 speed;
         maniVec3 distance;

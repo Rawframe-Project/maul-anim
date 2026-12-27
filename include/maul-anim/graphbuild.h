@@ -369,9 +369,15 @@ extern "C"
     // more (0 to 1) while it leads to the input and has further to go
     // than that stop reaches, so it does not run past the input for it;
     // 0.1 and 0.3 are the JSON form's defaults, and inertialization takes
-    // both 0. A bone that turns faster than 80 radians a second and a
-    // scale that changes faster than by e^10 a second have jumped and
-    // carry no speed into dead blending; a position has no such limit.
+    // both 0, and maxSpeed 0. A bone that turns faster than 80 radians a
+    // second and a scale that changes faster than by e^10 a second have
+    // jumped and carry no speed into dead blending, and so has a bone that
+    // moves faster than maxSpeed (0 for no limit, the JSON form's default;
+    // finite and not negative). That is the bone's own speed, relative to
+    // its parent and in the parent's units a second: under a scaled bone,
+    // divide the number by that scale. Set it: the unit is the host's, so
+    // the library cannot. 15 suits a character whose bones are in meters,
+    // 1500 one in centimeters, also under a root scaled by 0.01.
     typedef struct maniGraphInertializeNodeSource
     {
         uint32_t trigger;
@@ -379,6 +385,7 @@ extern "C"
         maniGraphScalar duration;
         float stopTime;
         float glideTime;
+        float maxSpeed;
     } maniGraphInertializeNodeSource;
 
     // Tags a motion matching node reads: the bits of an int parameter, or
@@ -984,8 +991,8 @@ extern "C"
     /// empty; a one-shot's fadeOutTrigger and abort none, curve "linear",
     /// fadeIn and fadeOut 0, mask none (the whole body); an
     /// inertialize node's trigger none, method "inertialization",
-    /// duration 0 and, for "deadBlending", stopTime 0.1 and
-    /// glideTime 0.3; a motion matching node's trigger none,
+    /// duration 0 and, for "deadBlending", stopTime 0.1,
+    /// glideTime 0.3 and maxSpeed 0 (no limit); a motion matching node's trigger none,
     /// query empty, period 0.1, jumpThreshold, endExclusion, historyTime,
     /// continuingBias, transitionCost and historyCount 0, requiredTags
     /// and excludedTags 0 (a whole number, or {"parameter": name}) and

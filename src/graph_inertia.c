@@ -5,8 +5,9 @@
 // +inf when there is none; seconds are not negative; flags name only the
 // four states; inertialization's directions and axes are unit or zero,
 // as a capture leaves them (checked to a loose bound: the capture
-// normalizes in binary32); dead blending's speeds last as long as a
-// capture lets them, or 0 seconds before one is taken.
+// normalizes in binary32); dead blending's speeds are within the
+// limits a capture keeps and last as long as one lets them, or 0 seconds
+// before one is taken.
 
 #include "graph_inertia.h"
 
@@ -46,9 +47,21 @@ static uint32_t Word(const maniGraph* g, uint32_t at)
 
 maniGraphInertia maniGraphInertiaOf(const maniGraph* g, uint32_t data)
 {
-    return (maniGraphInertia){g->skeletonBoneCount, Word(g, data + maniGraphInertiaMethod),
+    return (maniGraphInertia){g->skeletonBoneCount,
+                              Word(g, data + maniGraphInertiaMethod),
                               FloatOf(Word(g, data + maniGraphInertiaStopTime)),
-                              FloatOf(Word(g, data + maniGraphInertiaGlideTime)), NULL};
+                              FloatOf(Word(g, data + maniGraphInertiaGlideTime)),
+                              FloatOf(Word(g, data + maniGraphInertiaMaxSpeed)),
+                              NULL};
+}
+
+// Past which a position's speed no longer keeps the pose a number.
+#define MOST_LENGTH 1e18f
+
+float maniGraphMostLength(const maniGraphInertia* node)
+{
+    float most = node->maxSpeed;
+    return most > 0.0f && most < MOST_LENGTH ? most : MOST_LENGTH;
 }
 
 maniGraphTrs maniGraphTrsRead(const float* slot)
@@ -121,6 +134,7 @@ void maniGraphResetInertia(uint32_t* block, const maniGraphInertia* node)
     maniGraphInertiaSet(block, maniGraphInertiaPending, HUGE_VALF);
 }
 
+// Finite and not negative, as seconds and a greatest speed are.
 MANI_NODISCARD static bool Seconds(float value)
 {
     return isfinite(value) && value >= 0.0f;
@@ -166,19 +180,35 @@ MANI_NODISCARD static bool CaptureValid(const uint8_t* bytes)
     return (length == 0.0f || (length > 0.99f && length < 1.01f)) && v[5] >= 0.0f;
 }
 
-// Dead blending's capture: finite, the seconds its speeds last (the last
-// nine) those a capture gives, or 0 before one is taken.
-static uint32_t DeadValid(const uint8_t* bytes)
+// The length of the speed at a capture's word at.
+static float SpeedAt(const uint8_t* bytes, uint32_t at)
+{
+    return maniVec3Length((maniVec3){FloatOf(maniLoadU32(bytes + 4 * (size_t)at)),
+                                     FloatOf(maniLoadU32(bytes + 4 * (size_t)(at + 1))),
+                                     FloatOf(maniLoadU32(bytes + 4 * (size_t)(at + 2)))});
+}
+
+// Dead blending's capture: finite; its speeds (position's at 10, the
+// turn's at 13, the scale's logarithms' at 16) within the limits a capture
+// keeps; the seconds they last (the last nine) those one gives, or 0
+// before one is taken.
+static uint32_t DeadValid(const uint8_t* bytes, const maniGraphInertia* node)
 {
     for (uint32_t k = 0; k < 28; ++k)
     {
-        float v = FloatOf(maniLoadU32(bytes + 4 * k));
-        if (!isfinite(v) || (k >= 19 && v != 0.0f && !(v >= 0.01f && v <= 2.0f)))
+        float v = FloatOf(maniLoadU32(bytes + 4 * (size_t)k));
+        bool lasts = v == 0.0f || (v >= 0.01f && v <= 2.0f);
+        bool grows = fabsf(v) <= MANI_GRAPH_MOST_LOG;
+        if (!isfinite(v) || (k >= 19 && !lasts) || (k >= 16 && k < 19 && !grows))
         {
             return k;
         }
     }
-    return UINT32_MAX;
+    if (!(SpeedAt(bytes, 10) <= maniGraphMostLength(node)))
+    {
+        return 10;
+    }
+    return SpeedAt(bytes, 13) <= MANI_GRAPH_MOST_TURN ? UINT32_MAX : 13u;
 }
 
 uint32_t maniGraphSavedInertiaValid(const uint8_t* bytes, const maniGraphInertia* node)
@@ -195,7 +225,7 @@ uint32_t maniGraphSavedInertiaValid(const uint8_t* bytes, const maniGraphInertia
         uint32_t capture = maniGraphInertiaCapture(node, b);
         if (node->method != maniGraphInertialization)
         {
-            uint32_t k = DeadValid(bytes + 4 * (size_t)capture);
+            uint32_t k = DeadValid(bytes + 4 * (size_t)capture, node);
             wrong = k == UINT32_MAX ? k : capture + k;
         }
         for (uint32_t c = 0;
@@ -215,7 +245,7 @@ static uint32_t ParameterType(const maniGraph* g, uint32_t parameter)
                : UINT32_MAX;
 }
 
-uint32_t maniGraphCarryTimesValid(const maniGraphInertia* node)
+uint32_t maniGraphCarryValid(const maniGraphInertia* node)
 {
     float stop = node->stopTime;
     float glide = node->glideTime;
@@ -224,12 +254,16 @@ uint32_t maniGraphCarryTimesValid(const maniGraphInertia* node)
     {
         return 0;
     }
-    return (dead ? glide >= 0.0f && glide <= 1.0f : glide == 0.0f) ? UINT32_MAX : 1u;
+    if (!(dead ? glide >= 0.0f && glide <= 1.0f : glide == 0.0f))
+    {
+        return 1;
+    }
+    return (dead ? Seconds(node->maxSpeed) : node->maxSpeed == 0.0f) ? UINT32_MAX : 2u;
 }
 
 // Its trigger none or a trigger; its method known; its duration a float
-// parameter or a literal finite and not negative; its carry times as its
-// method wants them; its block where the count puts it.
+// parameter or a literal finite and not negative; its carry settings as
+// its method wants them; its block where the count puts it.
 uint32_t maniGraphInertiaValid(const maniGraph* g, uint32_t data, uint32_t block)
 {
     uint32_t trigger = Word(g, data);
@@ -251,7 +285,7 @@ uint32_t maniGraphInertiaValid(const maniGraph* g, uint32_t data, uint32_t block
         return data + maniGraphInertiaDurationScalar;
     }
     maniGraphInertia node = maniGraphInertiaOf(g, data);
-    uint32_t wrong = maniGraphCarryTimesValid(&node);
+    uint32_t wrong = maniGraphCarryValid(&node);
     if (wrong != UINT32_MAX)
     {
         return data + maniGraphInertiaStopTime + wrong;

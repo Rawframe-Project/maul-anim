@@ -170,9 +170,10 @@ enum
 
 // An inertialize node's data words: its trigger (MANI_NO_PARAMETER for
 // none), its method, its request's duration as a scalar, dead blending's
-// stop and glide times (binary32 seconds, 0 for inertialization), and
-// the first word of its block in an instance's machine state.
-#define MANI_GRAPH_INERTIA_WORDS 7u
+// stop and glide times and greatest speed (binary32 seconds and units a
+// second, 0 for inertialization; the speed 0 for no limit), and the first
+// word of its block in an instance's machine state.
+#define MANI_GRAPH_INERTIA_WORDS 8u
 // Its block in an instance is laid out in graph_inertia.h.
 
 // A motion matching node's data words: its database slot, trigger

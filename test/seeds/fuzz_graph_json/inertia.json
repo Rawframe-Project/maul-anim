@@ -18,7 +18,7 @@
     "turnB"
   ],
   "nodes": [
-    {"kind": "inertialize", "inputs": [1], "trigger": "push", "method": "deadBlending", "duration": {"parameter": "d"}, "glideTime": 0.5},
+    {"kind": "inertialize", "inputs": [1], "trigger": "push", "method": "deadBlending", "duration": {"parameter": "d"}, "glideTime": 0.5, "maxSpeed": 15},
     {"kind": "machine", "inputs": [2, 3], "transitions": [{"from": 0, "to": 1, "fade": "inertial", "duration": 0.5, "conditions": [{"trigger": "go"}]}]},
     {"kind": "clip", "clip": "walk", "loop": "repeat"},
     {"kind": "clip", "clip": "run", "loop": "repeat"}

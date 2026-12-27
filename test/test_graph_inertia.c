@@ -220,7 +220,7 @@ static void TestSeek(void)
     maniGraphNodeSource nodes[5] = {
         {maniGraphNodeSeek, 1, kSeek, .seek = {1, {MANI_NO_PARAMETER, 0.0f}}},
         {maniGraphNodeInertialize, 1, kNode,
-         .inertialize = {MANI_NO_PARAMETER, 0, {2, 0.0f}, 0.0f, 0.0f}},
+         .inertialize = {MANI_NO_PARAMETER, 0, {2, 0.0f}, 0.0f, 0.0f, 0.0f}},
         {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
         ClipNode(0, 2.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
@@ -250,7 +250,7 @@ static _Alignas(32) uint8_t s_inputMemory[4096];
 static void Captures(maniGraphTrs last, maniGraphTrs before, maniTransform input, maniPose* in,
                      float dt)
 {
-    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL};
     maniGraphResetInertia(s_block, &node);
     for (uint32_t b = 0; b < 3; ++b)
     {
@@ -317,7 +317,7 @@ static void TestShortStep(void)
     static const float kSteps[4] = {1e-45f, 1e-39f, 1e-30f, 1e-4f};
     maniGraphTrs last = {{1.0f, 0, 0}, AboutZ(0.4f), {2.0f, 2.0f, 2.0f}};
     maniGraphTrs before = {{3.0f, 0, 0}, AboutZ(0.5f), {2.1f, 2.1f, 2.1f}};
-    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL};
     for (int k = 0; k < 4; ++k)
     {
         Captures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, in, kSteps[k]);
@@ -371,7 +371,7 @@ static void TestScaled(void)
     maniGraphNodeSource nodes[5] = {
         {maniGraphNodeTimeScale, 1, kScaled, .timeScale = {LITERAL(2.0f)}},
         {maniGraphNodeInertialize, 1, kNode,
-         .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.5f}, 0.0f, 0.0f}},
+         .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.5f}, 0.0f, 0.0f, 0.0f}},
         {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
         ClipNode(3, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
@@ -501,7 +501,7 @@ static void TestRefusals(void)
     maniGraphNodeSource around[5] = {
         {maniGraphNodeBlend, 2, kBoth, .blend = {kHalves, 0}},
         {maniGraphNodeInertialize, 1, kNode,
-         .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.2f}, 0.0f, 0.0f}},
+         .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.2f}, 0.0f, 0.0f, 0.0f}},
         {maniGraphNodeMachine, 2, kMachine, .machine = {t, 2, 0, 0, 0, NULL}},
         nodes[1],
         nodes[2]};
@@ -519,7 +519,7 @@ static void TestRefusals(void)
     under[0].inertialize.trigger = 2;
     CHECK(Refused(Built(under, 4), maniBuildReasonNode, 0), "a trigger of another type");
     under[0].inertialize =
-        (maniGraphInertializeNodeSource){0, 0, {MANI_NO_PARAMETER, -1.0f}, 0.0f, 0.0f};
+        (maniGraphInertializeNodeSource){0, 0, {MANI_NO_PARAMETER, -1.0f}, 0.0f, 0.0f, 0.0f};
     CHECK(Refused(Built(under, 4), maniBuildReasonScalar, 0), "a negative duration");
     under[0] = Dead();
     under[0].inertialize.trigger = MANI_NO_PARAMETER;
@@ -535,6 +535,14 @@ static void TestRefusals(void)
     under[0].inertialize.stopTime = 0.01f;
     under[0].inertialize.glideTime = 0.0f;
     CHECK(Built(under, 4).result == mani_success, "the shortest stop and no glide");
+    const float kSpeeds[3] = {-1.0f, HUGE_VALF, NAN};
+    for (int k = 0; k < 3; ++k)
+    {
+        under[0].inertialize.maxSpeed = kSpeeds[k];
+        CHECK(Refused(Built(under, 4), maniBuildReasonNode, 0), "a greatest speed refused");
+    }
+    under[0].inertialize.maxSpeed = 15.0f;
+    CHECK(Built(under, 4).result == mani_success, "a greatest speed");
     under[0].inertialize.method = 2;
     CHECK(Refused(Built(under, 4), maniBuildReasonNode, 0), "an unknown method");
     for (int k = 0; k < NEGATIVE_KIND_COUNT; ++k)
@@ -546,20 +554,25 @@ static void TestRefusals(void)
         Node(MANI_NO_PARAMETER, (maniGraphScalar){MANI_NO_PARAMETER, 0.2f}).inertialize;
     under[0].inertialize.glideTime = 0.3f;
     CHECK(Refused(Built(under, 4), maniBuildReasonNode, 0), "inertialization's times not 0");
+    under[0].inertialize.glideTime = 0.0f;
+    under[0].inertialize.maxSpeed = 15.0f;
+    CHECK(Refused(Built(under, 4), maniBuildReasonNode, 0), "inertialization's speed not 0");
 }
 
 // The node of Walked: its words checked on open (trigger 0, method 1, the
-// duration 2 and 3, dead blending's times 4 and 5, the block 6).
+// duration 2 and 3, dead blending's times 4 and 5 and its
+// greatest speed 6, the block 7).
 static void TestOpenRefusals(void)
 {
     maniGraph g;
     (void)Walked(1.0f, &g);
     uint64_t at = 0;
     CHECK(Crafted(&g, 3, 0, MANI_NO_PARAMETER, &at).result == mani_success, "no trigger");
-    CHECK(RefusedAtWordOf(&g, 3, 6, DataWord(&g, 3, 6) + 1, 6), "a block past its place");
-    const uint32_t kBad[8][3] = {{0, 2, 0}, {0, 3, 0}, {1, 2, 1},          {2, 0, 2},
-                                 {2, 5, 2}, {3, 1, 2}, {5, Bits(0.3f), 5}, {4, Bits(0.1f), 4}};
-    for (int k = 0; k < 8; ++k)
+    CHECK(RefusedAtWordOf(&g, 3, 7, DataWord(&g, 3, 7) + 1, 7), "a block past its place");
+    const uint32_t kBad[9][3] = {{0, 2, 0},          {0, 3, 0},          {1, 2, 1},
+                                 {2, 0, 2},          {2, 5, 2},          {3, 1, 2},
+                                 {5, Bits(0.3f), 5}, {4, Bits(0.1f), 4}, {6, Bits(15.0f), 6}};
+    for (int k = 0; k < 9; ++k)
     {
         CHECK(RefusedAtWordOf(&g, 3, kBad[k][0], kBad[k][1], kBad[k][2]), "a node's word refused");
     }
@@ -608,7 +621,7 @@ static void TestJson(void)
                                        maniGraphFadeInertial, 0.5f, 0.0f, kGo, 1}};
     Parameters();
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeInertialize, 1, kNode, .inertialize = {1, 0, {2, 0.0f}, 0.0f, 0.0f}},
+        {maniGraphNodeInertialize, 1, kNode, .inertialize = {1, 0, {2, 0.0f}, 0.0f, 0.0f, 0.0f}},
         {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
@@ -620,7 +633,7 @@ static void TestJson(void)
               strstr(s_text, "\"fade\": \"inertial\"") != NULL,
           "the form");
     nodes[0].inertialize = (maniGraphInertializeNodeSource){
-        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.25f}, 0.0f, 0.0f};
+        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.25f}, 0.0f, 0.0f, 0.0f};
     CHECK(RoundTrip(&source) && strstr(s_text, "\"inputs\": [1], \"duration\": 0.25}") != NULL,
           "no trigger");
     nodes[0] = Dead();
@@ -629,6 +642,9 @@ static void TestJson(void)
               strstr(s_text, "\"trigger\": \"push\", \"method\": \"deadBlending\", \"duration\": "
                              "{\"parameter\": \"d\"}, \"glideTime\": 0.5}") != NULL,
           "dead blending, the default stop left out");
+    nodes[0].inertialize.maxSpeed = 15.0f;
+    CHECK(RoundTrip(&source) && strstr(s_text, "\"glideTime\": 0.5, \"maxSpeed\": 15") != NULL,
+          "a greatest speed");
 }
 
 #define HEAD                                                                                       \
