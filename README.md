@@ -65,6 +65,17 @@ Every result is the same bits on every platform, compiler and vector backend. A 
 - **Import**: glTF 2.0 with meshopt and Draco compression, VRM spring bones and physics bodies, and FBX, binary and ASCII.
 - **Careful with files**: every file is checked before it is used, and a bad one is refused with a reason.
 
+## How fast is it?
+
+<img src="docs/media/benchmark.svg" width="100%" alt="Maul Anim against ACL 3ee5685, clips: compress 46 clips 0.15 to 1 s, play a clip forward 183 to 541 ns, jump anywhere in a clip 617 to 521 ns. Maul Anim against ozz-animation 0.17.0, poses: pose to model space 154 to 231 ns, two-bone IK, four at once 99 to 124 ns, blend two poses 83 to 102 ns, aim IK, four at once 76 to 72 ns. Maul Anim against cgltf 1.15, files: open a glTF of 3.2 MB 234 to 563 µs, open a glTF of 5 KB 14.7 to 14 µs.">
+
+Each heading is one match. The bar runs to the side of the winner, orange for Maul Anim and grey for the rival, and the two times stand on the right.
+
+- **Ahead:** compressing clips, playing them, blending poses and opening large files.
+- **Behind:** jumping to any moment of a clip, since every call first checks the clip it is given, and by a little, turning one bone to a target.
+
+The times were taken while other jobs ran, so a difference of a few percent means nothing. ACL is measured at its commit [3ee5685](https://github.com/nfrechette/acl/tree/3ee568542eca4428e1041908b4a644b98e7885bd). The [size and performance page](docs/internals/size-and-performance.md) has the method, the compressed sizes, every number and the open targets.
+
 ## Quick start
 
 You need CMake 3.25 and a C23 compiler: GCC 14, Clang 19 or newer, Apple Clang, or `clang-cl` on Windows. Your own code can be C17 or C++17.
@@ -95,7 +106,6 @@ target_link_libraries(game PRIVATE maul-anim::maul-anim)
 - **Below 1.0.** A minor release may change the API, the results or the file formats; the [changelog](CHANGELOG.md) says which. Files are built again from their sources.
 - **It is a library, not an editor.** Clips come from the tools artists already use, graphs from JSON or from code.
 - **Memory and threads are the program's.** The runtime allocates nothing and starts no thread. The importers, builders and the compressor can be left out of a shipping build.
-- **Size and speed** are measured against ACL, ozz-animation and others, with the targets that are not met yet, on the [size and performance page](docs/internals/size-and-performance.md).
 
 ## Learn more
 
