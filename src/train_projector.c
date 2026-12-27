@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A Projector's training; see train_projector.h.
+//
+// Altered from Holden's Motion-Matching (train_projector.py).
+// His: the noise added to a frame, the normalization, and the losses
+// with their weights.
+// Ours: the gradients by hand, the library's own search, and the memory.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_projector.h"
 

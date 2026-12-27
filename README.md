@@ -121,4 +121,16 @@ Bug reports and questions are welcome. Pull requests are accepted for issues a m
 
 ## License
 
-[MIT](LICENSE). The test files under `test/data/` carry their own licenses, named in each folder's `README.md`. The clips in the pictures come from [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0.
+Maul Anim is under the [MIT license](LICENSE). Some of its source files follow other projects' code and stay under those projects' licenses too. Each says at its top what is theirs and what is ours, and the [overview](docs/internals/overview.md#where-the-code-comes-from) lists them:
+
+- The Draco decoder follows Google's [Draco](https://github.com/google/draco), under the [Apache License 2.0](LICENSES/Apache-2.0-draco.txt), whose entropy decoder is based on [libvpx](https://chromium.googlesource.com/webm/libvpx)'s, under a [BSD license](LICENSES/BSD-3-Clause-libvpx.txt). The triangle decoder of the other mesh codec follows [meshoptimizer](https://github.com/zeux/meshoptimizer), under the [MIT license](LICENSES/MIT-meshoptimizer.txt).
+- Much of the FBX importer follows [ufbx](https://github.com/ufbx/ufbx), under the [MIT license](LICENSES/MIT-ufbx.txt).
+- The trajectory springs, the learned model's evaluation and training, and the cost of a match follow Daniel Holden's [Motion-Matching](https://github.com/orangeduck/Motion-Matching), under the [MIT license](LICENSES/MIT-motion-matching.txt).
+- The two-bone and aim solvers follow [ozz-animation](https://github.com/guillaumeblanc/ozz-animation), under the [MIT license](LICENSES/MIT-ozz-animation.txt), and the compressor's search [ACL](https://github.com/nfrechette/acl), under the [MIT license](LICENSES/MIT-acl.txt).
+- A spring bone's step follows the [VRM specification](https://github.com/vrm-c/vrm-specification) as [UniVRM](https://github.com/vrm-c/UniVRM) runs it, under the [MIT license](LICENSES/MIT-univrm.txt).
+- The decimal reader follows [fast_float](https://github.com/fastfloat/fast_float), under the [MIT license](LICENSES/MIT-fast_float.txt), and [Go](https://go.dev)'s strconv, under a [BSD license](LICENSES/BSD-3-Clause-go.txt).
+- The inflate follows Mark Adler's puff from [zlib](https://github.com/madler/zlib), under the [zlib license](LICENSES/Zlib-puff.txt), and the sine, cosine and logarithm follow or take constants from [fdlibm](https://www.netlib.org/fdlibm), under [Sun's notice](LICENSES/SunPro-fdlibm.txt).
+
+If you pass the library on, as source or inside a program, pass on `LICENSE` and the texts in [LICENSES/](LICENSES) with it. An installed package has them all in `share/licenses/maul-anim/`.
+
+The test files under `test/data/` carry their own licenses, named in each folder's `README.md`. The clips in the pictures come from [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0.

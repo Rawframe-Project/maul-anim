@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2017 Nicholas Frechette & Animation Compression Library contributors (ACL)
 //
 // Folding and the bit rate search by the shell metric, after
 // ACL's v2. Each bone has its own shell (distance and precision) and a
@@ -13,6 +14,13 @@
 // of its combinations the one with the least room left wins; when none
 // passes, the one that misses by least. Errors are measured in binary64
 // on exactly what the sampler decodes.
+//
+// Altered from ACL's bit rate search (quantize.transform.h).
+// Theirs: the shells grown leaves first, the combinations tried by size,
+// and the choice among those of one size.
+// Ours: both shells tested at every descendant, binary64, the folding, and
+// the tables.
+// Their license is in LICENSES/MIT-acl.txt.
 
 #include "clip_search.h"
 

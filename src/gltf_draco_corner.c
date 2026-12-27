@@ -1,10 +1,18 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
 //
 // Corner tables as Google's decoder builds them. A walk
 // around a vertex visits each corner once in a valid table; a corner
 // reached twice, by any vertex's walk, makes the table invalid, so a
 // crafted one cannot loop or cost more than its corners.
+//
+// Altered from Draco's corner_table and mesh_attribute_corner_table.
+// Theirs: the corner table, its walks and an attribute's vertices from its
+// seams.
+// Ours: C, one table for both kinds, and a refusal where a walk does not
+// end.
+// Their license is in LICENSES/Apache-2.0-draco.txt.
 
 #include "gltf_draco_corner.h"
 

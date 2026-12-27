@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // Holden's springs (Motion-Matching's controller and spring.h): with
 // y = 2 ln 2 / (h + 1e-5), j0 = v - v*, j1 = a + j0 y and e = e^(-y t),
@@ -12,6 +13,12 @@
 // values are its offset and turned forward axis in the root's frame,
 // projected on the database's ground plane as its sampling projects
 // them.
+//
+// Altered from Holden's Motion-Matching (spring.h and controller.cpp).
+// His: the closed forms of the position, velocity, acceleration and
+// rotation springs.
+// Ours: the checks, the library's exponential, and a sample's features.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "maul-anim/trajectory.h"
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (C) 2016-2026, by Arseny Kapoulkine (meshoptimizer)
 //
 // The decoders follow KHR_meshopt_compression's Appendix A, which holds
 // EXT_meshopt_compression's streams as its version 0, read byte by byte
@@ -11,6 +12,17 @@
 // specification says. The filters follow Appendix B's formulas in
 // binary32 in their order; out-of-range results of invalid input are
 // clamped, never converted out of range.
+//
+// Altered from meshoptimizer's decoders (indexcodec.cpp and
+// vertexcodec.cpp) in part.
+// Theirs: the steps of the triangle codes, and spare bytes read without a
+// branch.
+// Ours: the bounds and refusals of the specification, the FIFOs' counts,
+// and the filters from the specification's formulas.
+// Their index codec is based, as they say, on Fabian Giesen's "Simple
+// lossless index buffer compression" (2013) and Conor Stokes's "Vertex
+// Cache Optimised Index Buffer Compression" (2014).
+// Their license is in LICENSES/MIT-meshoptimizer.txt.
 
 #include "gltf_meshopt.h"
 

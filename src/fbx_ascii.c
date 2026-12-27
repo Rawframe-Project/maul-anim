@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // The ASCII FBX form read into the same tree as the binary
 // one: `Name: value, value { children }`, `;` comments, quoted strings
@@ -7,6 +8,11 @@
 // converted exactly when read, and a `*N { a: ... }` group folded into
 // one array property of N numbers. Two passes, as the binary reader
 // does, with a one-token lookahead and an explicit stack.
+//
+// Altered from ufbx's number parser in one part.
+// Theirs: the spellings of an infinity or NaN.
+// Ours: the rest of the reader.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_ascii.h"
 

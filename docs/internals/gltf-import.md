@@ -18,9 +18,9 @@ One deliberate leniency: a view of other than vertex data (inverse binds, animat
 
 ## Compression
 
-`EXT_meshopt_compression` and `KHR_meshopt_compression` are decoded by the library's own decoder from the specifications ([`src/gltf_meshopt.c`](../../src/gltf_meshopt.c)): every mode and filter, stricter than meshoptimizer's decoder where the specification calls a stream invalid. Filters are the specification's binary32 formulas in a fixed order, so the bits are the same everywhere. A view may not claim more than 1,024 times its stream, the most a valid stream decodes into, so no file makes the document allocate more.
+`EXT_meshopt_compression` and `KHR_meshopt_compression` are decoded from the specifications ([`src/gltf_meshopt.c`](../../src/gltf_meshopt.c)), the triangle codes by the steps of meshoptimizer's decoder: every mode and filter, stricter than meshoptimizer's decoder where the specification calls a stream invalid. Filters are the specification's binary32 formulas in a fixed order, so the bits are the same everywhere. A view may not claim more than 1,024 times its stream, the most a valid stream decodes into, so no file makes the document allocate more.
 
-`KHR_draco_mesh_compression` primitives are decoded by the library's own Draco decoder (bitstream 2.2, sequential and Edgebreaker, every prediction Google's encoder writes; [`src/gltf_draco.c`](../../src/gltf_draco.c) and its modules), with Google's decoder as the reference where the specification is silent. Before the decoder sizes anything, the stream's counts are bounded by the primitive's accessors, so a stream makes the importer take no more than its primitive declares.
+`KHR_draco_mesh_compression` primitives are decoded by a C decoder that follows Google's Draco step by step (bitstream 2.2, sequential and Edgebreaker, every prediction Google's encoder writes; [`src/gltf_draco.c`](../../src/gltf_draco.c) and its modules), and refuses a stream where Google's would read an invalid index. Before the decoder sizes anything, the stream's counts are bounded by the primitive's accessors, so a stream makes the importer take no more than its primitive declares.
 
 ## Skeletons and skins
 

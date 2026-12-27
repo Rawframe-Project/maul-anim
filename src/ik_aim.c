@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) Guillaume Blanc (ozz-animation)
 //
 // Aim and look-at, after ozz-animation's IKAimJob: the
 // aiming bone's forward line through its offset point moved so the
@@ -11,6 +12,13 @@
 // its share of the aim still needed from it down, recomputed after the
 // bones above it turned; the last turns what is left, so it ends aimed.
 // A cone bends the goal onto its edge first.
+//
+// Altered from ozz-animation's IKAimJob.
+// Theirs: the forward line through an offset point, and the order of the
+// turns.
+// Ours: the cone, the chain with its shares, and the pole's blend near the
+// aim line.
+// Their license is in LICENSES/MIT-ozz-animation.txt.
 
 #include "ik_aim.h"
 

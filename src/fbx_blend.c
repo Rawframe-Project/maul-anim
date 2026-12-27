@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX blend shape channels, as ufbx reads them. A channel
 // (a BlendShapeChannel deformer under a BlendShape) holds Shape
@@ -7,6 +8,12 @@
 // Blender's binary exporter writes per-vertex weights there, so in its
 // files every target is 1. At a channel weight, the two shapes around it
 // share the weight linearly, a missing end standing for the rest.
+//
+// Altered from ufbx's blend channels.
+// Theirs: the match of an exporter's version, which shapes count, and a
+// channel's weight shared by the shapes around it.
+// Ours: the lists and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_blend.h"
 

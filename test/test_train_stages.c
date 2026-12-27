@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A learned model's Stepper and Projector stages, over a
 // database of the walk (tag 1) and the run (tag 2) and made-up latent
@@ -13,6 +14,12 @@
 // passing its tags, its loss and gradient as the Stepper's, a finite
 // gradient where the output is the query, the loss falling, the same
 // bits on any host, and tags no frame a jump reaches passes refused.
+//
+// The references are altered from Holden's Motion-Matching
+// (train_stepper.py and train_projector.py).
+// His: the losses and their weights.
+// Ours: binary64, and the tests.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "graph_match_fixture.h"
 #include "train_adam.h"

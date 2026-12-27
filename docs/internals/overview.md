@@ -64,3 +64,27 @@ Each suite in `test/` is one executable registered with CTest and labeled with i
 - **Hostile files.** Every opener is tested with files changed at the byte each check reads, and fuzzed (`test/fuzz_*.c`).
 - **Differentials.** Programs in `tools/` compare with ufbx, ACL, ozz-animation and Godot on their corpora; they run every night, not in the pull request check ([development.md](../operations/development.md#differentials)).
 - **Guide snippets.** Every C block of `docs/user/` is built and run by `test/test_guide.c` or `test/test_guide_import.c`.
+
+## Where the code comes from
+
+These files of `src/` follow other projects' code. Each opens with both copyright lines, both license identifiers where the other license is not MIT, and what is theirs and what is ours.
+
+| Source and license | Files |
+|---|---|
+| Draco, Apache License 2.0 (`LICENSES/Apache-2.0-draco.txt`) | `gltf_draco.c`, `gltf_draco_corner.c` and `.h`, `gltf_draco_edgebreaker.c`, `gltf_draco_predict.c`, `gltf_draco_read.c`, `gltf_draco_transform.c`, `gltf_draco_traverse.c` |
+| libvpx, on whose rANS decoder Draco's is based, BSD (`LICENSES/BSD-3-Clause-libvpx.txt`) | `gltf_draco_read.c` |
+| ufbx, MIT (`LICENSES/MIT-ufbx.txt`) | `fbx_anim.c`, `fbx_blend.c`, `fbx_curve.c`, `fbx_influences.c`, `fbx_keys.c`, `fbx_legacy.c`, `fbx_morph.c`, `fbx_object.c`, `fbx_skin.c`, `fbx_take.c`, `fbx_transform.c`, `fbx_world.c`; in `fbx_ascii.c` the spellings of an infinity, in `fbx_value.c` the UTF-8 test |
+| Motion-Matching by Daniel Holden, MIT (`LICENSES/MIT-motion-matching.txt`) | `trajectory.c`, `learned_eval.c`, `train_decompress.c`, `train_decompress_loss.c`, `train_projector.c`, `train_stepper.c`; in `graph_learned_step.c` the test for a jump, in `match_build.c` the normalization, in `match_search.c` the cost and a box's bound; `graph_dead_blend.c` follows his published dead blending and is to be replaced |
+| ozz-animation, MIT (`LICENSES/MIT-ozz-animation.txt`) | `ik.c`, `ik_aim.c`, and `ik_batch.c` and `ik_aim_batch.c`, which run the same steps on four lanes |
+| ACL, MIT (`LICENSES/MIT-acl.txt`) | `clip_search.c`, `clip_shell.c` |
+| meshoptimizer, MIT (`LICENSES/MIT-meshoptimizer.txt`) | `gltf_meshopt.c` (the triangle codes and the spare bytes) |
+| UniVRM and the VRMC_springBone specification, MIT (`LICENSES/MIT-univrm.txt`) | `spring_step.c`, `spring_shape.c` |
+| fast_float, MIT (`LICENSES/MIT-fast_float.txt`), and Go's strconv, BSD (`LICENSES/BSD-3-Clause-go.txt`) | `decimal.c` |
+| puff, zlib license (`LICENSES/Zlib-puff.txt`) | `inflate.c` (building a code and reading one bit by bit) |
+| fdlibm, Sun's notice (`LICENSES/SunPro-fdlibm.txt`) | `elementary_float.c` (the logarithm, sine and cosine); in `scalar.c` constants |
+
+In `test/`, `test_trajectory.c`, `test_train_decompress.c`, `test_train_stages.c`, `test_fbx_transform.c` and `test_spring_motion.c` hold references that follow the same sources and say so.
+
+The rest is this library's own code, some of it written from published methods, which the files and these pages name. `train_random.c` is xoshiro256** and SplitMix64, which their authors gave to the public domain. The differentials fetch the projects they compare with when they are built; nothing of those programs is linked into the library or shipped with it.
+
+Whoever passes the library on, as source or inside a program, passes on `LICENSE` and these texts with it. `cmake --install` puts them all in `share/licenses/maul-anim/`, and the package test checks that they are there.

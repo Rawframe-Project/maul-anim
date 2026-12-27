@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX blend shapes as morph targets, as ufbx reads them: a
 // set a BlendShape deformer (its BlendShapeChannels the channels, their
@@ -11,6 +12,11 @@
 // left out (ufbx weighs it 0 at every channel weight), as is a channel
 // left without shapes. Targets keep the clips' order and names, so
 // weight tracks find them.
+//
+// Follows ufbx's blend shapes.
+// Theirs: which shapes and channels a file's targets come from.
+// Ours: the targets, their names, their streams and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "arena.h"
 #include "basis.h"

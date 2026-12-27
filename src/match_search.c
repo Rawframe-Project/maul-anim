@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // The exact search: the query normalized as the features
 // were; the continuing frame's cost the first best; then the tree's
@@ -17,6 +18,12 @@
 // them: the continuing frame first, then the lowest frame; a node whose
 // bound equals the best is skipped only when it cannot hold a lower
 // frame.
+//
+// Altered from Holden's Motion-Matching (database.h) in one part.
+// His: a frame's cost, the bound of a box, and both stopped at the
+// best.
+// Ours: the tree and its walk, the tags, the exclusions and the ties.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "match_search.h"
 

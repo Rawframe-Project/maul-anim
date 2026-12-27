@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX property values read on request. Scalars and raw
 // arrays are read where they lie in the file, in its byte order; a zlib
 // array is inflated by the family's inflate into exactly its decoded
 // size first, so a stream that gives more or less, or fails its
 // checksum, is refused at the array.
+//
+// Altered from ufbx's string check in one part.
+// Theirs: the test of a UTF-8 sequence.
+// Ours: the rest of the reader.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_value.h"
 

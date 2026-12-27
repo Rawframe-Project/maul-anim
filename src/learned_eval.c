@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // Evaluating a learned model's networks, as Holden's nnet.h:
 // the inputs normalized, each layer's outputs started from its biases and
@@ -8,6 +9,13 @@
 // every layer but the last, the outputs denormalized. Every sum runs in
 // that order in binary32 with no contraction, so the bits are the same on
 // every target, vectorized or not.
+//
+// Altered from Holden's Motion-Matching (nnet.h and lmm.h).
+// His: the order a network is evaluated in, inputs of 0 skipped, and
+// what the three networks take and give.
+// Ours: the file's views and checks, 16-bit weights, parts of a layer, and
+// the poses.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "learned_eval.h"
 

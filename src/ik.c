@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) Guillaume Blanc (ozz-animation)
 //
 // Two-bone inverse kinematics, after ozz-animation's
 // IKTwoBoneJob: the goal softened past a share of the chain's length,
@@ -12,6 +13,12 @@
 // a model-space turn T of a bone whose parent's model rotation is P
 // becomes the local correction P* T P (mirrored under a mirrored
 // parent).
+//
+// Altered from ozz-animation's IKTwoBoneJob.
+// Theirs: the steps of the solve and the softened goal.
+// Ours: the angles without an arc cosine, the hinge of a straight chain,
+// the pole's blend near the goal line, and frames read from a pose.
+// Their license is in LICENSES/MIT-ozz-animation.txt.
 
 #include "maul-anim/ik.h"
 

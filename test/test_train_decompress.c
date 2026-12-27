@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A learned model's first training stage: the training data
 // of a database of the walk and the run (counts, layout, a frame's pose
@@ -11,6 +12,12 @@
 // differences of it; every frame's latent values. A database of the walk
 // and a sway gives scaled bones, a float track, an event across a loop's
 // wrap, a turning root, local velocities and character space.
+//
+// The reference is altered from Holden's Motion-Matching
+// (train_decompressor.py).
+// His: the losses and their weights.
+// Ours: binary64, and the tests.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "graph_match_fixture.h"
 #include "train_data.h"

@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0 AND BSD-3-Clause
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2016 The Draco Authors (Draco)
+// Copyright (c) 2010, The WebM Project authors. All rights reserved. (libvpx)
 //
 // Values are little-endian. rANS reads its bytes from their end: the
 // last byte's top two bits give how many bytes start the state (the
@@ -10,6 +12,14 @@
 // bytes, not the precision or a count of zeros. The tagged coding's
 // values are bits read least significant first after the tags; a stream
 // that ends before them is invalid.
+//
+// Altered from Draco's ans.h and its symbol and bit decoders.
+// Theirs: the rANS states, the tables' coding and the tagged and raw
+// symbols.
+// Ours: C, the bounds, and a search by buckets in place of the lookup
+// table.
+// Their license is in LICENSES/Apache-2.0-draco.txt. Their ans.h is based
+// on libvpx's, whose license is in LICENSES/BSD-3-Clause-libvpx.txt.
 
 #include "gltf_draco_read.h"
 

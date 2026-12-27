@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX objects, connections, templated properties and settings.
 // Objects are the children of `Objects`, found by id
@@ -8,6 +9,12 @@
 // sorts; a property an object lacks comes from its template in
 // `Definitions`; `GlobalSettings` gives axes, units and the frame rate,
 // NTSC rates as exact rationals.
+//
+// Altered from ufbx's objects and settings.
+// Theirs: the list of node property names, a kind's template, a 6.x
+// model's attribute, and the time unit and frame rate.
+// Ours: the index by id, the connections, the lookups and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_object.h"
 

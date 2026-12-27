@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 The fast_float authors
+// Copyright 2009 The Go Authors. All rights reserved.
 //
 // Decimal to binary, first by Eisel and Lemire's method
 // (Lemire 2021): the first 19 significant digits as an integer w, times
@@ -11,8 +13,17 @@
 // on the way, then the format's bits taken and rounded half to even. 800
 // digits hold every halfway point between binary64 values exactly;
 // nonzero digits dropped past them only ever push a halfway case up,
-// which a sticky flag records. The methods are the ones fast_float, Go's
-// strconv and wuffs describe; this is their own writing.
+// which a sticky flag records.
+//
+// Altered from fast_float's decimal_to_binary.h and ascii_number.h and
+// from the decimal of Go's strconv (decimal.go and atof.go).
+// Theirs: the fast method and eight digits read at once (fast_float,
+// which credits aqrit for the test and the sum of the eight);
+// the shifts, the rounding and the scaling of the exact one (Go).
+// Ours: C, digits kept as numbers, a left shift without Go's table, both
+// formats from one table, and integers.
+// Their licenses are in LICENSES/MIT-fast_float.txt and
+// LICENSES/BSD-3-Clause-go.txt.
 
 #include "decimal.h"
 

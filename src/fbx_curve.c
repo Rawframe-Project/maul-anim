@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX animation curves, as ufbx reads and evaluates them,
 // its float roundings kept so the differential compares
@@ -9,6 +10,13 @@
 // times dx. Between keys the cubic's parameter is found by Newton's
 // method; outside them each end's extrapolation applies, counted in
 // whole ticks from the end keys' own.
+//
+// Altered from ufbx's animation curves.
+// Theirs: the tangents from a key's flags (auto, clamped, biased, TCB),
+// the handles and the cubic solved for time.
+// Ours: the arrays' checks, the search for a key, and repeats counted in
+// whole ticks.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_curve.h"
 

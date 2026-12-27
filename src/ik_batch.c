@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) Guillaume Blanc (ozz-animation)
 //
 // Two-bone solves of one pose, four chains at a time. Each chain's
 // frames come from the scalar steps (src/ik_two_bone.h), the root path's
@@ -12,6 +13,12 @@
 // the scalar code for that lane alone. Chains are independent (no
 // written bone lies on another chain's root path), so the order of the
 // solves never matters and none sees another's corrections.
+//
+// Runs the steps of ik.c, which are altered from ozz-animation's
+// IKTwoBoneJob.
+// Theirs: the steps of the solve and the softened goal.
+// Ours: what ik.c says is ours, and the four lanes.
+// Their license is in LICENSES/MIT-ozz-animation.txt.
 
 #include "fpenv.h"
 #include "ik_frame.h"

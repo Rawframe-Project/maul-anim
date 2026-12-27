@@ -28,6 +28,8 @@ target_link_libraries(game PRIVATE maul-anim::maul-anim)
 
 or through pkg-config, `pkg-config --cflags --libs maul-anim`. A project can also add the source tree with `add_subdirectory`; tests and benchmarks are then off by default. [`test/consumer/`](../../test/consumer) is a complete program that uses only the installed package.
 
+Some of the library's code follows other projects' code. A program that ships with Maul Anim inside ships its license texts too; the package has them in `share/licenses/maul-anim/`, and the repository in `LICENSE` and `LICENSES/`.
+
 ## Build options
 
 | Option | Default | Effect |

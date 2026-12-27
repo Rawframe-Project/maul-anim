@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX 6.x takes, as ufbx reads them. A Take holds Model
 // nodes naming their targets by 6.x key; each Channel under one is a
@@ -8,6 +9,12 @@
 // are. ufbx splits a 6.x model's properties between it and its
 // attribute, and a channel on a property the model does not keep drives
 // the attribute's; such channels are marked so model lookups pass them.
+//
+// Altered from ufbx's 6.x takes.
+// Theirs: which channels a take's models hold and which properties they
+// drive.
+// Ours: the two passes, the pool of names and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_take.h"
 

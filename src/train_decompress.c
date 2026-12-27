@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // The first stage of a learned model's training; see
 // train_decompress.h.
+//
+// Altered from Holden's Motion-Matching (train_decompressor.py).
+// His: the two networks trained together on pairs of frames, and the
+// normalization.
+// Ours: the gradients by hand, the chunks run in parallel, and the memory.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_decompress.h"
 

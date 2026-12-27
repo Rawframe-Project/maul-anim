@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // One chunk of the first stage; train_decompress.h gives
 // the loss.
+//
+// Altered from Holden's Motion-Matching (train_decompressor.py).
+// His: the losses and their weights.
+// Ours: the gradients by hand, scales, float tracks and events.
+// His license is in LICENSES/MIT-motion-matching.txt.
 
 #include "train_decompress_loss.h"
 

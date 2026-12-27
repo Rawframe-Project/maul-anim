@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX animation stacks, as ufbx binds and evaluates them.
 // A stack's layers are its AnimationLayer children in
@@ -8,6 +9,12 @@
 // properties it drives, its curves connected to its channel properties
 // (X or d|X component 0, Y 1, Z 2, any other name 0). Layer 0 sets a
 // property; each later layer combines with the value so far.
+//
+// Altered from ufbx's animation layers.
+// Theirs: how a layer combines with the value so far, its weight, and
+// where a stack's times come from.
+// Ours: the channels sorted by object, their search, and the errors.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_anim.h"
 
