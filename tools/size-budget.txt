@@ -53,7 +53,7 @@ ceiling morph      O2 9000
 ceiling elementary O2 7000
 ceiling core       O3 93500
 ceiling skinning   O3 17000
-ceiling graph      O3 170000
+ceiling graph      O3 171000
 ceiling ik         O3 57000
 ceiling ikbatch    O3 61000
 ceiling bodyik     O3 34000

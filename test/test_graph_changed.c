@@ -370,6 +370,85 @@ static void TestNoClips(void)
     free(block);
 }
 
+// A graph of the nodes that hand times and weights down: a time scale of
+// an additive node, whose base is a mask of the clamped run under a seek
+// and of the walk under a time scale, and whose layer is the wave.
+static maniGraphSource TimeSource(maniGraphNodeSource* nodes)
+{
+    static const uint32_t kAll[1] = {1};
+    static const uint32_t kLayers[2] = {2, 3};
+    static const uint32_t kSides[2] = {4, 5};
+    static const uint32_t kRun[1] = {6};
+    static const uint32_t kWalk[1] = {7};
+    static const maniGraphScalar kWave[1] = {LITERAL(0.5f)};
+    static const maniMaskChain kSpine = {1, 1.0f, false};
+    static maniGraphParameterSource go;
+    go = Parameter("go", maniGraphParameterTrigger, Int(0));
+    nodes[0] = (maniGraphNodeSource){maniGraphNodeTimeScale, 1, kAll, .timeScale = {LITERAL(1.0f)}};
+    nodes[1] = (maniGraphNodeSource){maniGraphNodeAdditive, 2, kLayers, .additive = {kWave}};
+    nodes[2] = (maniGraphNodeSource){maniGraphNodeMask, 2, kSides, .mask = {&kSpine, 1, 0.0f}};
+    nodes[3] = ClipNode(2, 1.0f, maniGraphLoopRepeat);
+    nodes[4] = (maniGraphNodeSource){maniGraphNodeSeek, 1, kRun, .seek = {0, LITERAL(0.5f)}};
+    nodes[5] =
+        (maniGraphNodeSource){maniGraphNodeTimeScale, 1, kWalk, .timeScale = {LITERAL(2.0f)}};
+    nodes[6] = ClipNode(1, 1.0f, maniGraphLoopClamp);
+    nodes[7] = ClipNode(0, 1.0f, maniGraphLoopRepeat);
+    return (maniGraphSource){.parameters = &go,
+                             .nodes = nodes,
+                             .parameterCount = 1,
+                             .nodeCount = 8,
+                             .output = 0,
+                             .skeleton = &s_skeleton,
+                             .clips = kSlots,
+                             .clipCount = CLIPS};
+}
+
+static void TestTimesSwept(void)
+{
+    maniGraphNodeSource nodes[8];
+    size_t size = 0;
+    uint8_t* block = NULL;
+    uint8_t* file = Built(TimeSource(nodes), &size, &block);
+    maniGraph g;
+    CHECK(maniOpenGraph(file, size, &g).result == mani_success, "opened");
+    maniGraphAssets assets = {&s_skeleton, Clips(), NULL, NULL, NULL, CLIPS, 0,
+                              0,           0,       NULL, NULL, 0,    0,     NULL};
+    TestChangedGraph(&g, &assets, "every word of a graph of times and weights changed and back");
+    free(block);
+}
+
+// After the bind, a seek's time made infinite or NaN: the clip starts at
+// 0, evaluates, and its state saves and restores; put back, it seeks to
+// its time again.
+static void TestSeekChanged(void)
+{
+    static const uint32_t kBad[] = {0x7F800000u, 0xFF800000u, 0x7FC00000u};
+    maniGraphNodeSource nodes[8];
+    maniGraph g;
+    uint8_t* block = NULL;
+    maniGraphInstance* instance = Made(TimeSource(nodes), &g, &block);
+    uint32_t seek = Find(&g, maniGraphNodeSeek);
+    uint32_t run = maniLoadU32(InputWord(&g, seek, 0));
+    uint8_t* time = DataWord(&g, seek, 2);
+    uint32_t kept = maniLoadU32(time);
+    for (size_t k = 0; k < sizeof kBad / sizeof kBad[0]; ++k)
+    {
+        Update(instance, 0.25f);
+        maniStoreU32(time, kBad[k]);
+        Set(instance, 0, maniGraphParameterTrigger, Int(1));
+        Update(instance, 0.1f);
+        CHECK(View(instance, run).time == 0.0 && Restores(instance) &&
+                  maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_out) ==
+                      mani_success,
+              "a seek to no finite time starts the clip, and its state restores");
+        maniStoreU32(time, kept);
+    }
+    Set(instance, 0, maniGraphParameterTrigger, Int(1));
+    Update(instance, 0.1f);
+    CHECK(View(instance, run).time == 0.5, "put back, it seeks to its time");
+    free(block);
+}
+
 // size bytes at a MANI_GRAPH_SCRATCH_ALIGNMENT address that end where
 // their heap block ends, so AddressSanitizer sees an evaluation write
 // past its scratch. malloc gives 16-byte aligned blocks on the desktop
@@ -483,6 +562,8 @@ int main(void)
     TestUpdated();
     TestChain();
     TestNoClips();
+    TestTimesSwept();
+    TestSeekChanged();
     TestLayers();
     return s_failures == 0 ? 0 : 1;
 }
