@@ -7,23 +7,65 @@ may change the API, the ABI and every data format.
 
 ## [0.12.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.1...v0.12.0) (2026-12-27)
 
+### Fixed
 
-### ⚠ BREAKING CHANGES
-
-* **graph:** dead blending gives other poses where a bone's scale or turn jumps, or changes faster than those limits, just before a transition. Inertialization gives the same.
-* **graph:** an inertialize node's halfLifeScale, halfLifeMin and halfLifeMax are now stopTime and glideTime, in the source struct and the JSON form; the graph format is 11, so graphs have to be built again; dead blending gives other poses. A host that builds a dead blending node from structs has to set both fields, as a stopTime of 0 is refused. The old values have no exact counterpart: start from a stopTime of 0.1 and a glideTime of 0.3, which the JSON form takes when they are left out.
+- Dead blending no longer flashes after a jump. When a bone's scale or
+  turn jumped in the update just before a transition, as a scale key
+  that pops to show a prop does, an inertialize node with the method
+  `deadBlending` carried that speed on. A scale that doubled within one
+  update at 60 Hz grew to more than 30 times the size, and one that
+  doubled within half a millisecond gave a pose that is not a number.
+  Every release up to 0.11.1 has this fault. A scale that changes faster
+  than by a factor of e^10 a second, and a bone that turns faster than
+  80 radians a second, now carry no speed into the blend. That includes
+  a fast wheel, whose spin stops when a transition starts. For a bone
+  that teleports, set the node's new `maxSpeed` (see Added).
+  Inertialization, the default method, never had the flash
+  ([#352](https://github.com/Rawframe-Project/maul-anim/pull/352)).
+- A graph or a motion database whose bytes are changed after the open no
+  longer gives a playhead, a weight or a timer that is not finite, and
+  no longer makes one search step through billions of frames
+  ([#348](https://github.com/Rawframe-Project/maul-anim/pull/348),
+  [#352](https://github.com/Rawframe-Project/maul-anim/pull/352)).
+- `maniGraphInstance_Restore` refuses a saved state whose dead blending
+  speeds are past the limits, which only changed bytes hold, and takes
+  one saved by an inertialize node after an update shorter than about
+  1e-38 seconds
+  ([#352](https://github.com/Rawframe-Project/maul-anim/pull/352),
+  [#354](https://github.com/Rawframe-Project/maul-anim/pull/354)).
 
 ### Added
 
-* **graph:** let a node name the fastest a bone moves ([#354](https://github.com/Rawframe-Project/maul-anim/issues/354)) ([4c72ebe](https://github.com/Rawframe-Project/maul-anim/commit/4c72ebe27624dc433ed4a12484ba2f350c8ba3f7))
-* **graph:** write dead blending anew, with an even stop ([#350](https://github.com/Rawframe-Project/maul-anim/issues/350)) ([a589144](https://github.com/Rawframe-Project/maul-anim/commit/a5891443d03148caed27e60132bbc48598683ac2))
+- `maxSpeed` on an inertialize node that uses dead blending: a bone that
+  moves faster, as a prop that teleports does, has jumped and carries no
+  speed into the blend. Set it: left out it means no limit, since only
+  the program knows its units. It is compared with the bone's own speed,
+  relative to its parent and in the parent's units a second. 15 suits a
+  character whose bones are in meters, 1500 one whose bones are in
+  centimeters, also under a root scaled by 0.01
+  ([#354](https://github.com/Rawframe-Project/maul-anim/pull/354)).
+- The source files that follow another project's code name it, with its
+  copyright, and the license texts are in `LICENSES/`. The CMake install
+  now copies that folder beside `LICENSE`. A program that passes the
+  library on passes these texts on with it
+  ([#349](https://github.com/Rawframe-Project/maul-anim/pull/349)).
 
+### Changed
 
-### Fixed
-
-* **graph:** carry no speed from a jump into dead blending ([#352](https://github.com/Rawframe-Project/maul-anim/issues/352)) ([7963e59](https://github.com/Rawframe-Project/maul-anim/commit/7963e5957cb10f98fa975b5218d20098cbeb5652))
-* **graph:** keep playheads and weights finite when the bytes change ([#348](https://github.com/Rawframe-Project/maul-anim/issues/348)) ([275d64a](https://github.com/Rawframe-Project/maul-anim/commit/275d64a11bcb6e88506e77da7ab4c699bd6a6200))
-* name the projects whose code some source files follow ([#349](https://github.com/Rawframe-Project/maul-anim/issues/349)) ([4a24033](https://github.com/Rawframe-Project/maul-anim/commit/4a24033628714a0d7b0e970f1dd81a6b0ea3aaf7))
+- **Breaking:** dead blending is a new function, written anew. An
+  inertialize node that uses it has `stopTime` (0.01 to 1 second) and
+  `glideTime` (0 to 1) in place of `halfLifeScale`, `halfLifeMin` and
+  `halfLifeMax`, in the source struct and in the JSON form. The old
+  motion's speed now falls evenly to rest, so it runs past the new pose
+  less, and all of dead blending's poses change. The old values have no
+  exact counterpart: start from a `stopTime` of 0.1 and a `glideTime` of
+  0.3. The JSON form takes these when they are left out; a program that
+  builds the node from structs has to set both, since a `stopTime` of 0
+  is refused. Inertialization gives the same poses as before
+  ([#350](https://github.com/Rawframe-Project/maul-anim/pull/350)).
+- **Breaking:** the graph format goes from version 10 to 11. Build every
+  graph again; earlier files are refused with `mani_errorVersion`
+  ([#350](https://github.com/Rawframe-Project/maul-anim/pull/350)).
 
 ## [0.11.1](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.0...v0.11.1) (2026-12-22)
 
