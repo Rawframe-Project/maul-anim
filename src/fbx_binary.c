@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // The binary FBX container, from the Blender Foundation's
 // description of it: a 27-byte header, then records of a name, typed
@@ -8,6 +9,11 @@
 // its values, as ufbx reads Maya 2019's.
 // Read in two passes, the first counting and checking every length, the
 // second filling the tree, both iterative with an explicit stack.
+//
+// Follows ufbx in one part.
+// Theirs: which records end a list, and a record whose end is 0.
+// Ours: the two passes and every check.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_binary.h"
 

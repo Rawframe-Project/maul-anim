@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX models at a time of a stack. The needed models are
 // ordered parents first once, with their inputs at rest; at each time a
 // model's inputs take what the stack animates (the rotation order first,
 // since composed rotations need it; integers truncated as ufbx truncates
 // them), compose, and evaluate under the parent as at rest.
+//
+// Follows ufbx in one part.
+// Theirs: how an animated whole number is taken.
+// Ours: the order, what is kept between samples, and the rest.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_sample.h"
 

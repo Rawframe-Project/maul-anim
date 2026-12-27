@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // FBX skeletons. A skin's unit is the models its clusters
 // link, rooted at their common ancestor; a limb chain's is every limb
@@ -8,6 +9,11 @@
 // bones). Units sharing a model are one skeleton (hierarchy.c), numbered
 // by their lowest unit: skins first, in object order, then chains in
 // model order.
+//
+// Follows ufbx in one part.
+// Theirs: which models count as bones.
+// Ours: the skeletons made of them.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "fbx_units.h"
 

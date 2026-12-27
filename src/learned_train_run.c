@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2021 Daniel Holden (Motion-Matching)
 //
 // A learned model's trainer: its stages begun, stepped and
 // ended, and the model built from its networks.
+//
+// Follows Holden's Motion-Matching (its three training scripts) in one
+// part.
+// Theirs: the order of the stages and the learning rate's decay.
+// Ours: the rest.
+// Their license is in LICENSES/MIT-motion-matching.txt.
 
 #include "allocator.h"
 #include "builder.h"

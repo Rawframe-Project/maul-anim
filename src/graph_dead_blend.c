@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
-// Copyright (c) 2021 Daniel Holden (Motion-Matching)
+// Copyright (c) 2021 Daniel Holden (Spring-It-On)
 //
 // Holden's dead blending in the closed form of his Unreal node. Per bone
 // and axis a speed: translation's from the last two outputs, rotation's
@@ -14,12 +14,16 @@
 // v (1 - e^(-y t)) / y (v t for y 0, which only a saved state holds);
 // it is blended into the input by smoothstep(t / T), lerp and slerp.
 //
-// Follows Holden's dead blending, as he published it in his article and
-// for Unreal Engine.
-// His: the extrapolation with a half-life per axis, and the half-life's
-// estimate.
+// This file is being replaced by one written anew from a specification.
+// It follows Holden's dead blending: his article, his published code
+// (Spring-It-On, deadblending.c) and, as the sentence above says, his node
+// in Unreal Engine. Unreal's source has no open license, and nobody can
+// tell any more whether it was read for this file.
+// Theirs: the extrapolation by a decaying speed blended out by a
+// smoothstep (the code), and a half-life for each axis (the article).
 // Ours: scales in log space, and the node's memory.
-// The license of his published code is in LICENSES/MIT-motion-matching.txt.
+// The MIT license of Spring-It-On, the same text as
+// LICENSES/MIT-motion-matching.txt, covers what is from that code alone.
 
 #include "graph_dead_blend.h"
 

@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright (c) 2020 Samuli Raivio (ufbx)
 //
 // Morph targets: opening the file (the attribute table and every count,
 // offset, index and delta checked), the view's getters, and the channel
 // weights' walk through their targets (ufbx's rule for FBX in-betweens).
 // The job is in morph_apply.c.
+//
+// Walk is altered from ufbx's ufbxi_update_blend_channel.
+// Theirs: the two keys around a weight, the zero shape among them, and the
+// weight between them.
+// Ours: a key at one end taking the weight over its full weight, the
+// bounds, and the rest of the file.
+// Their license is in LICENSES/MIT-ufbx.txt.
 
 #include "maul-anim/morph.h"
 
