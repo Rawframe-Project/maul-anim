@@ -5,6 +5,26 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.12.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.1...v0.12.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **graph:** dead blending gives other poses where a bone's scale or turn jumps, or changes faster than those limits, just before a transition. Inertialization gives the same.
+* **graph:** an inertialize node's halfLifeScale, halfLifeMin and halfLifeMax are now stopTime and glideTime, in the source struct and the JSON form; the graph format is 11, so graphs have to be built again; dead blending gives other poses. A host that builds a dead blending node from structs has to set both fields, as a stopTime of 0 is refused. The old values have no exact counterpart: start from a stopTime of 0.1 and a glideTime of 0.3, which the JSON form takes when they are left out.
+
+### Added
+
+* **graph:** let a node name the fastest a bone moves ([#354](https://github.com/Rawframe-Project/maul-anim/issues/354)) ([4c72ebe](https://github.com/Rawframe-Project/maul-anim/commit/4c72ebe27624dc433ed4a12484ba2f350c8ba3f7))
+* **graph:** write dead blending anew, with an even stop ([#350](https://github.com/Rawframe-Project/maul-anim/issues/350)) ([a589144](https://github.com/Rawframe-Project/maul-anim/commit/a5891443d03148caed27e60132bbc48598683ac2))
+
+
+### Fixed
+
+* **graph:** carry no speed from a jump into dead blending ([#352](https://github.com/Rawframe-Project/maul-anim/issues/352)) ([7963e59](https://github.com/Rawframe-Project/maul-anim/commit/7963e5957cb10f98fa975b5218d20098cbeb5652))
+* **graph:** keep playheads and weights finite when the bytes change ([#348](https://github.com/Rawframe-Project/maul-anim/issues/348)) ([275d64a](https://github.com/Rawframe-Project/maul-anim/commit/275d64a11bcb6e88506e77da7ab4c699bd6a6200))
+* name the projects whose code some source files follow ([#349](https://github.com/Rawframe-Project/maul-anim/issues/349)) ([4a24033](https://github.com/Rawframe-Project/maul-anim/commit/4a24033628714a0d7b0e970f1dd81a6b0ea3aaf7))
+
 ## [0.11.1](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.0...v0.11.1) (2026-12-22)
 
 No API, file format or pose changes in this release.
