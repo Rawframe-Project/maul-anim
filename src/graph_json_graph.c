@@ -12,6 +12,7 @@
 
 #include "arena.h"
 #include "builder.h"
+#include "carry_blend.h"
 #include "fpenv.h"
 #include "graph_json_body.h"
 #include "graph_json_ik.h"
@@ -504,26 +505,24 @@ MANI_NODISCARD static bool Spring(Reader* r, const Scope* scope, const uint32_t*
     return true;
 }
 
-// An inertialize node; dead blending's half-lives default to Holden's.
+// An inertialize node; dead blending's times default to carry_blend.h's.
 MANI_NODISCARD static bool Inertialize(Reader* r, const Scope* scope, const uint32_t* f,
                                        maniGraphInertializeNodeSource* s)
 {
     static const char* const kMethods[] = {"inertialization", "deadBlending"};
     *s = (maniGraphInertializeNodeSource){
-        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.0f}, 0.0f, 0.0f, 0.0f};
+        MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.0f}, 0.0f, 0.0f};
     s->method = f[3] == ABSENT ? 0u : maniGraphJsonWord(r, f[3], kMethods, 2);
     if (s->method == maniGraphDeadBlending)
     {
-        s->halfLifeScale = 0.3f;
-        s->halfLifeMin = 0.1f;
-        s->halfLifeMax = 1.0f;
+        s->stopTime = MANI_CARRY_STOP_TIME;
+        s->glideTime = MANI_CARRY_GLIDE_TIME;
     }
     return (f[2] == ABSENT || maniGraphJsonRefer(r, &scope->parameters, f[2], &s->trigger)) &&
            (s->method < 2 || maniGraphJsonFault(r, f[3], maniGraphFormValue)) &&
            (f[4] == ABSENT || maniGraphJsonScalar(r, scope, f[4], &s->duration)) &&
-           (f[5] == ABSENT || maniGraphJsonFloat(r, f[5], &s->halfLifeScale)) &&
-           (f[6] == ABSENT || maniGraphJsonFloat(r, f[6], &s->halfLifeMin)) &&
-           (f[7] == ABSENT || maniGraphJsonFloat(r, f[7], &s->halfLifeMax));
+           (f[5] == ABSENT || maniGraphJsonFloat(r, f[5], &s->stopTime)) &&
+           (f[6] == ABSENT || maniGraphJsonFloat(r, f[6], &s->glideTime));
 }
 
 MANI_NODISCARD static bool ClipNode(Reader* r, const Scope* scope, const uint32_t* f,
@@ -650,9 +649,8 @@ static const KindForm kForms[] = {
      7u},
     {"inertialize",
      maniGraphNodeInertialize,
-     {"kind", "inputs", "trigger", "method", "duration", "halfLifeScale", "halfLifeMin",
-      "halfLifeMax"},
-     8,
+     {"kind", "inputs", "trigger", "method", "duration", "stopTime", "glideTime"},
+     7,
      3u},
     {"match",
      maniGraphNodeMatch,

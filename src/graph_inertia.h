@@ -24,10 +24,9 @@ enum
     maniGraphInertiaTrigger = 0,
     maniGraphInertiaMethod = 1,
     maniGraphInertiaDurationScalar = 2,
-    maniGraphInertiaHalfLifeScale = 4,
-    maniGraphInertiaHalfLifeMin = 5,
-    maniGraphInertiaHalfLifeMax = 6,
-    maniGraphInertiaBlock = 7,
+    maniGraphInertiaStopTime = 4,
+    maniGraphInertiaGlideTime = 5,
+    maniGraphInertiaBlock = 6,
 };
 
 // A block's header words, and its flags.
@@ -63,7 +62,7 @@ enum
 // direction or axis, the offset's magnitude or angle, its speed and its
 // duration (18 words). Dead blending's: the last output (10), its speeds
 // per axis (translation, the rotation's scaled axis-angle, the scale's
-// logarithm: 9) and their decay rates (9).
+// logarithm: 9) and the seconds they last (9).
 #define MANI_GRAPH_INERTIA_HEADER 10u
 #define MANI_GRAPH_INERTIA_HISTORY(bones)                                                          \
     (((bones) + MANI_POSE_GROUP_BONES - 1u) / MANI_POSE_GROUP_BONES * MANI_POSE_GROUP_BONES *      \
@@ -80,9 +79,8 @@ typedef struct maniGraphInertia
 {
     uint32_t bones;
     uint32_t method;
-    float halfLifeScale;
-    float halfLifeMin;
-    float halfLifeMax;
+    float stopTime;
+    float glideTime;
     const uint8_t* groups;
 } maniGraphInertia;
 
@@ -139,10 +137,10 @@ void maniGraphResetInertia(uint32_t* block, const maniGraphInertia* node);
 // at bytes), or UINT32_MAX.
 uint32_t maniGraphSavedInertiaValid(const uint8_t* bytes, const maniGraphInertia* node);
 
-// The first wrong of a node's half-lives (scale 0, minimum 1, maximum
-// 2) or UINT32_MAX: dead blending's 0 < minimum <= maximum, the scale
-// not negative, all finite; inertialization's all 0.
-uint32_t maniGraphHalfLivesValid(const maniGraphInertia* node);
+// The first wrong of a node's carry times (stop 0, glide 1) or
+// UINT32_MAX: dead blending's in carry_blend.h's ranges,
+// inertialization's both 0.
+uint32_t maniGraphCarryTimesValid(const maniGraphInertia* node);
 
 // The first wrong data word of the inertialize node whose words begin at
 // data and whose block starts at block, or UINT32_MAX.

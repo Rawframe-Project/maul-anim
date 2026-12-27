@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANI_GRAPH_FORMAT_VERSION 10u
+#define MANI_GRAPH_FORMAT_VERSION 11u
 #define MANI_GRAPH_SECTIONS       15u
 
 enum
@@ -170,10 +170,9 @@ enum
 
 // An inertialize node's data words: its trigger (MANI_NO_PARAMETER for
 // none), its method, its request's duration as a scalar, dead blending's
-// half-life scale, minimum and maximum (binary32, 0 for
-// inertialization), and the first word of its block in an instance's
-// machine state.
-#define MANI_GRAPH_INERTIA_WORDS 8u
+// stop and glide times (binary32 seconds, 0 for inertialization), and
+// the first word of its block in an instance's machine state.
+#define MANI_GRAPH_INERTIA_WORDS 7u
 // Its block in an instance is laid out in graph_inertia.h.
 
 // A motion matching node's data words: its database slot, trigger

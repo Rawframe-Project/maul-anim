@@ -45,7 +45,7 @@ static inline maniGraphNodeSource Node(uint32_t trigger, maniGraphScalar duratio
 {
     static const uint32_t kNode[1] = {1};
     return (maniGraphNodeSource){maniGraphNodeInertialize, 1, kNode,
-                                 .inertialize = {trigger, 0, duration, 0.0f, 0.0f, 0.0f}};
+                                 .inertialize = {trigger, 0, duration, 0.0f, 0.0f}};
 }
 
 // An inertialize node (its trigger and duration given) over a machine of
@@ -107,7 +107,7 @@ static inline uint32_t* Block(maniGraphInstance* instance, const maniGraph* g, u
 // three bones).
 static inline uint32_t CaptureAt(uint32_t method, uint32_t b)
 {
-    maniGraphInertia node = {3, method, 0.0f, 0.0f, 0.0f, NULL};
+    maniGraphInertia node = {3, method, 0.0f, 0.0f, NULL};
     return maniGraphInertiaCapture(&node, b);
 }
 
@@ -131,15 +131,14 @@ static inline bool Run(float x, double t)
     return fabs((double)x - 3.0 * t) <= 1e-5;
 }
 
-// Dead blending with Holden's half-lives, the node's trigger push and
+// Dead blending with the default times, the node's trigger push and
 // duration d.
 static inline maniGraphNodeSource Dead(void)
 {
     maniGraphNodeSource n = Node(1, (maniGraphScalar){2, 0.0f});
     n.inertialize.method = maniGraphDeadBlending;
-    n.inertialize.halfLifeScale = 0.3f;
-    n.inertialize.halfLifeMin = 0.1f;
-    n.inertialize.halfLifeMax = 1.0f;
+    n.inertialize.stopTime = 0.1f;
+    n.inertialize.glideTime = 0.3f;
     return n;
 }
 

@@ -10,6 +10,7 @@
 
 #include "allocator.h"
 #include "builder.h"
+#include "carry_blend.h"
 #include "fpenv.h"
 #include "graph_json_body.h"
 #include "graph_json_ik.h"
@@ -208,7 +209,7 @@ static void PutMaskMember(Writer* w, const maniGraphMaskNodeSource* m)
     }
 }
 
-// An inertialize node: its method and half-lives for dead blending only.
+// An inertialize node: its method and times for dead blending only.
 static void PutInertialize(Writer* w, const maniGraphSource* source,
                            const maniGraphInertializeNodeSource* s)
 {
@@ -227,10 +228,9 @@ static void PutInertialize(Writer* w, const maniGraphSource* source,
     maniGraphJsonPutScalarOr(w, source, "duration", s->duration, 0.0f);
     if (s->method == maniGraphDeadBlending)
     {
-        // Holden's half-lives, the reader's when they are left out.
-        maniGraphJsonPutNumberOr(w, "halfLifeScale", s->halfLifeScale, 0.3f);
-        maniGraphJsonPutNumberOr(w, "halfLifeMin", s->halfLifeMin, 0.1f);
-        maniGraphJsonPutNumberOr(w, "halfLifeMax", s->halfLifeMax, 1.0f);
+        // Left out at the reader's defaults.
+        maniGraphJsonPutNumberOr(w, "stopTime", s->stopTime, MANI_CARRY_STOP_TIME);
+        maniGraphJsonPutNumberOr(w, "glideTime", s->glideTime, MANI_CARRY_GLIDE_TIME);
     }
 }
 

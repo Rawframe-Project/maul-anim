@@ -41,7 +41,7 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `machine` | `entry`, `chainLimit`: 0; `transitions`, `finals`: none |
 | Transition | `priority`: 0; `interruption`: `"none"`; `entry`: `"restart"`; `fade`: `"linear"`; `duration`, `cooldown`: 0; `conditions`: none |
 | `oneShot` | `fadeOutTrigger`, `abort`: none; `curve`: `"linear"`; `fadeIn`, `fadeOut`: 0; `mask`: the whole body |
-| `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `halfLifeScale` 0.3, `halfLifeMin` 0.1, `halfLifeMax` 1 |
+| `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `stopTime` 0.1, `glideTime` 0.3 |
 | `match` | `trigger`: none; `query`: empty; `period`: 0.1; `jumpThreshold`, `endExclusion`, `historyTime`, `continuingBias`, `transitionCost`, `historyCount`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
 | `learned` | `trigger`: none; `query`: empty; `period`: 0.1; `transitionCost`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
 | `spring` | `position`, `rotation`, `reset`, `force`: none |

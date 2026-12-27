@@ -59,9 +59,8 @@ static maniGraphSource Source(maniGraphNodeSource* nodes)
         {1, 0, 1, maniGraphInterruptionAny, maniGraphEntryKeep, maniGraphFadeSmoothstep, 0.1f, 0.0f,
          kLeft, 1}};
     Parameters();
-    nodes[0] =
-        (maniGraphNodeSource){maniGraphNodeInertialize, 1, kInertia,
-                              .inertialize = {6, 0, {MANI_NO_PARAMETER, 0.2f}, 0.0f, 0.0f, 0.0f}};
+    nodes[0] = (maniGraphNodeSource){maniGraphNodeInertialize, 1, kInertia,
+                                     .inertialize = {6, 0, {MANI_NO_PARAMETER, 0.2f}, 0.0f, 0.0f}};
     nodes[1] = (maniGraphNodeSource){maniGraphNodeOneShot, 2, kShot,
                                      .oneShot = {3, MANI_NO_PARAMETER, MANI_NO_PARAMETER,
                                                  maniGraphFadeLinear, 0.1f, 0.1f, NULL}};

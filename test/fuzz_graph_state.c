@@ -201,11 +201,11 @@ static bool MakeGraph(maniBuilder* builder)
         {maniGraphNodeSelect, 2, kChoices, .select = {1}},
         {maniGraphNodeMatch, 0, NULL, .match = match},
         {maniGraphNodeInertialize, 1, kMatch,
-         .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, {2, 0.0f}, 0, 0, 0}},
+         .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, {2, 0.0f}, 0, 0}},
         {maniGraphNodeBlend, 3, kBlend, .blend = {kThirds, 0}},
         {maniGraphNodeLearned, 0, NULL, .learned = learned},
         {maniGraphNodeInertialize, 1, kLearned,
-         .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, {2, 0.0f}, 0, 0, 0}},
+         .inertialize = {MANI_NO_PARAMETER, maniGraphInertialization, {2, 0.0f}, 0, 0}},
         {maniGraphNodeSpring, 1, kSelect, .spring = {0, 4, 5, 6, 4}},
         {maniGraphNodeTurnLimit, 1, kSpring, .turnLimit = {{2, 0.0f}, 6, NULL}},
     };

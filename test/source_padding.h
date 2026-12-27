@@ -538,9 +538,8 @@ static const TestField kFieldsGraphInertializeNodeSource[] = {
     TEST_FIELD(maniGraphInertializeNodeSource, method),
     TEST_FIELD(maniGraphInertializeNodeSource, duration.parameter),
     TEST_FIELD(maniGraphInertializeNodeSource, duration.value),
-    TEST_FIELD(maniGraphInertializeNodeSource, halfLifeScale),
-    TEST_FIELD(maniGraphInertializeNodeSource, halfLifeMin),
-    TEST_FIELD(maniGraphInertializeNodeSource, halfLifeMax),
+    TEST_FIELD(maniGraphInertializeNodeSource, stopTime),
+    TEST_FIELD(maniGraphInertializeNodeSource, glideTime),
 };
 
 static const TestField kFieldsGraphLearnedNodeSource[] = {
@@ -767,9 +766,8 @@ static const TestField kFieldsGraphNodeSource_inertialize[] = {
     TEST_FIELD(maniGraphNodeSource, inertialize.method),
     TEST_FIELD(maniGraphNodeSource, inertialize.duration.parameter),
     TEST_FIELD(maniGraphNodeSource, inertialize.duration.value),
-    TEST_FIELD(maniGraphNodeSource, inertialize.halfLifeScale),
-    TEST_FIELD(maniGraphNodeSource, inertialize.halfLifeMin),
-    TEST_FIELD(maniGraphNodeSource, inertialize.halfLifeMax),
+    TEST_FIELD(maniGraphNodeSource, inertialize.stopTime),
+    TEST_FIELD(maniGraphNodeSource, inertialize.glideTime),
 };
 
 static const TestField kFieldsGraphNodeSource_learned[] = {
