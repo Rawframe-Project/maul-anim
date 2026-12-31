@@ -132,6 +132,107 @@ static void TestTransition(void)
           "moving toward: its speed");
 }
 
+// The farthest a component of any bone's translation or rotation stands
+// from the held bones.
+static double Moved(const maniTransform* held)
+{
+    double most = 0.0;
+    for (uint32_t b = 0; b < 3; ++b)
+    {
+        maniTransform x = maniPose_GetLocal(s_pose, b);
+        const maniTransform* h = &held[b];
+        // Either sign of a quaternion is the same rotation.
+        double dot = (double)x.rotation.x * (double)h->rotation.x +
+                     (double)x.rotation.y * (double)h->rotation.y +
+                     (double)x.rotation.z * (double)h->rotation.z +
+                     (double)x.rotation.w * (double)h->rotation.w;
+        double sign = dot < 0.0 ? -1.0 : 1.0;
+        const double apart[7] = {(double)x.translation.x - (double)h->translation.x,
+                                 (double)x.translation.y - (double)h->translation.y,
+                                 (double)x.translation.z - (double)h->translation.z,
+                                 (double)x.rotation.x - sign * (double)h->rotation.x,
+                                 (double)x.rotation.y - sign * (double)h->rotation.y,
+                                 (double)x.rotation.z - sign * (double)h->rotation.z,
+                                 (double)x.rotation.w - sign * (double)h->rotation.w};
+        for (int k = 0; k < 7; ++k)
+        {
+            most = fmax(most, fabs(apart[k]));
+        }
+    }
+    return most;
+}
+
+// A transition broken off halfway by another, into a third state or back
+// into the one being left, goes on from the pose last given: for every
+// pair of fades, under either method. The states stand far apart, so
+// starting from any one state's pose instead would show; less than half
+// a turn, past which the shorter way between two rotations changes.
+static void TestBrokenOff(void)
+{
+    static const uint32_t kStates[3] = {2, 3, 4};
+    static const maniGraphConditionSource kPush[1] = {
+        {maniGraphConditionTrigger, 1, 0, 0, {{0}}, NULL}};
+    static const maniGraphFade kFades[3] = {maniGraphFadeLinear, maniGraphFadeSmoothstep,
+                                            maniGraphFadeInertial};
+    for (uint32_t k = 0; k < 36; ++k)
+    {
+        maniGraphTransitionSource t[2] = {Inertial(0.5f), Inertial(0.5f)};
+        t[0].interruption = maniGraphInterruptionAny;
+        t[0].fade = kFades[k % 3];
+        t[1].from = MANI_GRAPH_ANY_STATE;
+        t[1].to = k / 9 % 2 == 0 ? 2 : 0;
+        t[1].priority = 1;
+        t[1].fade = kFades[k / 3 % 3];
+        t[1].conditions = kPush;
+        Parameters();
+        maniGraphNodeSource node = k < 18 ? Node(MANI_NO_PARAMETER, LITERAL(0.0f)) : Dead();
+        node.inertialize.trigger = MANI_NO_PARAMETER;
+        node.inertialize.duration = LITERAL(0.0f);
+        maniGraphNodeSource nodes[5] = {
+            node,
+            {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL}},
+            ClipNode(4, 1.0f, maniGraphLoopRepeat),
+            ClipNode(8, 1.0f, maniGraphLoopRepeat),
+            ClipNode(3, 1.0f, maniGraphLoopRepeat)};
+        maniGraph g;
+        maniGraphInstance* instance = Make(
+            (maniGraphSource){
+                .parameters = s_parameters, .nodes = nodes, .parameterCount = 3, .nodeCount = 5},
+            &g);
+        Steps(instance, 5);
+        Pull(instance, 0);
+        Steps(instance, 3);
+        maniTransform held[3];
+        for (uint32_t b = 0; b < 3; ++b)
+        {
+            held[b] = maniPose_GetLocal(s_pose, b);
+        }
+        Pull(instance, 1);
+        (void)Step(instance, 0.0f, 0);
+        maniGraphNodeView view;
+        CHECK(maniGraphInstance_InspectNode(instance, 3, &view) == mani_success &&
+                  view.current == t[1].to,
+              "broken off");
+        CHECK(Moved(held) <= 1e-5, "the pose last given, as no time passed");
+        // On past the end of either fade, no clip starting over: every
+        // update moves the pose by a little.
+        double most = 0.0;
+        maniTransform before[3];
+        memcpy(before, held, sizeof before);
+        for (int step = 0; step < 120; ++step)
+        {
+            (void)Step(instance, 0.005f, 0);
+            most = fmax(most, Moved(before));
+            for (uint32_t b = 0; b < 3; ++b)
+            {
+                before[b] = maniPose_GetLocal(s_pose, b);
+            }
+        }
+        CHECK(most <= 0.025, "no jump in the updates after it either");
+        CHECK(Moved(held) > 0.1, "then the other state");
+    }
+}
+
 // A skipped evaluation leaves no speed; a second evaluation in one update
 // is not motion.
 static void TestHistory(void)
@@ -713,6 +814,7 @@ int main(int argc, char** argv)
     }
     TestQuintic();
     TestTransition();
+    TestBrokenOff();
     TestHistory();
     TestRequests();
     TestRotation();
