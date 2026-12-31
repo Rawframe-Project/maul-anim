@@ -627,9 +627,9 @@ static bool Prepare(BenchScenes* scenes)
 {
     const maniSkeleton* skeleton = &scenes->skeleton;
     size_t poseSize = maniSkeleton_GetPoseSize(skeleton);
-    maniPose** poses[5] = {&scenes->pose, &scenes->layers[0], &scenes->layers[1],
-                           &scenes->handLayers[0], &scenes->handLayers[1]};
-    for (uint32_t k = 0; k < 5; ++k)
+    maniPose** poses[6] = {&scenes->pose,       &scenes->layers[0],     &scenes->layers[1],
+                           &scenes->difference, &scenes->handLayers[0], &scenes->handLayers[1]};
+    for (uint32_t k = 0; k < 6; ++k)
     {
         void* memory = Take(poseSize);
         if (memory == NULL || maniInitPose(skeleton, memory, poseSize, poses[k]) != mani_success)
@@ -657,6 +657,17 @@ static bool Prepare(BenchScenes* scenes)
         maniPose_ComputeModel(scenes->layers[0], skeleton) != mani_success)
     {
         return Fail("the first poses");
+    }
+    scenes->boneWeights = Take(BENCH_BONES * sizeof(float));
+    if (scenes->boneWeights == NULL ||
+        maniSkeleton_ComputePoseDifference(skeleton, scenes->layers[1], scenes->layers[0],
+                                           scenes->difference) != mani_success)
+    {
+        return Fail("a difference");
+    }
+    for (uint32_t b = 0; b < BENCH_BONES; ++b)
+    {
+        scenes->boneWeights[b] = (float)(b % 5u) * 0.25f;
     }
     const maniPose* first = scenes->layers[0];
     scenes->leg = (maniTwoBoneSolve){.start = boneThigh,

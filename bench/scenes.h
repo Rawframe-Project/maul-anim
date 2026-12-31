@@ -63,6 +63,9 @@ typedef struct BenchScenes
     // compressed clip.
     maniPose* pose;
     maniPose* layers[2];
+    // The second layer's difference from the first, and a weight a bone.
+    maniPose* difference;
+    float* boneWeights;
     // The graph's two clips sampled by hand through cursors of their own,
     // as the graph samples them, and the time they are at.
     maniPose* handLayers[2];

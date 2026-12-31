@@ -28,7 +28,7 @@ pose: affine_lanes bytes decompose fpenv invariant pose_memory simd skeleton_vie
 decompose: vecmath
 basis:
 pose_memory:
-additive: blend_groups fpenv pose_memory vecmath
+additive: blend_groups blend_lanes fpenv pose_memory simd vecmath
 blend_groups:
 blend_lanes: pose_memory simd
 blend: blend_groups blend_lanes fpenv invariant pose_memory skeleton_view

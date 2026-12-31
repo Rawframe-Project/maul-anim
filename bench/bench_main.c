@@ -104,6 +104,19 @@ static void BlendTwo(BenchScenes* s, uint32_t n)
     }
 }
 
+// Two additive layers onto a pose restored each time: one at a weight,
+// one at a weight a bone.
+static void BlendAdditive(BenchScenes* s, uint32_t n)
+{
+    const maniBlendLayer layers[2] = {{s->difference, 0.5f, NULL},
+                                      {s->difference, 0.75f, s->boneWeights}};
+    for (uint32_t i = 0; i < n; ++i)
+    {
+        BenchRestore(s);
+        Must(maniPose_AddLayers(s->pose, &s->skeleton, layers, 2), "additive layers");
+    }
+}
+
 static void Model(BenchScenes* s, uint32_t n)
 {
     for (uint32_t i = 0; i < n; ++i)
@@ -359,6 +372,7 @@ static const Case kCases[] = {
     {"sample.compressed.random", SampleCompressed, 2000},
     {"sample.compressed.cursor", SampleCursor, 4000},
     {"blend.two", BlendTwo, 8000},
+    {"blend.additive", BlendAdditive, 8000},
     {"model", Model, 8000},
     {"graph.update", GraphUpdate, 8000},
     {"graph.evaluate", GraphEvaluate, 2000},
