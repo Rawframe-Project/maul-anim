@@ -917,8 +917,6 @@ static void TestCursor(void)
           "not a cursor");
 }
 
-// A random subset of a random clip's bones, its groups filled in part:
-// the listed bones as random access samples them, the others left.
 // Two clips of the same bones and the same decoded floats a sample, split
 // otherwise between bones and float tracks, at one address with one
 // identity, as a crafted file may have: the cursor must not take the one
@@ -985,6 +983,8 @@ static void TestCursorOfAnotherSplit(void)
     }
 }
 
+// A random subset of a random clip's bones, its groups filled in part:
+// the listed bones as random access samples them, the others left.
 static void RandomSubset(const maniClip* clip, uint32_t bones)
 {
     maniPose* a = NULL;
