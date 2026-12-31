@@ -865,15 +865,18 @@ static void TestCursor(void)
           "too small a cursor");
     CHECK(maniClipCursor_Sample(small2, &packed, &s_skeleton, 0.5f, pose) == mani_errorCapacity,
           "below the compact size");
-    // Float tracks read before any pose, sample by sample: a pose made
-    // after them has random access's bits.
+    // Float tracks alone, then a pose at the same time: made from samples
+    // no pose was made from yet, with random access's bits.
     maniClipCursor* late = NULL;
     memset(s_cursorMemory, 0xA5, sizeof s_cursorMemory);
     CHECK(maniInitClipCursor(s_cursorMemory, size, &late) == mani_success, "a cursor again");
-    CHECK(maniClipCursor_SampleFloats(late, &packed, 0.21f, values, 4, &n) == mani_success &&
-              maniClipCursor_SampleFloats(late, &packed, 0.52f, values, 4, &n) == mani_success,
-          "floats alone");
-    CursorWalk(&packed, late);
+    maniPose* played = NULL;
+    CHECK(maniInitPose(&s_skeleton, s_poseB, sizeof s_poseB, &played) == mani_success, "a pose");
+    CHECK(maniClipCursor_SampleFloats(late, &packed, 0.52f, values, 4, &n) == mani_success &&
+              maniClipCursor_Sample(late, &packed, &s_skeleton, 0.52f, played) == mani_success &&
+              maniClip_Sample(&packed, &s_skeleton, 0.52f, pose) == mani_success,
+          "floats, then a pose");
+    CHECK(SameLocals(pose, played), "a pose after floats alone: random access's bits");
     // Misuse.
     CHECK(maniClip_GetCursorSize(NULL) == 0, "no clip");
     CHECK(maniInitClipCursor(NULL, size, &cursor) == mani_errorInvalid, "no memory");
