@@ -27,10 +27,10 @@ The trap: compilers treat floating-point arithmetic as free of side effects, so 
 
 ## SIMD backends
 
-`MAUL_ANIM_SIMD=auto` builds x86-64 for AVX2 and FMA and arm64 for NEON through the family's eight-lane header ([`src/simd.h`](../../src/simd.h)); other targets, the web among them, and `MAUL_ANIM_SIMD=scalar` build the portable code. Results do not depend on the backend:
+`MAUL_ANIM_SIMD=auto` builds x86-64 for AVX2 and FMA, arm64 for NEON and WebAssembly for its fixed 128-bit vectors (never the relaxed ones, whose results differ between machines) through the family's eight-lane header ([`src/simd.h`](../../src/simd.h)); other targets and `MAUL_ANIM_SIMD=scalar` build the portable code. Results do not depend on the backend:
 
 - A vector kernel uses the header's separate multiply and add wherever its scalar code does, never the fused operation, so each lane rounds as the scalar code does.
-- Kernels with a scalar twin are tested against it bit for bit (`test_blend_lanes`, `test_skinning`, the clip suites' cursor comparisons) on AVX2, NEON and the scalar build CI runs.
+- Kernels with a scalar twin are tested against it bit for bit (`test_blend_lanes`, `test_skinning`, the clip suites' cursor comparisons) on AVX2, NEON, WebAssembly and the scalar build CI runs. The header's own operations are tested against scalar code too (`test_simd4`, `test_simd8`).
 - A scalar build and an AVX2 build of one program replay each other's saved instances and hashes.
 
 An AVX2 build stops on its first vector instruction on a CPU without AVX2 and FMA. The library has no call every program passes through, so the check is the host's: `maniCheckCpu` names the backend and says whether this CPU runs it. It and its two parts (`maniGetSimdBackend`, `maniIsCpuBackendSupported`) are compiled without the backend's flags ([`src/cpu.c`](../../src/cpu.c)), so they run on any CPU of the architecture. No job checks again: a check per job would cost a call each time and turn jobs that cannot fail into calls that return a status. Configure prints the backend, and the installed CMake package (`maul-anim_SIMD_BACKEND`) and pkg-config description name it, so a packager sees that an AVX2 build is not portable.
