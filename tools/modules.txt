@@ -23,7 +23,8 @@ skeleton: bytes container fpenv invariant skeleton_file skeleton_view text view
 builder: allocator container host_code
 skeleton_build: allocator builder bytes container fpenv skeleton_file text
 elementary_float:
-pose: bytes decompose fpenv invariant pose_memory simd skeleton_view vecmath
+affine_lanes: simd
+pose: affine_lanes bytes decompose fpenv invariant pose_memory simd skeleton_view vecmath
 decompose: vecmath
 basis:
 pose_memory:
@@ -33,7 +34,7 @@ blend_lanes: pose_memory simd
 blend: blend_groups blend_lanes fpenv invariant pose_memory skeleton_view
 mask: fpenv skeleton_view
 skin_file:
-skin: bytes container fpenv pose_memory skin_file skin_view vecmath
+skin: affine_lanes bytes container fpenv pose_memory simd skin_file skin_view
 skin_view: bytes view
 skin_build: allocator builder bytes container fpenv skeleton_view skin_file
 influence_file:
