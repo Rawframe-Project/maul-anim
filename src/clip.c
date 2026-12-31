@@ -484,7 +484,7 @@ uint64_t maniClip_GetSkeletonIdentity(const maniClip* clip)
 
 maniClipPair maniClipLocate(const maniClip* clip, float time)
 {
-    maniClipPair pair = {0, 0, 0.0f, NULL, NULL};
+    maniClipPair pair = {.first = 0};
     uint32_t n = clip->sampleCount;
     // Opening refused a rate that is not finite and positive, and a sample
     // count other than the duration and rate give, which is at least 1.
@@ -688,7 +688,7 @@ void maniSampleClipPairFloats(const maniClip* clip, const maniClipPair* pair, fl
 void maniSampleClipAt(const maniClip* clip, const maniSkeleton* skeleton, uint32_t k,
                       maniPose* pose, float* values)
 {
-    maniClipPair pair = {k, k, 0.0f, NULL, NULL};
+    maniClipPair pair = {.first = k, .second = k};
     maniSampleClipPair(clip, skeleton, &pair, NULL, pose);
     if (values != NULL)
     {

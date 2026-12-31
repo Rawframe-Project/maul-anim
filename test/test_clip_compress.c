@@ -865,6 +865,23 @@ static void TestCursor(void)
           "too small a cursor");
     CHECK(maniClipCursor_Sample(small2, &packed, &s_skeleton, 0.5f, pose) == mani_errorCapacity,
           "below the compact size");
+    // Memory between the two sizes plays as the compact cursor does, and
+    // each size is all a cursor writes.
+    const size_t less = size > compact ? size - sizeof(float) : size;
+    const size_t sizes[3] = {size, less, (size + compact) / 2};
+    for (int k = 0; k < 3; ++k)
+    {
+        maniClipCursor* cut = NULL;
+        memset(s_cursorMemory, 0xA5, sizeof s_cursorMemory);
+        CHECK(maniInitClipCursor(s_cursorMemory, sizes[k], &cut) == mani_success, "a cut cursor");
+        CursorWalk(&packed, cut);
+        bool kept = true;
+        for (size_t i = sizes[k]; i < sizeof s_cursorMemory; ++i)
+        {
+            kept = kept && s_cursorMemory[i] == 0xA5;
+        }
+        CHECK(kept, "a cursor stays within its memory at any size");
+    }
     // Float tracks alone, then a pose at the same time: made from samples
     // no pose was made from yet, with random access's bits.
     maniClipCursor* late = NULL;

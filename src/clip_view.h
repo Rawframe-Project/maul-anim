@@ -226,7 +226,8 @@ maniFileResult maniCheckClipCompressed(const uint8_t* const* data, const uint64_
                                        const uint64_t* at, const uint64_t* entry, maniClip* clip);
 
 // The two samples a time falls between and the factor between them;
-// with caches (not NULL), their decoded values (maniDecodeCompressedSample).
+// with caches (not NULL), their bone channels' decoded values and, on
+// their own, their float tracks' (maniDecodeCompressedSample).
 typedef struct maniClipPair
 {
     uint32_t first;
@@ -234,6 +235,8 @@ typedef struct maniClipPair
     float alpha;
     const float* cacheA;
     const float* cacheB;
+    const float* floatsA;
+    const float* floatsB;
 } maniClipPair;
 
 // A list of bones, strictly increasing.
@@ -312,8 +315,7 @@ void maniSampleCompressedFloats(const maniClip* clip, const maniClipPair* pair, 
 uint32_t maniCompressedSampleFloats(const maniClip* clip);
 // A compressed clip's sample decoded into those floats. With groups (not
 // NULL, on a vector backend) the bone channels go to their slots of a
-// pose's groups instead, and out takes the float tracks alone, at their
-// place.
+// pose's groups instead, and out takes the float tracks alone.
 void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* groups, float* out);
 // What every sample of a compressed clip shares, laid out in a pose's
 // groups for the forward cursor: the rests and the constants, and in

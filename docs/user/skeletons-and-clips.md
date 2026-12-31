@@ -74,7 +74,7 @@ maniResult sampled = maniClip_Sample(&clip, &skeleton, 0.5f, pose);   // half a 
 maniTransform spine = maniPose_GetLocal(pose, 1);
 ```
 
-Sampling at a time is random access: any clip, any time, the same cost. To play forward, a cursor (`maniInitClipCursor`, `maniClipCursor_Sample`) keeps the samples it decoded and gives the same bits for less work. A cursor given `maniClip_GetCursorSize` bytes also keeps its samples laid out for eight-lane playback, which is faster; given `maniClip_GetCursorCompactSize` bytes it skips that layout, which costs about 92 bytes a bone. A crowd of large rigs picks the compact size. Both give random access's bits.
+Sampling at a time is random access: any clip, any time, the same cost. To play forward, a cursor (`maniInitClipCursor`, `maniClipCursor_Sample`) keeps the samples it decoded and gives the same bits for less work. A cursor given `maniClip_GetCursorSize` bytes keeps its samples laid out for eight-lane playback, which is faster and takes 92 bytes a bone; given `maniClip_GetCursorCompactSize` bytes it keeps the animated values alone, 32 bytes for a rotation and 24 for a translation or a scale. A crowd of large rigs picks the compact size. Both give random access's bits.
 
 A pose holds no pointers: copying its bytes copies it.
 
