@@ -5,7 +5,7 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
-## [0.13.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.12.0...v0.13.0) (2027-01-03)
+## [0.13.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.12.0...v0.13.0) (2027-01-01)
 
 ### Fixed
 
