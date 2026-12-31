@@ -865,6 +865,15 @@ static void TestCursor(void)
           "too small a cursor");
     CHECK(maniClipCursor_Sample(small2, &packed, &s_skeleton, 0.5f, pose) == mani_errorCapacity,
           "below the compact size");
+    // Float tracks read before any pose, sample by sample: a pose made
+    // after them has random access's bits.
+    maniClipCursor* late = NULL;
+    memset(s_cursorMemory, 0xA5, sizeof s_cursorMemory);
+    CHECK(maniInitClipCursor(s_cursorMemory, size, &late) == mani_success, "a cursor again");
+    CHECK(maniClipCursor_SampleFloats(late, &packed, 0.21f, values, 4, &n) == mani_success &&
+              maniClipCursor_SampleFloats(late, &packed, 0.52f, values, 4, &n) == mani_success,
+          "floats alone");
+    CursorWalk(&packed, late);
     // Misuse.
     CHECK(maniClip_GetCursorSize(NULL) == 0, "no clip");
     CHECK(maniInitClipCursor(NULL, size, &cursor) == mani_errorInvalid, "no memory");

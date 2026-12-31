@@ -310,12 +310,17 @@ void maniSampleCompressedFloats(const maniClip* clip, const maniClipPair* pair, 
 // kind order: four per animated rotation (rebuilt), three per animated
 // translation and scale, one per animated float track.
 uint32_t maniCompressedSampleFloats(const maniClip* clip);
-void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* out);
-// A decoded sample laid out as a pose's groups for the forward cursor,
-// with the masks of the channels the walk interpolates (clip_lanes.h).
-// held when groups and masks have another sample of the clip laid out.
-void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skeleton,
-                                const float* cache, bool held, float* groups, float* masks);
+// A compressed clip's sample decoded into those floats. With groups (not
+// NULL, on a vector backend) the bone channels go to their slots of a
+// pose's groups instead, and out takes the float tracks alone, at their
+// place.
+void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* groups, float* out);
+// What every sample of a compressed clip shares, laid out in a pose's
+// groups for the forward cursor: the rests and the constants, and in
+// masks the channels the walk interpolates (clip_lanes.h). An animated
+// channel's floats are left as they are.
+void maniLayCompressedClip(const maniClip* clip, const maniSkeleton* skeleton, float* groups,
+                           float* masks);
 
 // maniClip_GetEventRange, maniClipCursor_Sample and maniClip_SampleBones for
 // a caller already in the library's floating-point environment
