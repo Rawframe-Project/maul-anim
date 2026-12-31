@@ -470,7 +470,7 @@ static MANI_NOINLINE maniResult EvaluateCurvesWork(maniGraphInstance* instance,
     // The walk reads the instance only; the evaluation's fields it uses
     // are those reading the graph, the binding and the instance's cells.
     Walk w = {{instance, binding, &binding->graph, NULL, (maniGraphEvalParts){0}, NULL, NULL, NULL,
-               NULL, NULL, NULL},
+               NULL, NULL, NULL, NULL, 0},
               curves,
               scratch,
               NULL,

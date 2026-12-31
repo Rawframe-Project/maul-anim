@@ -15,6 +15,7 @@
 #include "graph_instance.h"
 #include "graph_subset.h"
 #include "invariant.h"
+#include "pose_memory.h"
 
 #include "maul-anim/blend.h"
 #include "maul-anim/graph.h"
@@ -54,17 +55,19 @@ typedef struct maniGraphEvaluation
     // Set nonzero once a node's data failed: the evaluation reports
     // mani_errorFormat.
     uint32_t* failed;
+    // The caller's pose, which stands for the output node's slot, so that
+    // the result needs no copy; NULL for a subset, which writes some of
+    // that pose's bones alone. Its model matrices are the caller's to keep
+    // until the caller composes them again: a node writes locals only, or
+    // works in the slot the scratch still has for it.
+    maniPose* output;
+    uint32_t outputSlot;
 } maniGraphEvaluation;
 
 // A pose slot read from the bytes: opening refused one past the file's
 // count, and one past it since names the last (maniGraphBoundSlot; a graph
 // has a slot for its output).
-static inline maniPose* maniGraphEvalSlot(const maniGraphEvaluation* e, uint32_t slot)
-{
-    slot = maniGraphBoundSlot(slot, e->graph->slotCount);
-    void* memory = e->scratch + e->parts.posesAt + (size_t)slot * e->parts.poseSize;
-    return memory;
-}
+maniPose* maniGraphEvalSlot(const maniGraphEvaluation* e, uint32_t slot);
 
 static inline const uint8_t* maniGraphEvalRecord(const maniGraphEvaluation* e, uint32_t p)
 {
@@ -139,11 +142,12 @@ static inline const maniPose* maniGraphEvalInput(const maniGraphEvaluation* e,
     return maniGraphEvalSlot(e, maniLoadU32(maniGraphEvalRecord(e, input) + 20));
 }
 
-// A pose of no weight: the rest, or the difference of nothing.
+// A pose of no weight: the rest, or the difference of nothing. Its
+// locals alone: out may be the caller's pose.
 static inline void maniGraphEvalNeutral(const maniGraphEvaluation* e, maniPose* out,
                                         bool difference)
 {
-    (void)maniPose_SetRest(out, e->binding->skeleton);
+    (void)maniPoseSetRestLocals(out, e->binding->skeleton);
     if (difference)
     {
         (void)maniSkeleton_ComputePoseDifference(e->binding->skeleton, out, out, out);

@@ -51,9 +51,9 @@ ceiling match      O2 22000
 ceiling learned    O2 14000
 ceiling morph      O2 10000
 ceiling elementary O2 7000
-ceiling core       O3 93500
+ceiling core       O3 94750
 ceiling skinning   O3 17000
-ceiling graph      O3 174000
+ceiling graph      O3 175000
 ceiling ik         O3 59000
 ceiling ikbatch    O3 61000
 ceiling bodyik     O3 34000
@@ -66,7 +66,7 @@ ceiling learned    O3 22000
 ceiling morph      O3 9000
 ceiling elementary O3 8000
 
-ceiling core       O2-avx2 75750
+ceiling core       O2-avx2 76500
 ceiling skinning   O2-avx2 18000
 ceiling graph      O2-avx2 149000
 ceiling ik         O2-avx2 54000
@@ -80,9 +80,9 @@ ceiling match      O2-avx2 22000
 ceiling learned    O2-avx2 14000
 ceiling morph      O2-avx2 11000
 ceiling elementary O2-avx2 6000
-ceiling core       O3-avx2 90500
+ceiling core       O3-avx2 91500
 ceiling skinning   O3-avx2 31000
-ceiling graph      O3-avx2 180000
+ceiling graph      O3-avx2 179000
 ceiling ik         O3-avx2 57000
 ceiling ikbatch    O3-avx2 53000
 ceiling bodyik     O3-avx2 36000

@@ -245,17 +245,11 @@ static maniRootMove Repeating(const maniClip* clip, double u0, double u1)
     return Compose(out, Between(forward ? start : end, At(clip, f1)));
 }
 
-MANI_NOINLINE maniResult maniClipRootMotionEntered(const maniClip* clip, float time, float step,
-                                                   maniRootMove* moveOut)
+maniRootMove maniClipRootMotionIn(const maniClip* clip, float time, float step)
 {
-    if (!maniClipValid(clip) || moveOut == NULL || !isfinite(time) || !isfinite(step))
-    {
-        return mani_errorInvalid;
-    }
     if (maniClipSectionSize(clip, maniClipTagRootMotion) == 0)
     {
-        *moveOut = maniMakeRootMoveIdentity();
-        return mani_success;
+        return maniMakeRootMoveIdentity();
     }
     double u0 = (double)time;
     double u1 = u0 + (double)step;
@@ -264,10 +258,19 @@ MANI_NOINLINE maniResult maniClipRootMotionEntered(const maniClip* clip, float t
         double d = (double)clip->duration;
         float a = (float)(u0 < 0.0 ? 0.0 : (u0 > d ? d : u0));
         float b = (float)(u1 < 0.0 ? 0.0 : (u1 > d ? d : u1));
-        *moveOut = Between(At(clip, a), At(clip, b));
-        return mani_success;
+        return Between(At(clip, a), At(clip, b));
     }
-    *moveOut = Repeating(clip, u0, u1);
+    return Repeating(clip, u0, u1);
+}
+
+MANI_NOINLINE maniResult maniClipRootMotionEntered(const maniClip* clip, float time, float step,
+                                                   maniRootMove* moveOut)
+{
+    if (!maniClipValid(clip) || moveOut == NULL || !isfinite(time) || !isfinite(step))
+    {
+        return mani_errorInvalid;
+    }
+    *moveOut = maniClipRootMotionIn(clip, time, step);
     return mani_success;
 }
 

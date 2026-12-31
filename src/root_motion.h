@@ -45,4 +45,8 @@ maniRootMove maniRootMotionSumResult(const maniRootMotionSum* sum);
 maniResult maniClipRootMotionEntered(const maniClip* clip, float time, float step,
                                      maniRootMove* moveOut);
 
+// The same move of a clip whose view the caller has checked, at a finite
+// time and step.
+maniRootMove maniClipRootMotionIn(const maniClip* clip, float time, float step);
+
 #endif // MAUL_ANIM_SRC_ROOT_MOTION_H

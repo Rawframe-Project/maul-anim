@@ -93,8 +93,12 @@ void maniPoseMarkModelCurrent(maniPose* pose);
 // A pose's header and the identity bones padding its last group, made
 // in memory of the skeleton's pose size and MANI_POSE_ALIGNMENT, its
 // bones left as they were: for memory whose bones the caller writes
-// before it reads them. The skeleton is valid.
+// before it reads them. The caller has checked the skeleton's view.
 maniPose* maniPoseMakeHeader(const maniSkeleton* skeleton, void* memory);
+
+// maniSkeleton_GetPoseSize by the bone count, for a skeleton whose view
+// the caller has checked.
+size_t maniPoseSizeOf(uint32_t boneCount);
 
 // A pose made in memory, the model pass and a bone's model transform
 // for a caller already in

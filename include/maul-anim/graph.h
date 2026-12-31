@@ -921,6 +921,12 @@ extern "C"
     /// select, time scale or seek passing its input on), then the
     /// output's. The rest pose before the first update.
     ///
+    /// The pose's model matrices stay as last composed and are no longer
+    /// current (maniPose_IsModelCurrent), so the last frame's can still be
+    /// read; where the output has no weight yet, as before the first
+    /// update, the pose is set to the rest with its matrices
+    /// (maniPose_SetRest).
+    ///
     /// @param instance  An instance.
     /// @param scratch   At least maniGraphBinding_GetScratchSize bytes,
     ///                  MANI_GRAPH_SCRATCH_ALIGNMENT-aligned, used by one

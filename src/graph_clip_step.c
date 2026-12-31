@@ -10,6 +10,7 @@
 #include "graph_clip_step.h"
 
 #include "bytes.h"
+#include "clip_view.h"
 #include "graph_emit.h"
 #include "graph_file.h"
 #include "graph_instance.h"
@@ -85,6 +86,20 @@ static maniClip ClipOf(const Update* u, uint32_t data)
     uint32_t loop = Word(u, data + 2);
     clip.loop = loop == 0 ? clip.loop : (loop == 1 ? maniLoopClamp : maniLoopRepeat);
     return clip;
+}
+
+// The same clip without a copy where the node plays it as it is; else in
+// *changed.
+static const maniClip* Bound(const Update* u, uint32_t data, maniClip* changed)
+{
+    const maniClip* clip = maniGraphBoundClip(u->binding, Word(u, data));
+    uint32_t loop = Word(u, data + 2);
+    if (loop == 0 || clip->loop == (loop == 1 ? maniLoopClamp : maniLoopRepeat))
+    {
+        return clip;
+    }
+    *changed = ClipOf(u, data);
+    return changed;
 }
 
 MANI_NODISCARD static bool Repeats(const maniClip* clip)
@@ -528,32 +543,41 @@ void maniGraphAdvanceClip(maniGraphUpdate* u, uint32_t p)
         return;
     }
     uint32_t data = maniLoadU32(record + 12);
-    maniClip clip = ClipOf(u, data);
-    Motion m = OwnMotion(u, s, &clip, data);
+    maniClip changed;
+    const maniClip* clip = Bound(u, data, &changed);
+    Motion m = OwnMotion(u, s, clip, data);
     if (group < u->graph->syncGroupCount && Group(u, group)->leader != p &&
         Group(u, group)->leader != UINT32_MAX)
     {
-        m = Follow(u, group, p, &clip, s->time);
+        m = Follow(u, group, p, clip, s->time);
     }
     maniRootMove move = maniMakeRootMoveIdentity();
     s->from = m.t0;
     s->step = m.seeking ? 0.0 : m.step;
     if (!m.seeking)
     {
+        // The view, the caller's, checked once for both.
+        bool valid = maniClipValid(clip);
         if (m.events && s->weight > MANI_GRAPH_EVENT_THRESHOLD)
         {
             s->flags |= MANI_GRAPH_LISTED;
-            Events(u, p, Slot(u, data), &clip, m.t0, m.step);
+            if (valid)
+            {
+                Events(u, p, Slot(u, data), clip, m.t0, m.step);
+            }
         }
         if (s->rootWeight > 0.0f)
         {
-            (void)maniClipRootMotionEntered(&clip, (float)m.t0, (float)m.step, &move);
-            move = maniGraphNodeMove(u, p, Carried(u, Slot(u, data), &clip, move));
+            if (valid && isfinite((float)m.t0) && isfinite((float)m.step))
+            {
+                move = maniClipRootMotionIn(clip, (float)m.t0, (float)m.step);
+            }
+            move = maniGraphNodeMove(u, p, Carried(u, Slot(u, data), clip, move));
         }
     }
-    s->time = Place(&clip, m.t0 + m.step);
+    s->time = Place(clip, m.t0 + m.step);
     // Every step is finite, so the playhead lands within the clip.
-    MANI_ASSERT(s->time >= 0.0 && s->time <= (double)clip.duration);
+    MANI_ASSERT(s->time >= 0.0 && s->time <= (double)clip->duration);
     if (s->rootWeight > 0.0f)
     {
         maniRootMotionSumAdd(&u->root, &move, (double)s->rootWeight);
