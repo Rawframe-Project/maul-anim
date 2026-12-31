@@ -614,10 +614,11 @@ static MANI_NOINLINE void StoreUnits(const maniSkinStream* s, uint8_t* out, mani
     }
 }
 
-// SkinStream for four vertices, all with a matrix. One copy, called: each
-// method's loop would otherwise hold its own.
-static MANI_NOINLINE void StreamLanes(const maniSkinStream* s, uint32_t i,
-                                      const maniSkinMatrix4* matrix, const manif4 c[9])
+// SkinStream for four vertices, all with a matrix. Inline: a call takes
+// the matrices through memory, a quarter of the job's time where GCC
+// builds for NEON.
+static inline void StreamLanes(const maniSkinStream* s, uint32_t i, const maniSkinMatrix4* matrix,
+                               const manif4 c[9])
 {
     const uint8_t* in = (const uint8_t*)s->in + (size_t)i * s->inStride;
     uint8_t* out = (uint8_t*)s->out + (size_t)i * s->outStride;
