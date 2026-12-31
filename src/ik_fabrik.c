@@ -5,10 +5,11 @@
 // end on the goal and pulls each joint back to its bone's length from
 // the one below it (backward), then from the root turns each bone by
 // the shortest arc from its direction onto the one toward its joint's
-// backward place, limits it and recomposes the frames below, so the next
-// joint stands where the turned bone puts it (forward). Twist is kept,
-// as each turn is a shortest arc; a pole turns the whole chain about the
-// root-to-goal line first. Stops once the end lies within the tolerance.
+// backward place, limits it and recomposes its frame and the next
+// joints', so each stands where the turned bones put it (forward). Twist
+// is kept, as each turn is a shortest arc; a pole turns the whole chain
+// about the root-to-goal line first. Stops once the end lies within the
+// tolerance.
 
 #include "maul-anim/ik.h"
 
@@ -46,7 +47,7 @@ static void Pole(maniIkChain* chain, maniPose* pose, const maniSkeleton* skeleto
     }
     maniQuat turn = maniIkPlane(u, maniVec3Cross(u, bend), solve->pole);
     maniIkChainTurn(chain, pose, skeleton, solve, 0, turn);
-    maniIkChainFrames(chain, pose, 0);
+    maniIkChainFrames(chain, chain->count);
 }
 
 // The backward pass: places[k] each joint's place, the end's the goal.
@@ -90,6 +91,7 @@ static MANI_NOINLINE maniResult SolveFabrikWork(maniPose* pose, const maniSkelet
         Backward(&chain, lengths, solve->goal, places);
         for (uint32_t k = 0; k + 1 < chain.count; ++k)
         {
+            maniIkChainFrames(&chain, k + 2);
             maniVec3 head = maniIkOrigin(&chain.frames[k]);
             maniVec3 now = maniVec3Sub(maniIkOrigin(&chain.frames[k + 1]), head);
             maniVec3 wanted = maniVec3Sub(places[k + 1], head);
@@ -98,8 +100,8 @@ static MANI_NOINLINE maniResult SolveFabrikWork(maniPose* pose, const maniSkelet
                 continue;
             }
             maniIkChainTurn(&chain, pose, skeleton, solve, k, maniQuatBetween(now, wanted));
-            maniIkChainFrames(&chain, pose, k);
         }
+        maniIkChainFrames(&chain, chain.count);
     }
     bool reached = maniIkChainFinish(&chain, pose, solve);
     if (reachedOut != NULL)

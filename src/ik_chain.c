@@ -8,7 +8,11 @@
 #include "ik_chain.h"
 
 #include "ik_frame.h"
+#include "ik_lanes.h"
 #include "ik_limit.h"
+#include "invariant.h"
+#include "pose_memory.h"
+#include "simd.h"
 #include "skeleton_view.h"
 #include "vecmath.h"
 
@@ -124,44 +128,72 @@ void maniIkChainBegin(maniIkChain* chain, const maniPose* pose, const maniSkelet
     for (uint32_t k = 0; k < chain->count; ++k)
     {
         chain->before[k] = maniPose_GetLocal(pose, chain->bones[k]);
+        chain->locals[k] = maniIkLocalAt(maniPoseLocalsRead(pose), chain->bones[k]);
         maniVec3 next = k + 1 < chain->count
                             ? maniSkeletonRestOf(skeleton, chain->bones[k + 1]).translation
                             : maniVec3Make(0.0f, 0.0f, 0.0f);
         chain->axes[k] = maniVec3Normalize(next, maniVec3Make(0.0f, 0.0f, 0.0f));
     }
-    maniIkChainFrames(chain, pose, 0);
+    chain->fresh = 0;
+    maniIkChainFrames(chain, chain->count);
 }
 
-void maniIkChainFrames(maniIkChain* chain, const maniPose* pose, uint32_t from)
+void maniIkChainFrames(maniIkChain* chain, uint32_t count)
 {
-    for (uint32_t k = from; k < chain->count; ++k)
+    uint32_t k = chain->fresh;
+    if (k >= count)
     {
-        maniIkFrame local = maniIkLocal(pose, chain->bones[k]);
-        const maniIkFrame* parent = k == 0 ? &chain->top : &chain->frames[k - 1];
-        chain->frames[k] = maniIkMul(parent, &local);
+        return;
     }
+    const maniIkFrame* parent = k == 0 ? &chain->top : &chain->frames[k - 1];
+    // maniIkMul's frames without scales, the parent's kept in registers
+    // from bone to bone.
+    if (!parent->scaled)
+    {
+        manif4 rotation = maniIkLanesQuat(parent->rotation);
+        manif4 origin = maniIkLanesVec(parent->origin);
+        for (; k < count && !chain->locals[k].scaled; ++k)
+        {
+            const maniIkFrame* local = &chain->locals[k];
+            origin = maniF4Add(origin, maniIkLanesRotate(rotation, maniIkLanesVec(local->origin)));
+            rotation = maniIkLanesQuatMul(rotation, maniIkLanesQuat(local->rotation));
+            chain->frames[k].rotation = maniIkLanesToQuat(rotation);
+            chain->frames[k].origin = maniIkLanesToVec(origin);
+            chain->frames[k].scaled = false;
+        }
+    }
+    // Every frame below a scaled one is scaled.
+    for (; k < count; ++k)
+    {
+        parent = k == 0 ? &chain->top : &chain->frames[k - 1];
+        chain->frames[k] = maniIkMul(parent, &chain->locals[k]);
+    }
+    chain->fresh = count;
 }
 
 void maniIkChainTurn(maniIkChain* chain, maniPose* pose, const maniSkeleton* skeleton,
                      const maniChainSolve* solve, uint32_t k, maniQuat turn)
 {
     uint32_t bone = chain->bones[k];
+    MANI_ASSERT(k <= chain->fresh);
     const maniIkFrame* parent = k == 0 ? &chain->top : &chain->frames[k - 1];
     maniIkCorrect(pose, bone, maniIkInParent(turn, parent));
-    if (solve->limits == NULL || solve->limits[k].kind == maniJointLimitNone)
+    if (solve->limits != NULL && solve->limits[k].kind != maniJointLimitNone)
     {
-        return;
+        maniTransform t = maniPose_GetLocal(pose, bone);
+        maniQuat rest = maniSkeletonRestOf(skeleton, bone).rotation;
+        maniQuat r = maniQuatNormalize(maniQuatMul(maniQuatConjugate(rest), t.rotation));
+        t.rotation =
+            maniQuatNormalize(maniQuatMul(rest, maniIkLimit(&solve->limits[k], chain->axes[k], r)));
+        maniPose_SetLocal(pose, bone, t);
     }
-    maniTransform t = maniPose_GetLocal(pose, bone);
-    maniQuat rest = maniSkeletonRestOf(skeleton, bone).rotation;
-    maniQuat r = maniQuatNormalize(maniQuatMul(maniQuatConjugate(rest), t.rotation));
-    t.rotation =
-        maniQuatNormalize(maniQuatMul(rest, maniIkLimit(&solve->limits[k], chain->axes[k], r)));
-    maniPose_SetLocal(pose, bone, t);
+    chain->locals[k] = maniIkLocalAt(maniPoseLocalsRead(pose), bone);
+    chain->fresh = k < chain->fresh ? k : chain->fresh;
 }
 
 maniVec3 maniIkChainEnd(const maniIkChain* chain)
 {
+    MANI_ASSERT(chain->fresh == chain->count);
     return maniIkOrigin(&chain->frames[chain->count - 1]);
 }
 

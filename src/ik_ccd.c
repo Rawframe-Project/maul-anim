@@ -63,7 +63,7 @@ static MANI_NOINLINE maniResult SolveCcdWork(maniPose* pose, const maniSkeleton*
                 continue;
             }
             maniIkChainTurn(&chain, pose, skeleton, solve, k, Arc(toEnd, toGoal, solve->step));
-            maniIkChainFrames(&chain, pose, k);
+            maniIkChainFrames(&chain, chain.count);
         }
     }
     bool reached = maniIkChainFinish(&chain, pose, solve);

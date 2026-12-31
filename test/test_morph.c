@@ -7,8 +7,10 @@
 // every vertex stored densely, FBX in-betweens; channel weights walked to target weights as
 // ufbx does, against a piecewise linear reference; the job against a
 // binary64 reference, ranges, in place and sparse against dense giving
-// the same bits; every refusal of the builder, the opener and the job;
-// bytes changed after the open read and written only within bounds; the
+// the same bits, as do a job past a block's vertices and a group's
+// targets and jobs of one vertex each; every refusal of the builder, the
+// opener and the job; bytes changed after the open read and written only
+// within bounds; the
 // bytes pinned. Run as test_morph --seed <file> it writes the sample
 // file for the fuzz corpus.
 
@@ -711,6 +713,103 @@ static void TestSameBits(void)
     CHECK(memcmp(s_out[3].texcoord, s_in[3].texcoord, 8) == 0, "a set the file lacks: copied");
 }
 
+// Positions and normals of a mesh past the vertices the job takes at a
+// time under more targets than it takes at a time, dense ones and sparse
+// ones, over streams packed tight and interleaved: the whole job and one
+// job a vertex give the same bits. A few normals are zero, and a few so
+// short or long that their squared length leaves binary32's range.
+static void TestLargeAsSingles(void)
+{
+    enum
+    {
+        vertices = 4099,
+        targets = 37,
+        floats = 6,
+    };
+    static uint32_t indices[targets][vertices];
+    static float deltas[targets][floats * vertices];
+    static const float* pointers[targets][2];
+    static maniMorphTargetSource sources[targets];
+    static maniMorphChannelSource channels[targets];
+    static float weights[targets];
+    for (uint32_t t = 0; t < targets; ++t)
+    {
+        uint32_t step = t % 5 == 0 ? 1 : 2 + Next() % 60;
+        uint32_t count = 0;
+        for (uint32_t v = step == 1 ? 0 : Next() % step; v < vertices; v += step)
+        {
+            indices[t][count++] = v;
+        }
+        for (uint32_t i = 0; i < floats * count; ++i)
+        {
+            deltas[t][i] = Uniform(-0.3f, 0.3f);
+        }
+        // Deltas that leave every zero, short and long normal as it is.
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            if (indices[t][i] % 97 < 4)
+            {
+                memset(&deltas[t][3 * (count + i)], 0, 3 * sizeof(float));
+            }
+        }
+        pointers[t][0] = deltas[t];
+        pointers[t][1] = deltas[t] + (size_t)3 * count;
+        sources[t] = (maniMorphTargetSource){1.0f, count, indices[t], pointers[t], NULL, 0};
+        static const char kNames[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJK";
+        channels[t] = (maniMorphChannelSource){&kNames[t], 1, 1, &sources[t]};
+        weights[t] = t % 7 == 3 ? 0.0f : Uniform(-1.0f, 1.0f);
+    }
+    static _Alignas(16) uint8_t file[4u << 20];
+    size_t size = 0;
+    maniMorphSource source = {channels, targets, vertices, kAttributes, 2};
+    maniBuilder* builder = NewBuilder();
+    maniMorphTargets m;
+    CHECK(maniBuildMorphTargets(builder, &source).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, file, sizeof file, &size) == mani_success &&
+              maniOpenMorphTargets(file, size, &m).result == mani_success,
+          "a large mesh's targets");
+    maniDestroyBuilder(builder);
+    static float in[floats * vertices];
+    static float out[2][floats * vertices];
+    // Tight: every position, then every normal; else both a vertex.
+    for (int tight = 0; tight < 2; ++tight)
+    {
+        size_t stride = tight ? 12 : 24;
+        size_t normals = tight ? (size_t)3 * vertices : 3;
+        for (uint32_t i = 0; i < floats * vertices; ++i)
+        {
+            in[i] = Uniform(-1.0f, 1.0f);
+        }
+        for (uint32_t v = 0; v < vertices; ++v)
+        {
+            static const float kEdges[4] = {0.0f, 0x1p-80f, 0x1p-60f, 0x1p70f};
+            for (uint32_t k = 0; k < 3 && v % 97 < 4; ++k)
+            {
+                in[normals + v * (stride / 4) + k] = k == 1 ? -kEdges[v % 97] : kEdges[v % 97];
+            }
+        }
+        memset(out, 0, sizeof out);
+        maniMorphStream whole[2] = {
+            {in, out[0], stride, stride, maniMorphPosition, 0, 3},
+            {in + normals, out[0] + normals, stride, stride, maniMorphNormal, 0, 3}};
+        maniMorphJob job = {&m, weights, 0, vertices, 2, whole};
+        bool applied = maniApplyMorphTargets(&job) == mani_success;
+        for (uint32_t v = 0; v < vertices; ++v)
+        {
+            size_t at = v * (stride / 4);
+            maniMorphStream one[2] = {
+                {in + at, out[1] + at, stride, stride, maniMorphPosition, 0, 3},
+                {in + normals + at, out[1] + normals + at, stride, stride, maniMorphNormal, 0, 3}};
+            maniMorphJob single = {&m, weights, v, 1, 2, one};
+            applied = maniApplyMorphTargets(&single) == mani_success && applied;
+        }
+        CHECK(applied, "the whole mesh and its vertices");
+        CHECK(memcmp(out[0], out[1], sizeof out[0]) == 0,
+              tight ? "packed: the bits of single vertices"
+                    : "interleaved: the bits of single vertices");
+    }
+}
+
 static void ExpectBuildResult(const maniMorphSource* source, maniResult result,
                               maniBuildReason reason, uint32_t item, uint32_t other,
                               const char* what)
@@ -1215,6 +1314,7 @@ int main(int argc, char** argv)
     TestWeights();
     TestJob();
     TestSameBits();
+    TestLargeAsSingles();
     TestRangeAndZero();
     TestBuildRefusals();
     TestOpenRefusals();

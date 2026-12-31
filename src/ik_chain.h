@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // What the chain solvers share: a chain's bones from its
-// ends, its solve checked, its model frames recomposed from a bone down,
-// a turn applied to a bone within its limit, and the end's rotation and
-// the weight applied once the chain is solved.
+// ends, its solve checked, its model frames recomposed below a turned
+// bone as far as they are read, a turn applied to a bone within its
+// limit, and the end's rotation and the weight applied once the chain is
+// solved.
 
 #ifndef MAUL_ANIM_SRC_IK_CHAIN_H
 #define MAUL_ANIM_SRC_IK_CHAIN_H
@@ -20,17 +21,20 @@
 #include <stdint.h>
 
 // A chain being solved: its bones from the root to the end, the frame
-// of the root's parent, each bone's model frame and axis (the next
-// bone's rest offset, unit, zero for none), and the turning bones'
-// input locals.
+// of the root's parent, each bone's local frame as the pose holds it,
+// the model frames of the first `fresh` bones (a turn leaves its bone's
+// and those below it stale), each bone's axis (the next bone's rest
+// offset, unit, zero for none), and the turning bones' input locals.
 typedef struct maniIkChain
 {
     uint32_t bones[MANI_MAX_IK_CHAIN_BONES];
+    maniIkFrame locals[MANI_MAX_IK_CHAIN_BONES];
     maniIkFrame frames[MANI_MAX_IK_CHAIN_BONES];
     maniVec3 axes[MANI_MAX_IK_CHAIN_BONES];
     maniTransform before[MANI_MAX_IK_CHAIN_BONES];
     maniIkFrame top;
     uint32_t count;
+    uint32_t fresh;
 } maniIkChain;
 
 // The chain's bones root first into bones; their count, or 0 when the
@@ -57,19 +61,23 @@ MANI_NODISCARD bool maniIkChainPathPast(const maniSkeleton* skeleton, uint32_t r
 maniResult maniIkChainCheck(const maniPose* pose, const maniSkeleton* skeleton,
                             const maniChainSolve* solve, bool poles, bool steps);
 
-// The chain set up from the pose: bones, frames, axes, input locals.
+// The chain set up from the pose: bones, every frame, axes, input
+// locals.
 void maniIkChainBegin(maniIkChain* chain, const maniPose* pose, const maniSkeleton* skeleton,
                       const maniChainSolve* solve);
 
-// The frames of bones from k to the end recomposed from the pose.
-void maniIkChainFrames(maniIkChain* chain, const maniPose* pose, uint32_t from);
+// The model frames of the chain's first count bones made fresh: the
+// stale ones composed root first, each its parent's then its local. A
+// solver asks for the frames it is about to read, so a sweep down the
+// chain composes each a few times, not once for every bone above it.
+void maniIkChainFrames(maniIkChain* chain, uint32_t count);
 
-// Bone k turned by a model-space turn, then limited; its frames below
-// left stale.
+// Bone k, its parent's frame fresh, turned by a model-space turn, then
+// limited; its frame and those below left stale.
 void maniIkChainTurn(maniIkChain* chain, maniPose* pose, const maniSkeleton* skeleton,
                      const maniChainSolve* solve, uint32_t k, maniQuat turn);
 
-// The end's origin.
+// The end's origin, its frame fresh.
 maniVec3 maniIkChainEnd(const maniIkChain* chain);
 
 // The end turned toward the wanted rotation by its weight, then every

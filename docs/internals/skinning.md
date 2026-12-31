@@ -18,11 +18,13 @@ Optional per-vertex data: FBX's blend toward dual quaternion skinning, and a cen
 
 One influence format serves every method: linear blend (`maniSkinLinear`), dual quaternion with two-phase scale and shear (`maniSkinDualQuaternion`), FBX's per-vertex blend of the two (`maniSkinBlended`), and centers of rotation. Each is a CPU job over a range of vertices of strided streams (positions, normals, tangents, directions), so a host skins its own vertex layout in place and splits a mesh across threads by ranges ([`src/skinning.c`](../../src/skinning.c)). Strides and widths are read at run time; that generality costs a few percent against a loop written by hand for one fixed layout, with the same bits.
 
+Where the target has four-lane vectors a job takes four vertices at once ([`src/skin_lanes.h`](../../src/skin_lanes.h)): each vertex's influences are summed on their own, then the four vertices' matrices, cofactors and streams run a vertex a lane. The scalar code serves the last vertices of a range, any four with one without weight, and lengths past what binary32 squares, and gives the same bits; the matrices of the blended method and of centers are still its own.
+
 ## Morph targets
 
 Morph targets (kind 7) are a file per primitive of named channels, each one or more targets at increasing full weights (FBX's in-betweens; glTF's targets are one at 1), over an attribute table (positions, normals, tangents, texture coordinate and color sets: every attribute glTF morphs), each target dense or sparse deltas for some of the table ([`src/morph.c`](../../src/morph.c); the job in [`src/morph_apply.c`](../../src/morph_apply.c)).
 
-Clips carry morph weights as float tracks named by target; FBX channel weights are turned into target weights at import, following ufbx's walk from an implicit zero shape through the in-betweens, so the runtime has one weighting model whichever format the data came from. The job adds the weighted deltas in target order before skinning, then renormalizes normals and tangents.
+Clips carry morph weights as float tracks named by target; FBX channel weights are turned into target weights at import, following ufbx's walk from an implicit zero shape through the in-betweens, so the runtime has one weighting model whichever format the data came from. The job adds the weighted deltas in target order before skinning, then renormalizes normals and tangents. It takes 2,048 vertices through up to 32 targets before the next vertices, so they stay in the first cache; each vertex still meets its targets in order, so the bits are those of one target at a time.
 
 ## Verification
 
