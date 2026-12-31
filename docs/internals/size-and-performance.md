@@ -10,7 +10,7 @@ Each part has a ceiling at `-O2` and `-O3` (GCC 14, x86-64), for the scalar and 
 
 The core is the like-for-like measure against ozz-animation's runtime (its animation and base libraries, 69,698 bytes of text at `-O2` and 74,225 at `-O3`, from `tools/ozz_runtime_size.sh`): sampling, blending, the model pass, skeletons and root motion. Skinning is a part of its own, as ozz's skinning job lives in its geometry library. At `-O3` the compiler unrolls and inlines the eight-lane loops and the core grows past ozz, buying fewer instructions in blending and the model pass. Both are held: a host that needs the smallest runtime builds with `-O2`.
 
-At `-O2` the core is 73,290 bytes, 3,592 (5.2%) past ozz's runtime: the checks ozz does not make, and 531 bytes of the blend's group loop (#40), which keeps the rare steps (a share of the rest, bones nothing weighs, a last group's padding) out of the loop for a blend under ozz's instructions. This is a decided trade: neither the checks nor the samplers' and the blend's speed is given up for size. Of the core's bytes, the checks take 3,467, by module (`-O2`, scalar, GCC 14):
+At `-O2` the core is 73,386 bytes, 3,688 (5.3%) past ozz's runtime: the checks ozz does not make, and 531 bytes of the blend's group loop (#40), which keeps the rare steps (a share of the rest, bones nothing weighs, a last group's padding) out of the loop for a blend under ozz's instructions. This is a decided trade: neither the checks nor the samplers' and the blend's speed is given up for size. Of the core's bytes, the checks take 3,467, by module (`-O2`, scalar, GCC 14):
 
 | Module | Bytes | What they buy |
 |---|---|---|
