@@ -22,6 +22,9 @@ const char* maniGetSimdBackend(void)
     return "avx2";
 #elif !defined(MAUL_ANIM_SIMD_FORCE_SCALAR) && (defined(__aarch64__) || defined(_M_ARM64))
     return "neon";
+#elif defined(MAUL_ANIM_BUILT_FOR_SIMD128) ||                                                      \
+    (!defined(MAUL_ANIM_SIMD_FORCE_SCALAR) && defined(__wasm_simd128__))
+    return "simd128";
 #else
     return "scalar";
 #endif
@@ -59,7 +62,8 @@ bool maniIsCpuBackendSupported(void)
     return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
 #endif
 #else
-    // NEON is architectural on arm64, and scalar and wasm run anywhere.
+    // NEON is architectural on arm64, scalar runs anywhere, and an engine
+    // without simd128 refuses a module that uses it before any code runs.
     return true;
 #endif
 }

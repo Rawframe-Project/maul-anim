@@ -12,8 +12,8 @@
 
 #include <stdbool.h>
 
-// The backend the library's vector code was built for: "avx2", "neon"
-// or "scalar". The string is static.
+// The backend the library's vector code was built for: "avx2", "neon",
+// "simd128" (WebAssembly) or "scalar". The string is static.
 // NOLINTNEXTLINE(readability-redundant-declaration): base.h may declare it
 const char* maniGetSimdBackend(void);
 
