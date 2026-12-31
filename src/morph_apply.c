@@ -195,26 +195,18 @@ static inline void AddDelta(uint8_t* out, const uint8_t* delta, float weight, ui
     }
 }
 
-// A sparse target's deltas for the block's vertices from the run's next
-// on, the next after them returned. Indices in bytes changed since the
-// open may be out of order: one before the block is held at its last
-// vertex, within the stream, and one past it ends the block's.
-static inline uint32_t AddSparse(Block b, Run r, uint32_t floats)
+// A sparse target's deltas from the run's next to stop onto the block's
+// vertices. Indices in bytes changed since the open may be out of order:
+// one outside the block is held at its last vertex, within the stream.
+static inline void AddSparse(Block b, Run r, uint32_t stop, uint32_t floats)
 {
     uint32_t last = b.count - 1;
-    uint32_t i = r.next;
-    for (; i < r.count; ++i)
+    for (uint32_t i = r.next; i < stop; ++i)
     {
-        uint32_t vertex = maniLoadU32(r.indices + 4 * (size_t)i);
-        if (vertex >= b.first + b.count)
-        {
-            break;
-        }
-        uint32_t at = vertex - b.first;
+        uint32_t at = maniLoadU32(r.indices + 4 * (size_t)i) - b.first;
         at = at < last ? at : last;
         AddDelta(b.out + (size_t)at * b.stride, r.deltas + r.stride * i, r.weight, floats);
     }
-    return i;
 }
 
 // Dense deltas over a stream as tightly packed as they are, as one run of
@@ -258,8 +250,19 @@ static MANI_NOINLINE uint32_t AddRun(Block b, Run r)
         }
         return 0;
     }
+    // The first index at or past the block's end, searched from next on.
+    uint32_t stop =
+        r.next + LowerBound(r.indices + 4 * (size_t)r.next, r.count - r.next, b.first + b.count);
     // Positions and normals apart, so their loop knows its width.
-    return b.floats == 3 ? AddSparse(b, r, 3) : AddSparse(b, r, b.floats);
+    if (b.floats == 3)
+    {
+        AddSparse(b, r, stop, 3);
+    }
+    else
+    {
+        AddSparse(b, r, stop, b.floats);
+    }
+    return stop;
 }
 
 // One target's run over the job's range for a stream in a slot; false
