@@ -169,6 +169,10 @@ static void TestArithmetic(void)
         }
         maniF8Store(got, maniF8Neg(va));
         neg &= Same(got, want);
+        for (int i = 0; i < 8; ++i)
+        {
+            neg &= (Bits(got[i]) ^ Bits(a[i])) >> 31 == 1; // a NaN's sign too
+        }
     }
     CHECK(add, "add gives the scalar sum's bits");
     CHECK(sub, "sub gives the scalar difference's bits");

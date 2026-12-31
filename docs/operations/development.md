@@ -28,7 +28,7 @@ The organization's CI image, `ghcr.io/rawframe-project/ci-cpp`, has everything b
 
 ## Presets
 
-`CMakePresets.json` holds every CI cell as a configure, build and test preset of the same name, built in `out/<preset>`: `linux-gcc-14`, `linux-arm64-gcc-14`, `linux-clang-20`, `linux-clang-20-asan`, `linux-clang-20-tsan`, `linux-shared`, `macos-clang`, `windows-clang-cl`, `windows-shared`, `windows-runtime` and `web-emscripten` (with emsdk active), plus `linux-fuzz` and `linux-differential` for the fuzz targets and the differentials. `tools/check.sh` runs them by tier ([checks.md](checks.md)). ThreadSanitizer inside a container needs `--security-opt seccomp=unconfined`.
+`CMakePresets.json` holds every CI cell as a configure, build and test preset of the same name, built in `out/<preset>`: `linux-gcc-14`, `linux-arm64-gcc-14`, `linux-clang-20`, `linux-clang-20-asan`, `linux-clang-20-tsan`, `linux-shared`, `macos-clang`, `windows-clang-cl`, `windows-shared`, `windows-runtime`, and `web-emscripten` and `web-emscripten-scalar` (with emsdk active), plus `linux-fuzz` and `linux-differential` for the fuzz targets and the differentials. `tools/check.sh` runs them by tier ([checks.md](checks.md)). ThreadSanitizer inside a container needs `--security-opt seccomp=unconfined`.
 
 ## Build options for development
 
@@ -134,7 +134,7 @@ prints each part's text against its ceiling in `tools/size-budget.txt` and fails
 
 ## Debugging a failure
 
-**A CI cell.** A failed build cell uploads its ctest logs as `logs-<preset>` for a week, `windows` and `web` as `logs-windows` and `logs-web-emscripten`. `fuzz` prints each finding's report ([Reproducing a fuzz finding](#reproducing-a-fuzz-finding)) and uploads the finding only sealed with age to the maintainers' key (`tools/fuzz_recipient.txt`), as `fuzz-sealed`, for a week; nothing readable is uploaded, and only their private key opens it. To run a Linux cell as CI does, run its preset in the image `ci.yml` pins, through the heavy-job wrapper on the shared machine:
+**A CI cell.** A failed cell of `build` or `web` uploads its ctest logs as `logs-<preset>` for a week, `windows` as `logs-windows`. `fuzz` prints each finding's report ([Reproducing a fuzz finding](#reproducing-a-fuzz-finding)) and uploads the finding only sealed with age to the maintainers' key (`tools/fuzz_recipient.txt`), as `fuzz-sealed`, for a week; nothing readable is uploaded, and only their private key opens it. To run a Linux cell as CI does, run its preset in the image `ci.yml` pins, through the heavy-job wrapper on the shared machine:
 
 ```sh
 docker run --rm -v "$PWD":/w -w /w ghcr.io/rawframe-project/ci-cpp:<tag> bash -c \

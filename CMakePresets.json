@@ -134,6 +134,12 @@
       "generator": "Ninja",
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "web-emscripten-scalar",
+      "displayName": "Emscripten without WebAssembly's vectors",
+      "inherits": "web-emscripten",
+      "cacheVariables": { "MAUL_ANIM_SIMD": "scalar" }
     }
   ],
   "buildPresets": [
@@ -149,7 +155,8 @@
     { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl", "configuration": "Release" },
     { "name": "windows-shared", "configurePreset": "windows-shared", "configuration": "Release" },
     { "name": "windows-runtime", "configurePreset": "windows-runtime", "configuration": "Release" },
-    { "name": "web-emscripten", "configurePreset": "web-emscripten" }
+    { "name": "web-emscripten", "configurePreset": "web-emscripten" },
+    { "name": "web-emscripten-scalar", "configurePreset": "web-emscripten-scalar" }
   ],
   "testPresets": [
     {
@@ -172,6 +179,7 @@
     { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" },
     { "name": "windows-clang-cl", "inherits": "base", "configurePreset": "windows-clang-cl", "configuration": "Release" },
     { "name": "windows-shared", "inherits": "base", "configurePreset": "windows-shared", "configuration": "Release" },
-    { "name": "web-emscripten", "inherits": "base", "configurePreset": "web-emscripten" }
+    { "name": "web-emscripten", "inherits": "base", "configurePreset": "web-emscripten" },
+    { "name": "web-emscripten-scalar", "inherits": "base", "configurePreset": "web-emscripten-scalar" }
   ]
 }
