@@ -8,13 +8,14 @@
 
 #include "maul-anim/skin.h"
 
+#include "affine_lanes.h"
 #include "bytes.h"
 #include "container.h"
 #include "fpenv.h"
 #include "pose_memory.h"
+#include "simd.h"
 #include "skin_file.h"
 #include "skin_view.h"
-#include "vecmath.h"
 
 #include "maul-anim/base.h"
 
@@ -203,11 +204,13 @@ static MANI_NOINLINE maniResult ComputePaletteWork(const maniPose* pose,
         // as the root: the model read stays in the pose.
         uint32_t bone = maniLoadU16(joints + 2 * (size_t)j);
         bone = bone < bones ? bone : 0;
-        maniAffine model;
-        maniAffine inverseBind;
-        memcpy(model.m, models + 12 * (size_t)bone, sizeof model.m);
-        memcpy(inverseBind.m, binds + MANI_SKIN_MATRIX_SIZE * (size_t)j, sizeof inverseBind.m);
-        palette[j] = maniAffineMul(&model, &inverseBind);
+        float inverseBind[12];
+        memcpy(inverseBind, binds + MANI_SKIN_MATRIX_SIZE * (size_t)j, sizeof inverseBind);
+        manif4 model[4];
+        manif4 product[4];
+        maniAffineLanesLoad(models + 12 * (size_t)bone, model);
+        maniAffineLanesMul(model, inverseBind, 1, product);
+        maniAffineLanesStore(product, palette[j].m, j + 1 == skin->jointCount);
     }
     return mani_success;
 }

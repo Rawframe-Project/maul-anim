@@ -9,6 +9,7 @@
 
 #include "maul-anim/pose.h"
 
+#include "affine_lanes.h"
 #include "bytes.h"
 #include "decompose.h"
 #include "fpenv.h"
@@ -309,49 +310,6 @@ static void LocalLanes(const float* group, uint32_t first, float out[kModelFloat
     maniF4Store(out[11], maniF4Load(g + 2 * kGroupBones));
 }
 
-// A model's three columns and translation on four lanes, loaded from its
-// twelve floats; the fourth lane of each is not used.
-static void Columns(const float* model, manif4 a[4])
-{
-    a[0] = maniF4Load(model);
-    a[1] = maniF4Load(model + 3);
-    a[2] = maniF4Load(model + 6);
-    a[3] = MANI_F4_SHUFFLE(maniF4Load(model + 8), 1, 2, 3, 3);
-}
-
-// maniAffineMul of a parent's columns a and lane k's local into c, a
-// column at a time: each column the parent's three columns times the
-// local's entries, summed in the scalar's order, the translation's then
-// plus the parent's.
-static void Compose(const manif4 a[4], const float local[kModelFloats][4], int k, manif4 c[4])
-{
-    for (int j = 0; j < 4; ++j)
-    {
-        c[j] = maniF4Add(maniF4Add(maniF4Mul(a[0], maniF4Set1(local[3 * j][k])),
-                                   maniF4Mul(a[1], maniF4Set1(local[3 * j + 1][k]))),
-                         maniF4Mul(a[2], maniF4Set1(local[3 * j + 2][k])));
-    }
-    c[3] = maniF4Add(c[3], a[3]);
-}
-
-// Columns c into a model's twelve floats at to, each store's fourth lane
-// overwritten by the next. The last bone's translation goes through a
-// copy, so no store passes the models' end.
-static void StoreColumns(const manif4 c[4], float* to, bool last)
-{
-    maniF4Store(to, c[0]);
-    maniF4Store(to + 3, c[1]);
-    maniF4Store(to + 6, c[2]);
-    if (!last)
-    {
-        maniF4Store(to + 9, c[3]);
-        return;
-    }
-    float t[4];
-    maniF4Store(t, c[3]);
-    memcpy(to + 9, t, 3 * sizeof(float));
-}
-
 // The model pass: each bone's local matrix taken four bones at a time,
 // then composed onto its parent's model, the parent's columns on four
 // lanes. Every entry is the scalar maniAffineFromTrs and maniAffineMul's.
@@ -408,11 +366,11 @@ MANI_NOINLINE maniResult maniComputeModelEntered(maniPose* pose, const maniSkele
         }
         else
         {
-            Columns(models + (size_t)parent * kModelFloats, columns);
+            maniAffineLanesLoad(models + (size_t)parent * kModelFloats, columns);
         }
-        Compose(columns, local, k, held);
+        maniAffineLanesMul(columns, &local[0][k], 4, held);
         heldBone = bone;
-        StoreColumns(held, to, bone + 1 == pose->boneCount);
+        maniAffineLanesStore(held, to, bone + 1 == pose->boneCount);
     }
     pose->modelCurrent = 1;
     return mani_success;
