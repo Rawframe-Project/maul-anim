@@ -114,6 +114,8 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/graph_inertia.c
     src/graph_inertia_apply.c
     src/graph_emit.c
+    src/graph_continue.c
+    src/graph_gaps.c
     src/graph_lasting.c
     src/graph_match.c
     src/graph_values.c
@@ -282,6 +284,8 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_dense(exact dense)
         maul_add_test(graph_machine WHITEBOX)
         maul_add_test(graph_listen WHITEBOX)
+        maul_add_test(graph_continue WHITEBOX)
+        maul_add_test(graph_gaps WHITEBOX)
         maul_add_test(graph_lasting WHITEBOX)
         maul_add_test(graph_target WHITEBOX)
         maul_add_test(graph_shot WHITEBOX)

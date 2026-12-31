@@ -325,6 +325,11 @@ size_t maniGraphRoom(const maniGraphBinding* binding);
 // count, of a kind without a block, or whose block does not fit (the
 // bytes changed since the open).
 uint32_t* maniGraphNodeBlock(maniGraphInstance* instance, uint32_t p);
+
+// The state of an instance of a graph of the same structure (parameters,
+// nodes, blocks, pose parameters) copied into another; its cursors start
+// over.
+void maniGraphCopyState(maniGraphInstance* instance, const maniGraphInstance* from);
 const uint32_t* maniGraphNodeBlockRead(const maniGraphInstance* instance, uint32_t p);
 
 // Counts once, at bind, what the instance's layout is made from: the

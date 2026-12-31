@@ -379,7 +379,9 @@ extern "C"
     // machines beneath it (the nearest such node above on their first
     // parents' path takes them) and from its trigger (MANI_NO_PARAMETER
     // for none), for duration seconds (not negative); the least of one
-    // update's requests is taken. Dead blending's speed on each axis
+    // update's requests is taken, by the next evaluation. An update that
+    // gives the node no weight clears it: a request, an easing under way
+    // and the outputs it starts from. Dead blending's speed on each axis
     // dies over stopTime seconds (0.01 to 1), and over up to glideTime
     // more (0 to 1) while it leads to the input and has further to go
     // than that stop reaches, so it does not run past the input for it;

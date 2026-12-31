@@ -266,6 +266,61 @@ static void GuideSkin(void)
           "the skinning snippet turns the vertices with the spine");
 }
 
+// The graph's text again with a turn of twice the length, and the snippet
+// that goes on with it.
+static void GuideContinue(const maniGraphInstance* instance, const char* text, size_t length)
+{
+    static _Alignas(16) uint8_t clipFile[4096];
+    static _Alignas(16) uint8_t graphFile[4096];
+    static _Alignas(8) uint8_t bindingMemory[1024];
+    static _Alignas(8) uint8_t instanceMemory[8192];
+    const float times[2] = {0.0f, 2.0f * maniClip_GetDuration(&s_clip)};
+    static const float kTurn[8] = {0, 0, 0, 1, 0, 0, 0.6f, 0.8f};
+    const maniBoneTrackSource track = {.bone = 1,
+                                       .rotation = {times, kTurn, 2, maniInterpolationLinear}};
+    const maniClipSource source = {
+        .skeleton = &s_skeleton, .boneTracks = &track, .boneTrackCount = 1};
+    size_t size = 0;
+    maniClip clip;
+    maniGraph graph;
+    maniGraphBinding* bowBinding = NULL;
+    maniGraphInstance* bow = NULL;
+    const maniGraphClipSource slots[1] = {{&clip, "turn", 4, NULL}};
+    const maniClip* clips[1] = {&clip};
+    CHECK(
+        maniBuildClip(s_builder, &source).result == mani_success &&
+            maniBuilder_CopyBuilt(s_builder, clipFile, sizeof clipFile, &size) == mani_success &&
+            maniOpenClip(clipFile, size, &clip).result == mani_success &&
+            maniBuildGraphJson(
+                s_builder, text, length,
+                &(maniGraphNamedAssets){.skeleton = &s_skeleton, .clips = slots, .clipCount = 1})
+                    .result == mani_success &&
+            maniBuilder_CopyBuilt(s_builder, graphFile, sizeof graphFile, &size) == mani_success &&
+            maniOpenGraph(graphFile, size, &graph).result == mani_success &&
+            maniBindGraph(
+                &graph, &(maniGraphAssets){.skeleton = &s_skeleton, .clips = clips, .clipCount = 1},
+                bindingMemory, sizeof bindingMemory, &bowBinding, NULL) == mani_success &&
+            maniInitGraphInstance(bowBinding, instanceMemory, sizeof instanceMemory, &bow) ==
+                mani_success,
+        "the bow's graph");
+    // clang-format off
+    uint32_t gaps = 0;
+    maniResult paired = maniGraphBinding_GetGaps(bowBinding, NULL, 0, &gaps); // when the clips are paired: 0 is well
+    maniGraphEvent ended[8];
+    uint32_t endedCount = 0;
+    maniResult drawn = maniGraphInstance_Continue(bow, instance, 0.2f, ended, 8, &endedCount); // update bow from here on
+    // clang-format on
+    maniGraphNodeView sword;
+    maniGraphNodeView now;
+    uint32_t machine = maniGraph_GetOutputNode(&graph);
+    CHECK(paired == mani_success && gaps == 0 && drawn == mani_success && endedCount >= 1 &&
+              ended[0].kind == maniGraphEventEnd &&
+              maniGraphInstance_InspectNode(instance, machine, &sword) == mani_success &&
+              maniGraphInstance_InspectNode(bow, machine, &now) == mani_success &&
+              now.current == sword.current && now.progress == sword.progress,
+          "the snippet goes on in the same state and ends the trail");
+}
+
 static void GuideGraph(void)
 {
     maniBuilder* builder = s_builder;
@@ -347,6 +402,7 @@ static void GuideGraph(void)
     // clang-format on
     CHECK(trails >= 1, "the events snippet begins a trail");
     (void)move;
+    GuideContinue(instance, graphText, sizeof graphText - 1);
 }
 
 static void GuideIk(void)

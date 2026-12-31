@@ -153,6 +153,8 @@ graph_dead_blend: carry_blend elementary_float graph_file graph_inertia pose_mem
 graph_inertia_apply: graph_dead_blend graph_file graph_inertia pose_memory scalar vecmath
 graph_shot_step: graph_file graph_instance graph_shot
 graph_emit: bytes clip_view graph_file graph_inertia graph_instance invariant root_motion
+graph_continue: bytes fpenv graph_clip_step graph_emit graph_file graph_instance graph_lasting graph_machine_listen
+graph_gaps: bytes fpenv graph_clip_step graph_emit graph_file graph_instance graph_machine graph_nodes
 graph_lasting: bytes clip_file clip_view graph_emit graph_file graph_instance
 graph_match_step: bytes clip_view graph_emit graph_file graph_instance graph_lasting graph_match match_file match_move match_search match_view root_motion
 graph_learned_step: bytes container graph_emit graph_file graph_instance graph_learned learned_eval learned_view match_file root_motion vecmath

@@ -255,15 +255,10 @@ static void Keep(const Listen* l, uint32_t p)
     Hear(l, &m, block, k);
 }
 
-// A one-shot a parent reached: the clip seconds its leading clip has left
-// toward the end it moves to (+inf for none or repeating).
-static void KeepShot(const Listen* l, uint32_t p)
+// A one-shot's block: the clip seconds its leading clip has left toward
+// the end it moves to (+inf for none or repeating).
+static void KeepShot(const Listen* l, uint32_t p, uint32_t* block)
 {
-    uint32_t* block = maniGraphNodeBlock(l->instance, p);
-    if ((Node(l, p)->flags & MANI_GRAPH_REACHED) == 0 || block == NULL)
-    {
-        return;
-    }
     maniGraphShot shot = {l->graph, maniLoadU32(Record(l, p) + 12), 0};
     uint32_t leading = MANI_GRAPH_NO_NODE;
     float most = 0.0f;
@@ -305,7 +300,87 @@ void maniGraphListen(maniGraphInstance* instance)
         }
         else if (kind == maniGraphNodeOneShot)
         {
-            KeepShot(&l, p);
+            uint32_t* block = maniGraphNodeBlock(instance, p);
+            if (block != NULL && (Node(&l, p)->flags & MANI_GRAPH_REACHED) != 0)
+            {
+                KeepShot(&l, p, block);
+            }
+        }
+    }
+}
+
+MANI_NODISCARD static bool SameClip(const Listen* now, const Listen* then, uint32_t p)
+{
+    maniClip before = ClipOf(then, p);
+    maniClip after = ClipOf(now, p);
+    return maniClip_GetIdentity(&before) == maniClip_GetIdentity(&after);
+}
+
+// What is left in clip node p of now, if a one-shot's record of what it had
+// left in then is of this node: its playhead was as far from the end the
+// record names. Below 0 for the record of another.
+static double LeftIn(const Listen* now, const Listen* then, uint32_t p, double had)
+{
+    maniClip before = ClipOf(then, p);
+    maniClip after = ClipOf(now, p);
+    double was = Node(then, p)->time;
+    double is = Node(now, p)->time;
+    bool toEnd = (double)before.duration - was == had;
+    bool toStart = was == had;
+    if (!toEnd && !toStart)
+    {
+        return -1.0;
+    }
+    if (SameClip(now, then, p))
+    {
+        return had;
+    }
+    double ahead = toEnd ? (double)after.duration - is : 0.0;
+    double behind = toStart ? is : 0.0;
+    return Repeats(&after) ? HUGE_VAL : (ahead > behind ? ahead : behind);
+}
+
+// What a one-shot has left in the clips of now, from the record of what it
+// had left in those of then, the only clue a restored instance has. Of
+// several nodes it may be of, the longest is taken, and with none no end: a
+// fade out begun too early does not come back, while the next update records
+// what is left before a late one shows.
+static void CarryShot(const Listen* now, const Listen* then, uint32_t p, uint32_t* block)
+{
+    maniGraphShot shot = {then->graph, maniLoadU32(Record(then, p) + 12), 0};
+    double had = maniGraphBlockDouble(block, maniGraphShotRemaining);
+    double left = -1.0;
+    bool changed = false;
+    for (uint32_t i = 0; i < ListCount(then, maniGraphShotWord(&shot, maniGraphShotClips)); ++i)
+    {
+        uint32_t clip = maniGraphShotClip(&shot, i);
+        if (IsClip(then, clip))
+        {
+            double next = LeftIn(now, then, clip, had);
+            left = next > left ? next : left;
+            changed = changed || !SameClip(now, then, clip);
+        }
+    }
+    if (changed)
+    {
+        maniGraphSetBlockDouble(block, maniGraphShotRemaining, left >= 0.0 ? left : HUGE_VAL);
+    }
+}
+
+void maniGraphCarryShots(maniGraphInstance* instance, const maniGraphInstance* from)
+{
+    const maniGraph* graph = &from->binding->graph;
+    Listen now = {&instance->binding->graph, instance, instance->cells};
+    // Read alone.
+    Listen then = {graph, (maniGraphInstance*)from, ((maniGraphInstance*)from)->cells};
+    for (uint32_t p = 0; p < graph->nodeCount; ++p)
+    {
+        uint32_t* block = maniLoadU16(Record(&then, p)) == maniGraphNodeOneShot
+                              ? maniGraphNodeBlock(instance, p)
+                              : NULL;
+        if (block != NULL && block[maniGraphShotPhase] != maniGraphShotIdle)
+        {
+            CarryShot(&now, &then, p, block);
         }
     }
 }

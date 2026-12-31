@@ -229,6 +229,7 @@ extern "C"
         const uint8_t* springSets;
         const uint8_t* maps;
         uint64_t identity;
+        uint64_t structure;
         uint64_t skeletonIdentity;
         uint64_t namesSize;
         uint64_t mirrorMapIdentity;
@@ -273,6 +274,17 @@ extern "C"
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API uint64_t maniGraph_GetIdentity(const maniGraph* graph);
+
+    /// Returns the identity of the graph without its clips: equal for two
+    /// graphs built from one text (or source) with other clips in its slots,
+    /// whether of the graph's skeleton or carried by a retargeting map. An
+    /// instance goes on from one to the other (maniGraphInstance_Continue).
+    ///
+    /// @param graph  An opened graph.
+    /// @return The identity; 0 for a NULL graph.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_API uint64_t maniGraph_GetStructureIdentity(const maniGraph* graph);
 
     /// Returns the identity of the skeleton the graph was built against.
     ///
@@ -938,6 +950,94 @@ extern "C"
     MANI_NODISCARD MANI_API maniResult
     maniGraphInstance_GetLastingEvents(const maniGraphInstance* instance, maniGraphEvent* eventsOut,
                                        uint32_t capacity, uint32_t* countOut);
+
+    // What a graph asks of its clips and they do not have.
+    typedef int32_t maniGraphGapKind;
+    enum
+    {
+        // A transition waits for an event that no clip beneath its state
+        // has (from any state: beneath none), so it never fires by itself.
+        maniGraphGapEvent = 0,
+        // The clips of a sync group carry markers, but no name that all of
+        // them have, or one does not repeat: the group keeps in step by
+        // phase.
+        maniGraphGapMarkers = 1,
+        // A transition waits for its state to finish, and every clip
+        // beneath the state repeats, so it never does.
+        maniGraphGapFinish = 2,
+    };
+
+    typedef struct maniGraphGap
+    {
+        maniGraphGapKind kind;
+        // A transition's state machine (its node), the state it
+        // leaves (MANI_GRAPH_ANY_STATE for any) and the one it leads to;
+        // MANI_GRAPH_NONE for markers.
+        uint32_t node;
+        uint32_t from;
+        uint32_t to;
+        // The markers' sync group; MANI_GRAPH_NONE for a transition.
+        uint32_t syncGroup;
+        uint32_t reserved;
+        // The event's name; 0 for the others.
+        uint64_t nameHash;
+    } maniGraphGap;
+
+    /// Lists what a graph asks of the clips bound to it and they do not
+    /// have. None is an error, and the graph plays; but such a transition can
+    /// never fire as written, and where no other leaves the state a
+    /// character stays there. Ask when clips are paired with a graph, in a
+    /// tool or as they are loaded, before a player sees it.
+    ///
+    /// @param binding   A binding.
+    /// @param gapsOut   Receives up to capacity gaps: the transitions' in
+    ///                  the file's order, then the sync groups'. May be
+    ///                  NULL with a capacity of 0.
+    /// @param capacity  The gaps gapsOut holds.
+    /// @param countOut  Receives the true count, which may pass the
+    ///                  capacity.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL binding or
+    /// countOut, or gapsOut NULL with a capacity.
+    /// @par Thread safety
+    /// Safe from any thread.
+    MANI_NODISCARD MANI_API maniResult maniGraphBinding_GetGaps(const maniGraphBinding* binding,
+                                                                maniGraphGap* gapsOut,
+                                                                uint32_t capacity,
+                                                                uint32_t* countOut);
+
+    /// Lets an instance go on where another stands whose graph differs only
+    /// in its clips (maniGraph_GetStructureIdentity): a sword's clips to a
+    /// bow's, in the same states. Parameters, state machines and their
+    /// transitions under way, one-shots, springs and pose parameters are as
+    /// they were. A clip that both graphs hold in a slot plays on; another
+    /// one stands as far through as the old one stood, by its share of the
+    /// length. The instance left is not changed.
+    ///
+    /// Events that last in a clip left end, listed here in node order with
+    /// direction 0; those the new clip stands in begin with the next update.
+    /// A transition that waits for an event the new clips have not waits on:
+    /// maniGraphBinding_GetGaps tells of one when the clips are paired.
+    ///
+    /// @param instance     The instance that goes on; what it held is lost.
+    /// @param from         The instance it goes on from, another one.
+    /// @param easeSeconds  How long the graph's inertialize nodes with weight ease
+    ///                     the change, each over what it reads; 0 for a change
+    ///                     at once, as in a graph without one.
+    /// @param eventsOut    Receives up to capacity events. May be NULL with
+    ///                     a capacity of 0.
+    /// @param capacity     The events eventsOut holds.
+    /// @param countOut     Receives the true count, which may pass the
+    ///                     capacity. May be NULL.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL instance, one
+    /// and the same, graphs that differ in more than their clips (a node, a
+    /// parameter, a name, the skeleton, a motion database, a learned model,
+    /// a spring set or a mirror map), seconds below 0 or not finite, or
+    /// eventsOut NULL with a capacity (nothing changed).
+    /// @par Thread safety
+    /// Safe from any thread; each instance is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniGraphInstance_Continue(
+        maniGraphInstance* instance, const maniGraphInstance* from, float easeSeconds,
+        maniGraphEvent* eventsOut, uint32_t capacity, uint32_t* countOut);
 
 #define MANI_GRAPH_SCRATCH_ALIGNMENT 32u
 

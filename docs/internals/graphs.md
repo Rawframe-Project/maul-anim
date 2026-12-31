@@ -93,7 +93,7 @@ A one-shot plays a shot over a base: fire starts the shot over and fades it in f
 
 A transition marked inertial switches at once and asks the inertialize node above it to ease the jump; so do motion matching and learned nodes when they jump. The builder refuses a graph where such a source reaches the output without passing an inertialize node, which Unreal can only log at run time.
 
-Poses exist only during evaluation, so the node captures on its first evaluation after a request: per bone, the offset from its last output to the new input (direction and length for translation and scale, axis and angle for rotation) and its speed from its last two outputs, when they came from consecutive updates. The offset then decays by Bollo's quintic of zero jerk at its end. Each node keeps its last two outputs, so a frame with nothing to ease costs one copy.
+Poses exist only during evaluation, so the node captures on its first evaluation after a request: per bone, the offset from its last output to the new input (direction and length for translation and scale, axis and angle for rotation) and its speed from its last two outputs, when they came from consecutive updates. The offset then decays by Bollo's quintic of zero jerk at its end. Each node keeps its last two outputs, so a frame with nothing to ease costs one copy. An update that gives the node no weight clears it, as no evaluation visits it then: a request, an easing under way or a kept output would otherwise show when the node is weighed again, however long after.
 
 An evaluation of a subset keeps the planned bones' outputs alone, since the others are not computed. A bone it leaves out has its newest output in the place of the one before and none (all zero) in the place of the last, however often it is left out. The next jump that computes the bone starts from that output without speed. A jump clears the capture of every bone its evaluation leaves out, so one that joins during the easing takes its input.
 
@@ -140,6 +140,14 @@ A subgraph is a source-only node: at build its output takes the node's place, it
 ## Saved state
 
 `maniGraphInstance_Save` writes a header (the state prefix described in [overview.md](overview.md), then the graph's identity and the size) and the cells, machines' and stateful nodes' blocks and pose parameters as little-endian words, without pointers. `maniGraphInstance_Restore` checks every value as external bytes and starts the cursors over, which cache nothing a pose depends on.
+
+## Going on with other clips
+
+`maniGraphInstance_Continue` ([`src/graph_continue.c`](../../src/graph_continue.c)) copies the state of one instance into another whose graph has the same structure: the identity over every byte of the file but the clips' identities and the retargeting maps, taken as the file is opened. With the structure equal, every node, block and pose slot lies at the same place, so the state is a copy, and only what counts seconds of a clip is made anew: a clip node's playhead keeps its share of the length, and a one-shot's record of what its clip has left is taken again. A machine records shares and whole loops, which stay true.
+
+Unity keeps the state as well when a controller is exchanged for an override of it, and advises exit times given as a share. Godot keeps a node's seconds and wraps them into the new length, so a walk loses its foot. Unreal's linked layers start over. A saved state cannot be taken over this way: it does not hold the old clips' lengths.
+
+What the new clips lack cannot be an error, as a graph may be played with a target or by parameters alone. `maniGraphBinding_GetGaps` ([`src/graph_gaps.c`](../../src/graph_gaps.c)) tells it instead, by the lists of clips beneath each state that the file holds for the machines that listen.
 
 ## Traps
 
