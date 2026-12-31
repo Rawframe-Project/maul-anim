@@ -50,13 +50,6 @@ static float* MaskOf(float* masks, uint32_t bone, uint32_t channel)
            channel * MANI_POSE_GROUP_BONES + bone % MANI_POSE_GROUP_BONES;
 }
 
-// A held sample (maniDecodeCompressedSample's floats) in a pose's group
-// layout for the forward cursor: each channel the clip stores at its
-// value (an animated one decoded, a constant as the file holds it), the
-// others at rest as the walk writes them, padding lanes the identity; in
-// masks (three rows of eight a group: translation, rotation, scale) all
-// bits set where the walk interpolates the channel (an animated one),
-// clear where it writes the held value (a rest or a constant).
 // A stored channel's held value for the groups: the next decoded one
 // (animated) or the next constant, as the file holds it.
 static void HeldValue(uint32_t channel, bool animated, const float** cache,
@@ -76,8 +69,10 @@ static void HeldValue(uint32_t channel, bool animated, const float** cache,
     *constant += 4 * (size_t)width;
 }
 
-void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skeleton,
-                                const float* cache, float* groups, float* masks)
+// Every channel at rest as the walk writes it, its mask clear, and the
+// padding lanes.
+static void HeldRests(const maniClip* clip, const maniSkeleton* skeleton, float* groups,
+                      float* masks)
 {
     uint32_t bones = clip->skeletonBoneCount;
     bool identity = clip->additive != maniAdditiveNone;
@@ -89,6 +84,26 @@ void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skelet
             *MaskOf(masks, bone, c) = 0.0f;
         }
     }
+    HeldPadding(bones, groups, masks);
+}
+
+// A held sample (maniDecodeCompressedSample's floats) in a pose's group
+// layout for the forward cursor: each channel the clip stores at its
+// value (an animated one decoded, a constant as the file holds it), the
+// others at rest as the walk writes them, padding lanes the identity; in
+// masks (three rows of eight a group: translation, rotation, scale) all
+// bits set where the walk interpolates the channel (an animated one),
+// clear where it writes the held value (a rest or a constant). Groups
+// that hold another sample of the clip differ in the animated channels
+// alone, so only those are written.
+void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skeleton,
+                                const float* cache, bool held, float* groups, float* masks)
+{
+    uint32_t bones = clip->skeletonBoneCount;
+    if (!held)
+    {
+        HeldRests(clip, skeleton, groups, masks);
+    }
     const uint8_t* constant = maniClipSection(clip, maniClipTagConstants);
     const uint8_t* lanes = maniCompressedLanes(clip);
     uint32_t all = UINT32_MAX;
@@ -98,6 +113,11 @@ void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skelet
         for (uint32_t animated = 0; animated < 2; ++animated)
         {
             uint32_t n = animated != 0 ? clip->animatedKinds[kind] : clip->constantKinds[kind];
+            if (held && animated == 0)
+            {
+                lanes += 2 * (size_t)n;
+                continue;
+            }
             for (uint32_t i = 0; i < n; ++i, lanes += 2)
             {
                 uint32_t bone = maniCompressedLaneBone(lanes, bones);
@@ -115,8 +135,7 @@ void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skelet
             }
         }
     }
-    MANI_ASSERT(constant == maniClipSection(clip, maniClipTagConstants) +
-                                maniCompressedConstantChannelBytes(clip));
-    HeldPadding(bones, groups, masks);
+    MANI_ASSERT(held || constant == maniClipSection(clip, maniClipTagConstants) +
+                                        maniCompressedConstantChannelBytes(clip));
 }
 #endif
