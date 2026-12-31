@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// The forward cursor: two cached
-// samples of a compressed clip, decoded once and interpolated by the
-// sampler's own code, so its poses are random access's bits. Bound to a
-// clip by identity and address, as ACL's context binds by a hash. On a
-// vector backend the samples are also held in the pose's groups, and a
-// pose is one interpolation a group (clip_lanes.h).
+// The forward cursor: two cached samples of a compressed clip, decoded
+// once and interpolated by the sampler's own code, so its poses are
+// random access's bits. Bound to a clip by identity and address, as ACL's
+// context binds by a hash. On a vector backend, in memory large enough,
+// the bones' samples are held in the pose's groups instead, and a pose is
+// one interpolation a group (clip_lanes.h).
 
 #include "clip_lanes.h"
 #include "clip_view.h"
@@ -36,8 +36,10 @@ struct maniClipCursor
     // The clip's bones, which size the samples held in groups.
     uint32_t bones;
     uint32_t samples[2];
+    // The clip's animated float tracks, after which the groups begin.
+    uint32_t floatTracks;
     // Not 0 once a slot's groups hold the clip's rests and constants.
-    uint32_t laid[2];
+    uint16_t laid[2];
     float values[];
 };
 
@@ -114,7 +116,7 @@ MANI_NODISCARD static bool Bind(maniClipCursor* cursor, const maniClip* clip)
 {
     size_t floats = CacheFloats(clip);
     if (cursor->clip == clip && cursor->identity == clip->identity && cursor->floats == floats &&
-        cursor->bones == clip->skeletonBoneCount)
+        cursor->bones == clip->skeletonBoneCount && cursor->floatTracks == clip->animatedFloats)
     {
         return true;
     }
@@ -126,6 +128,7 @@ MANI_NODISCARD static bool Bind(maniClipCursor* cursor, const maniClip* clip)
     cursor->identity = clip->identity;
     cursor->floats = (uint32_t)floats;
     cursor->bones = clip->skeletonBoneCount;
+    cursor->floatTracks = clip->animatedFloats;
     cursor->samples[0] = NO_SAMPLE;
     cursor->samples[1] = NO_SAMPLE;
     cursor->laid[0] = 0;
