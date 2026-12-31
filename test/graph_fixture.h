@@ -12,6 +12,7 @@
 
 #include "graph_instance.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "test_harness.h"
 
 #include "maul-anim/base.h"
@@ -197,6 +198,7 @@ static inline maniGraphInstance* Make(maniGraphSource source, maniGraph* g)
                                     &instance) == mani_success,
           "a graph");
     maniDestroyBuilder(builder);
+    TestScratchApart(g, binding, &s_skeleton);
     return instance;
 }
 

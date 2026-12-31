@@ -73,9 +73,10 @@ enum
     (MANI_GRAPH_INERTIA_HEADER + 2u * MANI_GRAPH_INERTIA_HISTORY(bones) +                          \
      MANI_GRAPH_INERTIA_CAPTURE_WORDS(method) * (bones))
 
-// An inertialize node as its words give it, and the groups of
-// MANI_POSE_GROUP_BONES bones a subset evaluates (NULL for all):
-// captures, easing and the kept output touch only those.
+// An inertialize node as its words give it, and the bones a subset plans
+// (list NULL for every bone). Captures, easing and the kept output touch
+// only those: the others of their groups are not computed, and hold in a
+// pose whatever the caller's scratch did.
 typedef struct maniGraphInertia
 {
     uint32_t bones;
@@ -83,7 +84,8 @@ typedef struct maniGraphInertia
     float stopTime;
     float glideTime;
     float maxSpeed;
-    const uint8_t* groups;
+    const uint32_t* list;
+    uint32_t listed;
 } maniGraphInertia;
 
 // The fastest dead blending lets a bone turn and change its scale; anything
@@ -99,11 +101,15 @@ typedef struct maniGraphInertia
 // host's, or where it names none a speed that keeps the pose a number.
 float maniGraphMostLength(const maniGraphInertia* node);
 
-// Whether bone b's group is evaluated.
-MANI_NODISCARD static inline bool maniGraphInertiaEvaluates(const maniGraphInertia* node,
-                                                            uint32_t b)
+// The count of the bones evaluated, and the k-th of them.
+static inline uint32_t maniGraphInertiaBones(const maniGraphInertia* node)
 {
-    return node->groups == NULL || node->groups[b / MANI_POSE_GROUP_BONES] != 0;
+    return node->list != NULL ? node->listed : node->bones;
+}
+
+static inline uint32_t maniGraphInertiaBone(const maniGraphInertia* node, uint32_t k)
+{
+    return node->list != NULL ? node->list[k] : k;
 }
 
 // The node whose data words begin at data, of g's bones.
@@ -129,6 +135,32 @@ maniGraphTrs maniGraphTrsKept(const uint32_t* block, uint32_t at);
 void maniGraphTrsKeep(uint32_t* block, uint32_t at, maniGraphTrs x);
 maniGraphTrs maniGraphTrsHeld(const uint32_t* block, uint32_t at, uint32_t b);
 void maniGraphTrsHold(uint32_t* block, uint32_t at, uint32_t b, maniGraphTrs x);
+
+// Whether a kept output or a dead blending's capture is none: all zero,
+// whose rotation no output has.
+MANI_NODISCARD static inline bool maniGraphTrsNone(maniGraphTrs x)
+{
+    return x.r.x == 0.0f && x.r.y == 0.0f && x.r.z == 0.0f && x.r.w == 0.0f;
+}
+
+// Bone b's last output and the one before it, the last again where it has
+// no speed to take from the two; false when it never had an output.
+MANI_NODISCARD bool maniGraphInertiaOutputs(const uint32_t* block, const maniGraphInertia* node,
+                                            uint32_t b, maniGraphTrs* last, maniGraphTrs* before);
+
+// Whether bone b, in a walk of the bones from 0 with *k at 0, is one of
+// those evaluated.
+MANI_NODISCARD static inline bool maniGraphInertiaTakes(const maniGraphInertia* node, uint32_t b,
+                                                        uint32_t* k)
+{
+    if (node->list == NULL)
+    {
+        return true;
+    }
+    bool takes = *k < node->listed && node->list[*k] == b;
+    *k += takes ? 1u : 0u;
+    return takes;
+}
 
 // The first word of the history holding the last output (last true) or
 // the one before, as the flags say.

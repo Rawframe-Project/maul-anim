@@ -26,6 +26,7 @@
 #include "graph_instance.h"
 #include "graph_lock.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "test_harness.h"
 
 #include "maul-anim/base.h"
@@ -212,6 +213,7 @@ static maniGraphInstance* Instance(size_t size, maniGraph* g)
               maniBindGraph(g, &assets, s_bindingMemory, sizeof s_bindingMemory, &s_binding,
                             NULL) == mani_success,
           "opened and bound");
+    TestScratchApart(g, s_binding, &s_skeleton);
     return Another(0);
 }
 

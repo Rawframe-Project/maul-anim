@@ -123,7 +123,7 @@ static _Alignas(32) uint32_t s_deadBlock[MANI_GRAPH_INERTIA_BLOCK(3, 1)];
 // (positive before) takes no speed and holds.
 static void TestDeadScale(void)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     maniGraphResetInertia(s_deadBlock, &node);
     maniGraphTrs last = {{0, 0, 0}, {0, 0, 0, 1}, {2.0f, 2.0f, -1.0f}};
     maniGraphTrs before = {{0, 0, 0}, {0, 0, 0, 1}, {1.8f, 1.8f, 1.5f}};
@@ -154,7 +154,7 @@ static float DeadAt(uint32_t k)
 // captured for dead blending.
 static void DeadCaptures(maniGraphTrs last, maniGraphTrs before, maniTransform input, float dt)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     maniGraphResetInertia(s_deadBlock, &node);
     maniGraphTrsHold(s_deadBlock, maniGraphInertiaHistory(s_deadBlock, 3, true), 0, last);
     maniGraphTrsHold(s_deadBlock, maniGraphInertiaHistory(s_deadBlock, 3, false), 0, before);
@@ -174,7 +174,7 @@ static void TestDeadTurn(void)
     double y = Lasts(-1.0, -0.4);
     CHECK(fabs((double)DeadAt(15) + 1.0) < 1e-3 && fabs((double)DeadAt(24) - y) < 1e-3,
           "a turn's speed and time on the shorter arc");
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
     maniTransform x = maniPose_GetLocal(s_pose, 0);
     double angle = (0.4 - Gone(1.0, y, 0.1)) * (1.0 - 0.104);
@@ -198,7 +198,7 @@ static void TestDeadEdges(void)
     DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, 0.1f);
     uint32_t at = CaptureAt(maniGraphDeadBlending, 0);
     maniGraphInertiaSet(s_deadBlock, at + 19, 0.0f);
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), 0.1f, 0.5f);
     CHECK(NearF(maniPose_GetLocal(s_pose, 0).translation.x, 1.0 - 0.104),
           "no time to last: nothing carried");
@@ -211,7 +211,7 @@ static void TestDeadShortSteps(void)
     static const float kSteps[7] = {1e-45f, 2.8e-39f, 1e-36f, 1e-30f, 1e-20f, 1e-9f, 1e-4f};
     maniGraphTrs last = {{1.0f, -2.0f, 3.0f}, {0.6f, 0, 0, 0.8f}, {2.0f, 1.0f, 0.5f}};
     maniGraphTrs before = {{0.9f, 5.0f, -3.0f}, {0, 0.6f, 0, 0.8f}, {1.0f, 2.0f, 0.4f}};
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     for (int k = 0; k < 7; ++k)
     {
         DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, kSteps[k]);
@@ -241,7 +241,7 @@ static void TestDeadShortSteps(void)
 // The largest scale and turn from the input over half a second's blend.
 static void DeadPeaks(double* scale, double* angle)
 {
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
     *scale = 0.0;
     *angle = 0.0;
     for (int k = 1; k < 60; ++k)
@@ -293,7 +293,7 @@ static void TestDeadTeleport(void)
     maniTransform input = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
     maniGraphTrs before = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
     maniGraphTrs last = {{0.6f, 0, 0.8f}, {0, 0, 0, 1}, {1, 1, 1}};
-    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 15.0f, NULL};
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 15.0f, NULL, 0};
     static const float kRates[4] = {16.0f, 60.0f, 240.0f, 1000.0f};
     for (int k = 0; k < 4; ++k)
     {

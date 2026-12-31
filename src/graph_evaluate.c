@@ -268,7 +268,11 @@ static void Inertia(const maniGraphEvaluation* e, uint32_t p, const uint8_t* rec
         return;
     }
     maniGraphInertia node = maniGraphInertiaOf(e->graph, data);
-    node.groups = e->groups;
+    if (e->plan != NULL)
+    {
+        node.list = maniGraphSubsetList(e->plan);
+        node.listed = e->plan->count;
+    }
     maniGraphInertiaEvaluate(block, &node, input, out);
 }
 

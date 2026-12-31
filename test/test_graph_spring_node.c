@@ -29,6 +29,7 @@
 #include "graph_fixture.h"
 #include "graph_instance.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "graph_spring.h"
 
 #include "maul-anim/build.h"
@@ -162,13 +163,18 @@ static bool Instanced(const maniGraphSource* source, Made* m)
                               .springSets = sets,
                               .clipCount = CLIPS,
                               .springSetCount = 1};
-    return Build(source, m, &size).result == mani_success &&
-           maniOpenGraph(m->file, size, &m->graph).result == mani_success &&
-           maniBindGraph(&m->graph, &assets, m->binding, sizeof m->binding, &m->bound, NULL) ==
-               mani_success &&
-           maniInitGraphInstance(m->bound, m->instance, sizeof m->instance, &m->live) ==
-               mani_success &&
-           maniGraphBinding_GetScratchSize(m->bound) <= sizeof s_scratch;
+    bool ok = Build(source, m, &size).result == mani_success &&
+              maniOpenGraph(m->file, size, &m->graph).result == mani_success &&
+              maniBindGraph(&m->graph, &assets, m->binding, sizeof m->binding, &m->bound, NULL) ==
+                  mani_success &&
+              maniInitGraphInstance(m->bound, m->instance, sizeof m->instance, &m->live) ==
+                  mani_success &&
+              maniGraphBinding_GetScratchSize(m->bound) <= sizeof s_scratch;
+    if (ok)
+    {
+        TestScratchApart(&m->graph, m->bound, &s_skeleton);
+    }
+    return ok;
 }
 
 static maniPose* PoseAt(int k)

@@ -495,7 +495,7 @@ static maniBuildResult CheckInertialize(const maniGraphSource* source, const man
 {
     const maniGraphInertializeNodeSource* s = &n->inertialize;
     maniGraphParameterType trigger = maniGraphParameterTrigger;
-    maniGraphInertia carry = {0, s->method, s->stopTime, s->glideTime, s->maxSpeed, NULL};
+    maniGraphInertia carry = {0, s->method, s->stopTime, s->glideTime, s->maxSpeed, NULL, 0};
     bool ok =
         (s->trigger == MANI_NO_PARAMETER || ParameterOf(source, s->trigger, trigger, trigger)) &&
         (uint32_t)s->method <= maniGraphDeadBlending && maniGraphCarryValid(&carry) == UINT32_MAX;

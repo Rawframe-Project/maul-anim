@@ -25,6 +25,7 @@
 #include "graph_file.h"
 #include "graph_fixture.h"
 #include "graph_instance.h"
+#include "graph_scratch.h"
 #include "negative_kinds.h"
 
 #include "maul-anim/bodyik.h"
@@ -641,6 +642,7 @@ static bool CraftedPasses(uint32_t w, uint32_t value)
               maniInitGraphInstance(binding, s_instanceMemory, sizeof s_instanceMemory,
                                     &instance) == mani_success,
           "opened and bound");
+    TestScratchApart(&g, binding, &s_skeleton);
     Update(instance, 0.3f);
     Evaluate(instance);
     return Matches(true);

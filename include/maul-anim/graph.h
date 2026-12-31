@@ -1003,12 +1003,21 @@ extern "C"
     /// maniGraphInstance_Evaluate writes them, bit for bit, computing no more than
     /// the plan needs; every other bone is left as it was. A node of a
     /// kind that writes bones from others and writes no planned bone
-    /// passes its input on (a spring set not stepped), and an
-    /// inertialization keeps its offsets and output outside the plan's
-    /// groups as they were, so bones joining a later plan start from what
-    /// they last had; a turn limit node steps the planned bones only, the
-    /// others turning from what they last had when an evaluation next
-    /// computes them. Retargeted clips are transferred whole.
+    /// passes its input on (a spring set not stepped).
+    ///
+    /// An inertialization keeps the last output of every bone outside the
+    /// plan. A jump in an update whose evaluation computes the bone again
+    /// starts from that output, without speed; a bone that never had an
+    /// output, and one that joins while a jump it was left out of is eased,
+    /// takes its input as it is. A bone evaluated in each of the two updates
+    /// before a jump has its speed, as in a whole evaluation. Of several
+    /// evaluations in one update the first counts: it takes the jump, for
+    /// the bones it computes, and a bone only a later one computes has no
+    /// speed in the next update.
+    ///
+    /// A turn limit node steps the planned bones only, the others turning
+    /// from what they last had when an evaluation next computes them.
+    /// Retargeted clips are transferred whole.
     ///
     /// @param instance  An instance.
     /// @param plan      A plan of the instance's binding.
