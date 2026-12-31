@@ -273,8 +273,8 @@ extern "C"
 
     /// Returns the bytes a cursor needs to play a clip: a cursor made for
     /// a clip plays any clip that needs no more. A build with a vector
-    /// backend (maniGetSimdBackend) also holds the two samples in the
-    /// pose's groups of eight bones, so the bytes depend on the backend;
+    /// backend (maniGetSimdBackend) holds the two samples in the pose's
+    /// groups of eight bones, so the bytes depend on the backend;
     /// maniClip_GetCursorCompactSize gives the smallest cursor's.
     ///
     /// @param clip  An opened clip.
@@ -286,12 +286,13 @@ extern "C"
 
     /// Returns the bytes of the smallest cursor that plays a clip: its two
     /// decoded samples alone. On a vector backend maniClip_GetCursorSize's
-    /// cursor also holds the samples in the pose's groups of eight bones,
-    /// for fewer instructions a pose going forward, at about 92 bytes a
-    /// bone more; a cursor whose memory holds less than that for the clip
-    /// it plays walks its samples instead, with the same poses. A host
-    /// that keeps many cursors may choose this size. On the scalar backend
-    /// the two sizes are the same.
+    /// cursor holds the samples in the pose's groups of eight bones
+    /// instead, for fewer instructions a pose going forward, at 92 bytes a
+    /// bone, where the decoded samples take 32 for an animated rotation
+    /// and 24 for an animated translation or scale; a cursor whose memory
+    /// holds less than that for the clip it plays walks its samples, with
+    /// the same poses. A host that keeps many cursors may choose this
+    /// size. On the scalar backend the two sizes are the same.
     ///
     /// @param clip  An opened clip.
     /// @return The size in bytes; 0 for a NULL clip or a clip view no open

@@ -773,12 +773,9 @@ void maniSampleCompressedBones(const maniClip* clip, const maniSkeleton* skeleto
 
 void maniSampleCompressedFloats(const maniClip* clip, const maniClipPair* pair, float* values)
 {
-    size_t channels =
-        4 * (size_t)clip->animatedKinds[maniClipKindRotation] +
-        3 * (size_t)(clip->animatedChannels - clip->animatedKinds[maniClipKindRotation]);
-    bool cached = pair->cacheA != NULL && pair->cacheB != NULL;
-    const float* cacheA = cached ? pair->cacheA + channels : NULL;
-    const float* cacheB = cached ? pair->cacheB + channels : NULL;
+    const float* cacheA = pair->floatsA;
+    const float* cacheB = pair->floatsB;
+    bool cached = cacheA != NULL && cacheB != NULL;
     // The bone channels' constants and ranges come first.
     const uint8_t* constant =
         maniClipSection(clip, maniClipTagConstants) + maniCompressedConstantChannelBytes(clip);
@@ -916,7 +913,7 @@ void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* gr
         // The kind's constants' lanes come first.
         lanes += 2 * (size_t)clip->constantKinds[kind];
 #endif
-        for (uint32_t first = 0; first < n; first += LANES, out += (size_t)width * g.count)
+        for (uint32_t first = 0; first < n; first += LANES)
         {
             g.count = n - first < LANES ? n - first : LANES;
             for (uint32_t i = 0; rotation && i < g.count; ++i)
@@ -933,6 +930,7 @@ void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* gr
             }
 #endif
             Together(&g, q, width, out);
+            out += (size_t)width * g.count;
         }
         ranges += 24 * (size_t)n;
     }

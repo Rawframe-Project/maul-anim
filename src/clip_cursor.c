@@ -28,8 +28,9 @@ struct maniClipCursor
     const maniClip* clip;
     uint32_t tag;
     // The floats the cursor can hold, and the decoded floats of one sample
-    // for the clip; after the two decoded samples, on a vector backend,
-    // the two in the pose's groups and the groups' masks.
+    // for the clip. It holds two decoded samples; or on a vector backend,
+    // in memory large enough, the two samples' float tracks, then their
+    // bones in the pose's groups and the groups' masks.
     uint32_t capacity;
     uint32_t floats;
     // The clip's bones, which size the samples held in groups.
@@ -56,18 +57,22 @@ static size_t CacheFloats(const maniClip* clip)
     return clip->compressed ? maniCompressedSampleFloats(clip) : 0;
 }
 
-// The floats held for a clip: two decoded samples, and on a vector
-// backend, when grouped, two samples in groups and the masks.
+// The floats held for a clip: two decoded samples, or on a vector
+// backend, when grouped, the two samples' float tracks, two samples in
+// groups and the masks: never less, as a bone takes 23 floats of a group's
+// and at most 20 decoded.
 static size_t HeldFloats(const maniClip* clip, size_t floats, bool grouped)
 {
 #if defined(MANI_CLIP_LANES)
-    size_t groups = grouped && floats > 0 ? Groups(clip) * (2 * GROUP_FLOATS + MASK_FLOATS) : 0;
-    return 2 * floats + groups;
+    if (grouped && floats > 0)
+    {
+        return 2 * (size_t)clip->animatedFloats + Groups(clip) * (2 * GROUP_FLOATS + MASK_FLOATS);
+    }
 #else
     (void)clip;
     (void)grouped;
-    return 2 * floats;
 #endif
+    return 2 * floats;
 }
 
 size_t maniClip_GetCursorSize(const maniClip* clip)
@@ -134,11 +139,6 @@ static uint32_t SlotOf(const maniClipCursor* cursor, uint32_t sample)
     return cursor->samples[0] == sample ? 0 : cursor->samples[1] == sample ? 1 : 2;
 }
 
-static const float* Slot(const maniClipCursor* cursor, uint32_t slot, size_t floats)
-{
-    return cursor->values + slot * floats;
-}
-
 // Where a slot's groups begin, or NULL for a cursor that holds none for
 // its clip: on the scalar backend, or in memory too small for them, which
 // keeps the decoded samples alone.
@@ -147,7 +147,8 @@ static float* GroupsOf(maniClipCursor* cursor, const maniClip* clip, uint32_t sl
 #if defined(MANI_CLIP_LANES)
     if (cursor->floats > 0 && HeldFloats(clip, cursor->floats, true) <= cursor->capacity)
     {
-        return cursor->values + 2 * (size_t)cursor->floats + slot * Groups(clip) * GROUP_FLOATS;
+        return cursor->values + 2 * (size_t)clip->animatedFloats +
+               slot * Groups(clip) * GROUP_FLOATS;
     }
 #endif
     (void)cursor;
@@ -159,19 +160,24 @@ static float* GroupsOf(maniClipCursor* cursor, const maniClip* clip, uint32_t sl
 // A sample decoded into a slot.
 static void Decode(maniClipCursor* cursor, const maniClip* clip, uint32_t sample, uint32_t slot)
 {
-    maniDecodeCompressedSample(clip, sample, GroupsOf(cursor, clip, slot),
-                               cursor->values + (size_t)slot * cursor->floats);
+    float* groups = GroupsOf(cursor, clip, slot);
+    size_t floats = groups != NULL ? clip->animatedFloats : cursor->floats;
+    maniDecodeCompressedSample(clip, sample, groups, cursor->values + slot * floats);
     cursor->samples[slot] = sample;
 }
 
-// The pair's two samples decoded into the slots, reusing either held.
-static void Load(maniClipCursor* cursor, const maniClip* clip, maniClipPair* pair)
+// The pair's two samples decoded into slots, reusing either held; the
+// slots, and the pair's caches: its float tracks', and without groups its
+// bones'.
+static void Load(maniClipCursor* cursor, const maniClip* clip, maniClipPair* pair,
+                 uint32_t slots[2])
 {
+    slots[0] = 0;
+    slots[1] = 0;
     if (!clip->compressed)
     {
         return;
     }
-    size_t floats = CacheFloats(clip);
     uint32_t a = SlotOf(cursor, pair->first);
     uint32_t b = SlotOf(cursor, pair->second);
     if (a == 2)
@@ -187,8 +193,19 @@ static void Load(maniClipCursor* cursor, const maniClip* clip, maniClipPair* pai
             Decode(cursor, clip, pair->second, b);
         }
     }
-    pair->cacheA = Slot(cursor, a, floats);
-    pair->cacheB = Slot(cursor, b, floats);
+    slots[0] = a;
+    slots[1] = b;
+    if (GroupsOf(cursor, clip, 0) != NULL)
+    {
+        pair->floatsA = cursor->values + (size_t)a * clip->animatedFloats;
+        pair->floatsB = cursor->values + (size_t)b * clip->animatedFloats;
+        return;
+    }
+    size_t channels = (size_t)cursor->floats - clip->animatedFloats;
+    pair->cacheA = cursor->values + (size_t)a * cursor->floats;
+    pair->cacheB = cursor->values + (size_t)b * cursor->floats;
+    pair->floatsA = pair->cacheA + channels;
+    pair->floatsB = pair->cacheB + channels;
 }
 
 MANI_NODISCARD static bool Valid(const maniClipCursor* cursor)
@@ -202,7 +219,7 @@ MANI_NODISCARD static bool Valid(const maniClipCursor* cursor)
 // made from it and stay for the clip's other samples: every skeleton the
 // clip fits has its identity, which covers the rests.
 static void Lanes(maniClipCursor* cursor, const maniClip* clip, const maniSkeleton* skeleton,
-                  const maniClipPair* pair, maniPose* pose)
+                  const uint32_t slots[2], float alpha, maniPose* pose)
 {
     size_t held = Groups(clip) * GROUP_FLOATS;
     float* groups = GroupsOf(cursor, clip, 0);
@@ -215,13 +232,13 @@ static void Lanes(maniClipCursor* cursor, const maniClip* clip, const maniSkelet
             cursor->laid[slot] = 1;
         }
     }
-    const float* a = groups + (pair->cacheA == cursor->values ? 0 : held);
-    const float* b = groups + (pair->cacheB == cursor->values ? 0 : held);
+    const float* a = groups + slots[0] * held;
+    const float* b = groups + slots[1] * held;
     float* locals = maniPoseLocals(pose);
     for (size_t g = 0; g < Groups(clip); ++g)
     {
         maniClipLanesInterpolate(a + g * GROUP_FLOATS, b + g * GROUP_FLOATS,
-                                 masks + g * MASK_FLOATS, pair->alpha, locals + g * GROUP_FLOATS);
+                                 masks + g * MASK_FLOATS, alpha, locals + g * GROUP_FLOATS);
     }
     maniPoseMarkStale(pose);
     maniPoseSetKind(pose, clip->additive != maniAdditiveNone);
@@ -241,13 +258,14 @@ MANI_NOINLINE maniResult maniSampleClipCursorEntered(maniClipCursor* cursor, con
         return mani_errorCapacity;
     }
     maniClipPair pair = maniClipLocate(clip, time);
-    Load(cursor, clip, &pair);
+    uint32_t slots[2];
+    Load(cursor, clip, &pair, slots);
 #if defined(MANI_CLIP_LANES)
     // The groups when the memory holds them for this clip,
     // else the decoded samples alone, walked: the same bits either way.
     if (clip->compressed && GroupsOf(cursor, clip, 0) != NULL)
     {
-        Lanes(cursor, clip, skeleton, &pair, pose);
+        Lanes(cursor, clip, skeleton, slots, pair.alpha, pose);
         return mani_success;
     }
 #endif
@@ -282,7 +300,8 @@ static MANI_NOINLINE maniResult SampleClipFloatsCursorWork(maniClipCursor* curso
         return mani_errorCapacity;
     }
     maniClipPair pair = maniClipLocate(clip, time);
-    Load(cursor, clip, &pair);
+    uint32_t slots[2];
+    Load(cursor, clip, &pair, slots);
     maniSampleClipPairFloats(clip, &pair, values);
     return mani_success;
 }
