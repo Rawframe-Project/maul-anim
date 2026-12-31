@@ -191,7 +191,7 @@ static void TestBrokenOff(void)
         maniGraphNodeSource nodes[5] = {
             node,
             {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL}},
-            ClipNode(1, 1.0f, maniGraphLoopRepeat),
+            ClipNode(4, 1.0f, maniGraphLoopRepeat),
             ClipNode(8, 1.0f, maniGraphLoopRepeat),
             ClipNode(3, 1.0f, maniGraphLoopRepeat)};
         maniGraph g;
@@ -214,9 +214,21 @@ static void TestBrokenOff(void)
                   view.current == t[1].to,
               "broken off");
         CHECK(Moved(held) <= 1e-5, "the pose last given, as no time passed");
-        (void)Step(instance, 0.001f, 0);
-        CHECK(Moved(held) <= 0.02, "a thousandth of a second later, near it");
-        Steps(instance, 6);
+        // On past the end of either fade, no clip starting over: every
+        // update moves the pose by a little.
+        double most = 0.0;
+        maniTransform before[3];
+        memcpy(before, held, sizeof before);
+        for (int step = 0; step < 120; ++step)
+        {
+            (void)Step(instance, 0.005f, 0);
+            most = fmax(most, Moved(before));
+            for (uint32_t b = 0; b < 3; ++b)
+            {
+                before[b] = maniPose_GetLocal(s_pose, b);
+            }
+        }
+        CHECK(most <= 0.025, "no jump in the updates after it either");
         CHECK(Moved(held) > 0.1, "then the other state");
     }
 }
