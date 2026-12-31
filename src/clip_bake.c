@@ -364,7 +364,7 @@ static void LayCopied(Bake* b)
             i < events ? maniClip_GetEvent(clip, i) : maniClip_GetMarker(clip, i - events);
         size_t length = e.nameLength;
         const char* name = Renamed(b, e.name, &length);
-        b->events[i] = (maniEventSource){e.time, e.payload, name, length};
+        b->events[i] = (maniEventSource){e.time, e.payload, name, length, e.duration};
     }
 }
 

@@ -141,7 +141,7 @@ static void Setup(void)
                                            {kArmL, kNone, Keys(kArm), kNone}};
     const maniFloatTrackSource floats[2] = {{"blinkL", 6, Keys(kLeft)},
                                             {"blinkR", 6, Keys(kRight)}};
-    const maniEventSource events[2] = {{0.25f, 7, "stepL", 5}, {0.75f, 9, "jump", 4}};
+    const maniEventSource events[2] = {{0.25f, 7, "stepL", 5, 0.0f}, {0.75f, 9, "jump", 4, 0.0f}};
     const maniRootMotionSource root = {kRoot, maniRootAxisX | maniRootAxisZ, maniRootRotationTwist,
                                        1,     maniRootReferenceRest,         maniRootReferenceRest,
                                        0};

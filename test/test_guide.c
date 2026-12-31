@@ -102,9 +102,12 @@ static void GuideClip(void)
                                    0.0f, 0.38268343f, 0.0f, 0.92387953f}; // 45 degrees about y
     const maniBoneTrackSource tracks[1] = {
         {1, {NULL, NULL, 0, 0}, {times, turns, 2, maniInterpolationLinear}, {NULL, NULL, 0, 0}}};
+    const maniEventSource clipEvents[1] = {{0.2f, 0, "trail", 5, 0.4f}}; // from 0.2 s to 0.6 s
     maniClipSource clipSource = {.skeleton = &skeleton,
                                  .boneTracks = tracks,
                                  .boneTrackCount = 1,
+                                 .events = clipEvents,
+                                 .eventCount = 1,
                                  .loop = maniLoopRepeat,
                                  .sampleRate = 30.0f,
                                  .duration = 1.0f};
@@ -325,6 +328,24 @@ static void GuideGraph(void)
                   mani_success &&
               view.current == 1 && view.transition == 0,
           "the frame snippet fires the transition and evaluates");
+    // On into the event, then the snippet that takes it.
+    int32_t trails = 0;
+    CHECK(maniGraphInstance_Update(instance, 0.3f, events, 8, &eventCount, &move) == mani_success,
+          "updated");
+    // clang-format off
+    for (uint32_t i = 0; i < eventCount && i < 8; ++i)
+    {
+        if (events[i].kind == maniGraphEventBegin)
+        {
+            ++trails; // start what the event stands for
+        }
+        else if (events[i].kind == maniGraphEventEnd)
+        {
+            --trails; // and stop it
+        }
+    }
+    // clang-format on
+    CHECK(trails >= 1, "the events snippet begins a trail");
     (void)move;
 }
 

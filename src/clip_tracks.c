@@ -158,7 +158,8 @@ static maniFileResult CheckDiscrete(const uint8_t* const data[], const uint64_t 
 }
 
 // Events or markers: times in [0, duration] not decreasing, names
-// checked, markers' payloads zero.
+// checked, an event's own duration at most the clip's, markers' payloads
+// and durations zero.
 static maniFileResult CheckTimed(const uint8_t* entries, uint64_t at, uint32_t count,
                                  const maniClip* clip, const uint8_t* names, uint64_t nameSize,
                                  bool markers)
@@ -182,6 +183,42 @@ static maniFileResult CheckTimed(const uint8_t* entries, uint64_t at, uint32_t c
         {
             return r;
         }
+        float duration = LoadF32(entry + 24);
+        if (!Finite(duration) || duration < 0.0f || duration > (markers ? 0.0f : clip->duration))
+        {
+            return Fail(entryAt + 24);
+        }
+        if (markers ? maniLoadU32(entry + 28) != 0
+                    : maniClipEventLaps(time, duration, clip->duration))
+        {
+            return Fail(entryAt + (markers ? 28 : 24));
+        }
+    }
+    return Success();
+}
+
+// The events' order by their ends: each word an event past the one before
+// it in that order, which only a whole order without repeats is.
+static maniFileResult CheckOrder(const uint8_t* entries, uint64_t at, uint32_t count)
+{
+    double last = 0.0;
+    uint32_t before = 0;
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        uint64_t word = (uint64_t)k * MANI_CLIP_EVENT_SIZE + 28;
+        uint32_t i = maniLoadU32(entries + word);
+        if (i >= count)
+        {
+            return Fail(at + word);
+        }
+        const uint8_t* entry = entries + (uint64_t)i * MANI_CLIP_EVENT_SIZE;
+        double end = maniClipEventEnd(LoadF32(entry), LoadF32(entry + 24));
+        if (k > 0 && !(end > last || (end == last && i > before)))
+        {
+            return Fail(at + word);
+        }
+        last = end;
+        before = i;
     }
     return Success();
 }
@@ -216,6 +253,10 @@ maniFileResult maniCheckClipNamed(const uint8_t* const* data, const uint64_t* si
     if (r.result == mani_success)
     {
         r = CheckTimed(data[7], at[7], clip->eventCount, clip, data[9], sizes[9], false);
+    }
+    if (r.result == mani_success)
+    {
+        r = CheckOrder(data[7], at[7], clip->eventCount);
     }
     if (r.result == mani_success)
     {
@@ -394,6 +435,7 @@ static MANI_NOINLINE maniClipEvent Timed(const maniClip* clip, uint32_t tag, uin
         e.payload = (int32_t)maniLoadU32(entry + 4);
         e.nameHash = maniLoadU64(entry + 16);
         e.name = Name(clip, entry + 8, &e.nameLength);
+        e.duration = LoadF32(entry + 24);
     }
     return e;
 }

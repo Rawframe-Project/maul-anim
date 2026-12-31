@@ -87,14 +87,19 @@ static inline void Open(void)
     static const float kTurnB[8] = {0, 0, -0.9f, 0.43588989f, 0, 0, -0.9f, 0.43588989f};
     static const maniChannelSource kNone = {NULL, NULL, 0, maniInterpolationLinear};
     static const maniRootMotionSource kHips = {0, maniRootAxisX, 0, 0, 0, 0, 0};
-    static const maniEventSource kSteps[2] = {{0.0f, 7, "left", 4}, {0.5f, 8, "right", 5}};
-    static const maniEventSource kShort[2] = {{0.0f, 0, "left", 4}, {0.5f, 0, "right", 5}};
-    static const maniEventSource kLong[2] = {{0.5f, 0, "right", 5}, {1.5f, 0, "left", 4}};
-    static const maniEventSource kDouble[4] = {
-        {0.0f, 0, "left", 4}, {0.5f, 0, "right", 5}, {1.0f, 0, "left", 4}, {1.5f, 0, "right", 5}};
+    static const maniEventSource kSteps[2] = {{0.0f, 7, "left", 4, 0.0f},
+                                              {0.5f, 8, "right", 5, 0.0f}};
+    static const maniEventSource kShort[2] = {{0.0f, 0, "left", 4, 0.0f},
+                                              {0.5f, 0, "right", 5, 0.0f}};
+    static const maniEventSource kLong[2] = {{0.5f, 0, "right", 5, 0.0f},
+                                             {1.5f, 0, "left", 4, 0.0f}};
+    static const maniEventSource kDouble[4] = {{0.0f, 0, "left", 4, 0.0f},
+                                               {0.5f, 0, "right", 5, 0.0f},
+                                               {1.0f, 0, "left", 4, 0.0f},
+                                               {1.5f, 0, "right", 5, 0.0f}};
     static const maniEventSource kTriple[3] = {
-        {0.0f, 0, "left", 4}, {0.5f, 0, "left", 4}, {1.0f, 0, "right", 5}};
-    static const maniEventSource kMiddle = {1.0f, 3, "middle", 6};
+        {0.0f, 0, "left", 4, 0.0f}, {0.5f, 0, "left", 4, 0.0f}, {1.0f, 0, "right", 5, 0.0f}};
+    static const maniEventSource kMiddle = {1.0f, 3, "middle", 6, 0.0f};
     maniBuilder* builder = NewBuilder();
     maniSkeletonSource skeleton = {kBones, 3};
     size_t size = 0;

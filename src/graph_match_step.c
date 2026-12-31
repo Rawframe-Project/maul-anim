@@ -35,6 +35,7 @@
 #include "graph_emit.h"
 #include "graph_file.h"
 #include "graph_instance.h"
+#include "graph_lasting.h"
 #include "graph_match.h"
 #include "match_file.h"
 #include "match_move.h"
@@ -144,6 +145,42 @@ MANI_NODISCARD static bool EntryOf(const Match* m, maniMatchEntry* e)
            (loop ? e->end > e->start : e->end >= e->start);
 }
 
+// Where the playhead stands in the entry's clip, put into *clip; false
+// with no entry. A looping entry's clip repeats, so that an event past the
+// clip's end goes on from its beginning.
+MANI_NODISCARD static bool SpotOf(const Match* m, maniClip* clip, maniGraphSpot* out)
+{
+    maniMatchEntry e;
+    uint32_t slot = 0;
+    const maniClip* bound = EntryOf(m, &e) ? ClipOf(m, e.clip, &slot) : NULL;
+    if (bound == NULL)
+    {
+        return false;
+    }
+    *clip = *bound;
+    clip->loop = (e.flags & maniMatchEntryLoop) != 0 ? maniLoopRepeat : maniLoopClamp;
+    *out = (maniGraphSpot){clip, slot, (e.flags & maniMatchEntryMirrored) != 0, m->s->time};
+    return true;
+}
+
+// The events of a clip of which some last on the way through an
+// entry; a node that listed none before begins those it stands in.
+static void Last(const Match* m, const maniMatchEntry* e, const maniMatchPlace* at)
+{
+    maniClip clip;
+    maniGraphSpot spot;
+    if (!SpotOf(m, &clip, &spot) || !maniGraphLasting(&clip))
+    {
+        return;
+    }
+    if (m->s->word == 0)
+    {
+        maniGraphLastingJump(m->u, m->p, NULL, &spot);
+    }
+    maniGraphLastingTurns(m->u, m->p, &spot, (double)e->end, (double)e->start, at->wraps,
+                          (double)at->time);
+}
+
 // The playhead moved through its entry; whether a clamped entry reached
 // its end.
 MANI_NODISCARD static bool Play(const Match* m, double step)
@@ -170,10 +207,13 @@ MANI_NODISCARD static bool Play(const Match* m, double step)
     if (s->weight > MANI_GRAPH_EVENT_THRESHOLD)
     {
         s->flags |= MANI_GRAPH_LISTED;
-        if (maniClipValid(&clip))
+        // One that has events that last lists all of them below.
+        if (maniClipValid(&clip) && !maniGraphLasting(&clip))
         {
             Events(m, slot, &clip, &e, &at);
         }
+        Last(m, &e, &at);
+        s->word = 1;
     }
     if (s->rootWeight > 0.0f)
     {
@@ -310,8 +350,14 @@ static void Jump(const Match* m, uint32_t frame)
         return;
     }
     bool had = m->block[maniGraphMatchEntry] != MANI_GRAPH_MATCH_NO_ENTRY;
+    maniClip clips[2];
+    maniGraphSpot spots[2];
+    bool left = m->s->word != 0 && SpotOf(m, &clips[0], &spots[0]);
     m->block[maniGraphMatchEntry] = entry;
     m->s->time = (double)time;
+    m->s->word = m->s->weight > MANI_GRAPH_EVENT_THRESHOLD ? 1u : 0u;
+    bool entered = m->s->word != 0 && SpotOf(m, &clips[1], &spots[1]);
+    maniGraphLastingJump(m->u, m->p, left ? &spots[0] : NULL, entered ? &spots[1] : NULL);
     uint32_t history = Word(m, maniGraphMatchHistoryCount);
     history = history < MANI_MAX_MATCH_HISTORY ? history : MANI_MAX_MATCH_HISTORY;
     if (history > 0)
@@ -360,9 +406,41 @@ static void Search(const Match* m, bool ended)
     }
 }
 
+bool maniGraphMatchSpot(const maniGraphUpdate* u, uint32_t p, maniClip* clip, maniGraphSpot* out)
+{
+    maniGraphNodeState* s = maniGraphUpdateNode(u, p);
+    uint32_t data = maniLoadU32(u->graph->nodes + (size_t)p * MANI_GRAPH_NODE_SIZE + 12);
+    uint32_t* block = maniGraphNodeBlock(u->instance, p);
+    const maniMotionDatabase* d = maniGraphBoundDatabase(u->binding, maniGraphUpdateWord(u, data));
+    if (s->word == 0 || block == NULL || d == NULL)
+    {
+        return false;
+    }
+    Match m = {(maniGraphUpdate*)u, s, block, d, p, data};
+    return SpotOf(&m, clip, out);
+}
+
+// A node that lists no events this update, or starts over, ends those
+// that last.
+static void Leave(maniGraphUpdate* u, uint32_t p)
+{
+    maniClip clip;
+    maniGraphSpot spot;
+    if (maniGraphMatchSpot(u, p, &clip, &spot))
+    {
+        maniGraphLastingJump(u, p, &spot, NULL);
+    }
+    maniGraphUpdateNode(u, p)->word = 0;
+}
+
 void maniGraphAdvanceMatch(maniGraphUpdate* u, uint32_t p)
 {
     maniGraphNodeState* s = maniGraphUpdateNode(u, p);
+    if ((s->flags & MANI_GRAPH_REACHED) == 0 || (s->flags & MANI_GRAPH_SEEKING) != 0 ||
+        !(s->weight > MANI_GRAPH_EVENT_THRESHOLD))
+    {
+        Leave(u, p);
+    }
     if ((s->flags & MANI_GRAPH_REACHED) == 0)
     {
         s->from = s->time;

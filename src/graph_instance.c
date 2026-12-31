@@ -661,10 +661,13 @@ MANI_NODISCARD static bool SavedValueValid(const maniGraph* graph, uint32_t para
     return fabs(length - 1.0) <= 1e-5;
 }
 
-// A saved node state: weight finite and not negative, time finite, the
-// word a select's input or else 0.
-MANI_NODISCARD static bool SavedNodeValid(const maniGraph* graph, uint32_t node, const uint8_t* p)
+// A saved node state: weight finite and not negative, time finite and a
+// clip node's within its clip, the word a select's input, whether a clip's
+// or a motion matching node listed events, or else 0.
+MANI_NODISCARD static bool SavedNodeValid(const maniGraphBinding* binding, uint32_t node,
+                                          const uint8_t* p)
 {
+    const maniGraph* graph = &binding->graph;
     const uint8_t* e = graph->nodes + (size_t)node * MANI_GRAPH_NODE_SIZE;
     float weight = 0.0f;
     double time = 0.0;
@@ -673,9 +676,20 @@ MANI_NODISCARD static bool SavedNodeValid(const maniGraph* graph, uint32_t node,
     memcpy(&weight, &bits, sizeof weight);
     memcpy(&time, &timeBits, sizeof time);
     uint32_t word = maniLoadU32(p + 4);
-    bool select = maniLoadU16(e) == maniGraphNodeSelect;
-    bool wordValid = select ? word < maniLoadU32(e + 8) : word == 0;
-    return isfinite(weight) && weight >= 0.0f && isfinite(time) && wordValid;
+    uint32_t kind = maniLoadU16(e);
+    uint32_t words = kind == maniGraphNodeSelect                               ? maniLoadU32(e + 8)
+                     : kind == maniGraphNodeClip || kind == maniGraphNodeMatch ? 2u
+                                                                               : 1u;
+    if (kind == maniGraphNodeClip && graph->clipCount > 0)
+    {
+        const maniClip* clip =
+            maniGraphBoundClip(binding, maniGraphWord(graph, maniLoadU32(e + 12)));
+        if (!(time >= 0.0 && time <= (double)clip->duration))
+        {
+            return false;
+        }
+    }
+    return isfinite(weight) && weight >= 0.0f && isfinite(time) && word < words;
 }
 
 static maniFileResult Fail(uint64_t offset)
@@ -850,7 +864,7 @@ static maniFileResult CheckState(const maniGraphInstance* instance, const uint8_
     }
     for (uint32_t n = 0; n < graph->nodeCount; ++n, at += MANI_GRAPH_VALUE_SIZE)
     {
-        if (!SavedNodeValid(graph, n, b + at))
+        if (!SavedNodeValid(instance->binding, n, b + at))
         {
             return Fail(at);
         }

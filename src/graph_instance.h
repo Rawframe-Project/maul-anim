@@ -33,7 +33,7 @@
 // (u64) and the state's size (u64), then 16 bytes per parameter and per
 // node.
 #define MANI_GRAPH_STATE_MAGIC       0x5453474Du
-#define MANI_GRAPH_STATE_VERSION     1u
+#define MANI_GRAPH_STATE_VERSION     2u
 #define MANI_GRAPH_STATE_HEADER_SIZE 32u
 // After them, every state machine's block, a little-endian word each.
 #define MANI_GRAPH_VALUE_SIZE      16u
@@ -194,12 +194,12 @@ static inline const maniGraphBoundMapPair* maniGraphClipMapPair(const maniGraphB
 #define MANI_GRAPH_FAILED  16u
 
 // A node's state: its effective weight, a word its kind keeps (a
-// select's input) and its playhead in seconds (a clip's), all saved; and
-// for the update in progress its root motion weight, time factor, flags
-// and the time a seek above it sets; a clip's playhead before the update
-// and how far it moved (0 for a seek), kept until the next; the nearest
-// inertialize node above it on its first parent's path (UINT32_MAX for
-// none).
+// select's input; 1 for a clip or motion matching node that listed events
+// in the last update, so that its lasting ones have begun) and its playhead in seconds (a clip's),
+// all saved; and for the update in progress its root motion weight, time factor, flags and the time
+// a seek above it sets; a clip's playhead before the update and how far it moved (0 for a seek),
+// kept until the next; the nearest inertialize node above it on its first parent's path (UINT32_MAX
+// for none).
 typedef struct maniGraphNodeState
 {
     float weight;

@@ -91,7 +91,8 @@ extern "C"
 #define MANI_NO_TRACK 0xFFFFFFFFu
 
     // An event or a sync marker: its time, payload (0 for a marker) and
-    // name, the name's bytes inside the file, UTF-8, not terminated.
+    // name, the name's bytes inside the file, UTF-8, not terminated; and
+    // how long it lasts in seconds, 0 for one moment and for a marker.
     typedef struct maniClipEvent
     {
         float time;
@@ -99,6 +100,7 @@ extern "C"
         uint64_t nameHash;
         const char* name;
         size_t nameLength;
+        float duration;
     } maniClipEvent;
 
     /// Opens a clip file in place: checks the container, the header, every

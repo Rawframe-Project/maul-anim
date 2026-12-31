@@ -153,15 +153,16 @@ graph_dead_blend: carry_blend elementary_float graph_file graph_inertia pose_mem
 graph_inertia_apply: graph_dead_blend graph_file graph_inertia pose_memory scalar vecmath
 graph_shot_step: graph_file graph_instance graph_shot
 graph_emit: bytes clip_view graph_file graph_inertia graph_instance invariant root_motion
-graph_match_step: bytes clip_view graph_emit graph_file graph_instance graph_match match_file match_move match_search match_view root_motion
+graph_lasting: bytes clip_file clip_view graph_emit graph_file graph_instance
+graph_match_step: bytes clip_view graph_emit graph_file graph_instance graph_lasting graph_match match_file match_move match_search match_view root_motion
 graph_learned_step: bytes container graph_emit graph_file graph_instance graph_learned learned_eval learned_view match_file root_motion vecmath
 graph_machine: bytes graph_file
 graph_machine_step: bytes graph_file graph_instance graph_machine
 graph_bind: bytes fpenv graph_file graph_instance graph_learned graph_match graph_spring mirror_view retarget_motion retarget_view skeleton_view
 graph_space: bytes graph_file graph_instance scalar
 graph_machine_listen: bytes clip_view graph_file graph_instance graph_machine graph_shot
-graph_clip_step: bytes clip_view graph_emit graph_file graph_instance invariant retarget_motion root_motion
-graph_update: bytes fpenv graph_clip_step graph_emit graph_file graph_inertia graph_instance graph_learned_step graph_lock graph_machine graph_machine_listen graph_machine_step graph_match_step graph_shot graph_shot_step graph_space graph_spring graph_turn invariant root_motion
+graph_clip_step: bytes clip_view graph_emit graph_file graph_instance graph_lasting invariant retarget_motion root_motion
+graph_update: bytes fpenv graph_clip_step graph_emit graph_file graph_inertia graph_instance graph_lasting graph_learned_step graph_lock graph_machine graph_machine_listen graph_machine_step graph_match_step graph_shot graph_shot_step graph_space graph_spring graph_turn invariant root_motion
 graph_evaluation: bytes graph_file graph_instance graph_subset invariant pose_memory
 graph_evaluate_ik: bytes graph_body graph_chain graph_evaluation graph_file graph_instance graph_lock graph_modify graph_subset ik_chain modify pose_memory vecmath
 graph_curves: bytes clip_view fpenv graph_evaluation graph_file graph_instance graph_machine graph_match graph_shot graph_space invariant

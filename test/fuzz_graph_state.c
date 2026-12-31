@@ -17,13 +17,11 @@
 // quaternion parameter made a unit one, then with the inertialize
 // nodes' blocks as a fresh instance has them, so the searching nodes'
 // reach their checks; a restored state saves back to the same bytes,
-// updates and evaluates. Before them, the input's first words change the
-// graph file's words after the open and the bind: instances of the
-// binding made before and the live one, and instances of the graph
-// bound again, are set, updated, evaluated, inspected, saved and
-// restored on the changed bytes, which no call reads or writes past; then the words put
-// back. Run as fuzz_graph_state
-// <corpus dir>.
+// lists events of finite times, updates and evaluates. Before them, the input's first words change
+// the graph file's words after the open and the bind: instances of the binding made before and the
+// live one, and instances of the graph bound again, are set, updated, evaluated, inspected, saved
+// and restored on the changed bytes, which no call reads or writes past; then the words put back.
+// Run as fuzz_graph_state <corpus dir>.
 
 #include "bytes.h"
 #include "fuzz_model.h"
@@ -43,6 +41,8 @@
 #include "maul-anim/skeleton.h"
 #include "maul-anim/spring.h"
 
+#include <float.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -104,7 +104,14 @@ static bool MakeClip(maniBuilder* builder)
     const maniChannelSource none = {NULL, NULL, 0, maniInterpolationLinear};
     const maniBoneTrackSource track = {
         0, {kTimes, kValues, 2, maniInterpolationLinear}, none, none};
-    maniClipSource clip = {.skeleton = &s_skeleton, .boneTracks = &track, .boneTrackCount = 1};
+    // A moment, an event that lasts within the clip and one past its end.
+    static const maniEventSource kEvents[3] = {
+        {0.25f, 1, "step", 4, 0.0f}, {0.3f, 2, "trail", 5, 0.4f}, {0.8f, 3, "sound", 5, 0.9f}};
+    maniClipSource clip = {.skeleton = &s_skeleton,
+                           .boneTracks = &track,
+                           .boneTrackCount = 1,
+                           .events = kEvents,
+                           .eventCount = 3};
     return maniBuildClip(builder, &clip).result == mani_success &&
            Built(builder, s_clipFile, sizeof s_clipFile, &size) &&
            maniOpenClip(s_clipFile, size, &s_clip).result == mani_success;
@@ -292,10 +299,11 @@ static void ChangedCalls(maniGraphInstance* a, maniGraphInstance* b)
         (void)maniGraphInstance_SetPose(a, p, s_pose);
         (void)maniGraphInstance_GetPose(a, p, s_pose);
     }
-    maniGraphEvent events[4];
+    maniGraphEvent events[4] = {{0}};
     uint32_t count = 0;
     maniRootMove move;
     (void)maniGraphInstance_Update(a, 0.37f, events, 4, &count, &move);
+    (void)maniGraphInstance_GetLastingEvents(a, events, 4, &count);
     (void)maniGraphInstance_Update(a, -5.5f, NULL, 0, &count, &move);
     (void)maniGraphInstance_Evaluate(a, s_scratch, sizeof s_scratch, s_pose);
     for (uint32_t p = 0; p < s_graph.nodeCount; ++p)
@@ -362,6 +370,21 @@ static void Changed(const uint8_t* data, size_t size)
     }
 }
 
+// Events listed from a restored state tell a time in their clip, or since
+// a learned node's own began.
+static void Look(const maniGraphEvent* events, uint32_t count)
+{
+    for (uint32_t i = 0; i < count && i < 4; ++i)
+    {
+        const maniGraphEvent* e = &events[i];
+        float most = e->clip == MANI_NO_TRACK ? FLT_MAX : maniClip_GetDuration(&s_clip);
+        if (!(e->time >= 0.0f && e->time <= most) || !isfinite(e->weight))
+        {
+            abort();
+        }
+    }
+}
+
 // Restores the bytes; a restored state saves back to them.
 static void Exercise(const uint8_t* bytes, size_t size)
 {
@@ -375,12 +398,18 @@ static void Exercise(const uint8_t* bytes, size_t size)
         abort();
     }
     // Updated from any restored state, forward and back.
-    maniGraphEvent events[4];
+    maniGraphEvent events[4] = {{0}};
     uint32_t count = 0;
     maniRootMove move;
-    if (maniGraphInstance_Evaluate(s_live, s_scratch, sizeof s_scratch, s_pose) != mani_success ||
-        maniGraphInstance_Update(s_live, 0.37f, events, 4, &count, &move) != mani_success ||
-        maniGraphInstance_Update(s_live, -5.5f, events, 4, &count, &move) != mani_success ||
+    bool ok = maniGraphInstance_GetLastingEvents(s_live, events, 4, &count) == mani_success;
+    Look(events, count);
+    ok = ok &&
+         maniGraphInstance_Evaluate(s_live, s_scratch, sizeof s_scratch, s_pose) == mani_success &&
+         maniGraphInstance_Update(s_live, 0.37f, events, 4, &count, &move) == mani_success;
+    Look(events, count);
+    ok = ok && maniGraphInstance_Update(s_live, -5.5f, events, 4, &count, &move) == mani_success;
+    Look(events, count);
+    if (!ok ||
         maniGraphInstance_Evaluate(s_live, s_scratch, sizeof s_scratch, s_pose) != mani_success)
     {
         abort();
