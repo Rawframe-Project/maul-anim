@@ -445,7 +445,9 @@ static void TestFirst(void)
 // seconds takes the step, the clock back at 0.
 static void TestWholeStep(void)
 {
-    maniLearnedModel fast = s_learned;
+    // Static, as s_bound points to it.
+    static maniLearnedModel fast;
+    fast = s_learned;
     fast.stepRate = 64.0f;
     s_bound = &fast;
     maniGraph g;
