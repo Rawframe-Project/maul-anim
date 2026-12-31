@@ -313,8 +313,9 @@ uint32_t maniCompressedSampleFloats(const maniClip* clip);
 void maniDecodeCompressedSample(const maniClip* clip, uint32_t sample, float* out);
 // A decoded sample laid out as a pose's groups for the forward cursor,
 // with the masks of the channels the walk interpolates (clip_lanes.h).
+// held when groups and masks have another sample of the clip laid out.
 void maniExpandCompressedSample(const maniClip* clip, const maniSkeleton* skeleton,
-                                const float* cache, float* groups, float* masks);
+                                const float* cache, bool held, float* groups, float* masks);
 
 // maniClip_GetEventRange, maniClipCursor_Sample and maniClip_SampleBones for
 // a caller already in the library's floating-point environment

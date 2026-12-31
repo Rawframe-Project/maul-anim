@@ -174,9 +174,10 @@ MANI_NODISCARD static bool Valid(const maniClipCursor* cursor)
 }
 
 #if defined(MANI_CLIP_LANES)
-// The pair's samples laid out in groups once each, rests included (every
-// skeleton the clip fits has its identity, which covers the rests), then
-// one interpolation a group into the pose.
+// The pair's samples laid out in groups once each, then one interpolation
+// a group into the pose. The rests and the constants are laid out with a
+// slot's first sample of the clip and stay for the next: every skeleton
+// the clip fits has its identity, which covers the rests.
 static void Lanes(maniClipCursor* cursor, const maniClip* clip, const maniSkeleton* skeleton,
                   const maniClipPair* pair, maniPose* pose)
 {
@@ -189,7 +190,8 @@ static void Lanes(maniClipCursor* cursor, const maniClip* clip, const maniSkelet
         if (cursor->samples[slot] != NO_SAMPLE && cursor->expanded[slot] != cursor->samples[slot])
         {
             maniExpandCompressedSample(clip, skeleton, cursor->values + slot * floats,
-                                       groups + slot * held, masks);
+                                       cursor->expanded[slot] != NO_SAMPLE, groups + slot * held,
+                                       masks);
             cursor->expanded[slot] = cursor->samples[slot];
         }
     }
