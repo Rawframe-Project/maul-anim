@@ -3,9 +3,8 @@
 //
 // The morph job: streams copied, their attributes' weighted deltas added
 // in target order, directions renormalized. On targets with four-lane
-// vectors a vertex's three floats go in one register, dense deltas over
-// tightly packed streams four floats at a time, and directions four
-// vertices at a time, to the scalar code's bits.
+// vectors dense deltas over tightly packed streams go four floats at a
+// time and directions four vertices at a time, to the scalar code's bits.
 
 #include "bytes.h"
 #include "fpenv.h"
@@ -178,35 +177,16 @@ static void AddFloat(uint8_t* out, const uint8_t* delta, float weight)
     memcpy(out, &x, sizeof x);
 }
 
-#if !defined(MANI_SIMD4_SCALAR)
-
-static inline manif4 LoadThree(const uint8_t* p)
-{
-    return maniF4Set(LoadF32(p), LoadF32(p + 4), LoadF32(p + 8), 0.0f);
-}
-
-static inline void StoreThree(uint8_t* p, manif4 v)
-{
-    float lanes[4];
-    maniF4Store(lanes, v);
-    memcpy(p, lanes, 12);
-}
-
-#endif
-
 static inline void AddDelta(uint8_t* out, const uint8_t* delta, float weight, uint32_t floats)
 {
     if (floats == 3)
     {
-#if !defined(MANI_SIMD4_SCALAR)
-        manif4 add = maniF4Mul(LoadThree(delta), maniF4Set1(weight));
-        StoreThree(out, maniF4Add(LoadThree(out), add));
-#else
-        // Written out: positions and normals, unrolled at every level.
+        // Written out: positions and normals, unrolled at every level. Not
+        // a register: three floats go into one through the stack where
+        // GCC builds for NEON, which costs more than it saves.
         AddFloat(out, delta, weight);
         AddFloat(out + 4, delta + 4, weight);
         AddFloat(out + 8, delta + 8, weight);
-#endif
         return;
     }
     for (uint32_t k = 0; k < floats; ++k)
@@ -365,7 +345,9 @@ static uint32_t RenormalizeLanes(uint8_t* out, size_t stride, uint32_t count)
         maniSkinTranspose(v);
         for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
         {
-            StoreThree(p + lane * stride, v[lane]);
+            float lanes[4];
+            maniF4Store(lanes, v[lane]);
+            memcpy(p + lane * stride, lanes, 12);
         }
     }
     return done;
