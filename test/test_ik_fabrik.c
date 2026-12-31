@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // FABRIK chains on a tail of five bones of 0.3 under a root:
-// goals within reach reached with every length kept; the joints' places
+// goals within reach reached with every length kept; a chain with a
+// scaled bone between its ends reaching its goal, by CCD too; the joints' places
 // after 1, 2 and 8 iterations those of a FABRIK in double precision
 // written here from Aristidou and Lasenby's pseudocode; a goal out of
 // reach straightening the chain; a pole turning the bend toward itself
@@ -141,6 +142,27 @@ static void TestReach(void)
                   Distance(At(s_pose, BONES - 1), goals[g]) <= 1e-4f,
               "a goal within reach reached");
         CHECK(LengthsKept(s_pose), "every length kept");
+    }
+}
+
+// Bone 2 at 1.5 its size, the bones above it unscaled: the solvers
+// compose the frames above it without scales and those from it on with
+// them, and the pose's own model matrices put the end at the goal.
+static void TestScaledBone(void)
+{
+    const maniVec3 goal = {0.5f, 0.8f, 0.4f};
+    for (int ccd = 0; ccd < 2; ++ccd)
+    {
+        Bent(s_pose);
+        maniTransform t = maniPose_GetLocal(s_pose, 2);
+        t.scale = (maniVec3){1.5f, 1.5f, 1.5f};
+        maniPose_SetLocal(s_pose, 2, t);
+        maniChainSolve s = Solve(goal);
+        bool r = false;
+        maniResult result = ccd ? maniPose_SolveCcd(s_pose, &s_skeleton, &s, &r)
+                                : maniPose_SolveFabrik(s_pose, &s_skeleton, &s, &r);
+        CHECK(result == mani_success && r && Distance(At(s_pose, BONES - 1), goal) <= 1.1e-4f,
+              ccd ? "CCD over a scaled bone" : "FABRIK over a scaled bone");
     }
 }
 
@@ -523,6 +545,7 @@ int main(void)
 {
     Setup();
     TestReach();
+    TestScaledBone();
     TestReference();
     TestOutOfReach();
     TestPole();

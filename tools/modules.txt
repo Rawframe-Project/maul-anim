@@ -39,12 +39,13 @@ skin_build: allocator builder bytes container fpenv skeleton_view skin_file
 influence_file:
 influences: bytes container fpenv influence_file influences_view invariant
 influences_view: bytes view
-skinning: bytes decompose fpenv influence_file influences_view vecmath
+skin_lanes: simd
+skinning: bytes decompose fpenv influence_file influences_view simd skin_lanes vecmath
 influences_build: allocator builder bytes container fpenv influence_file
 centers_build: allocator builder bytes container elementary_float fpenv influence_file influences_view sort
 morph_file:
 morph: bytes container fpenv invariant morph_file morph_view
-morph_apply: bytes fpenv invariant morph_file morph_view
+morph_apply: bytes fpenv invariant morph_file morph_view simd skin_lanes
 morph_view: bytes morph_file view
 morph_build: allocator builder bytes container fpenv morph_file sort text
 match_file:
@@ -84,7 +85,7 @@ ik_feet: fpenv ik_frame ik_two_bone scalar skeleton_view vecmath
 ik_aim: fpenv ik_frame ik_lanes scalar skeleton_view vecmath
 ik_aim_batch: fpenv ik_aim ik_frame ik_lanes ik_soa pose_memory simd skeleton_view vecmath
 ik_limit: scalar vecmath
-ik_chain: ik_frame ik_limit skeleton_view vecmath
+ik_chain: ik_frame ik_lanes ik_limit invariant pose_memory simd skeleton_view vecmath
 ik_ccd: fpenv ik_chain ik_frame scalar vecmath
 ik_fabrik: fpenv ik_chain ik_frame vecmath
 modify: fpenv ik_frame ik_limit scalar skeleton_view vecmath

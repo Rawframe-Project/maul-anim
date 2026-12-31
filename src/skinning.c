@@ -11,6 +11,11 @@
 // rotation and scale, the translation carrying the scaled center where
 // the rigid parts' linear blend takes it. Binary32 in a fixed order, so
 // the same bits on every platform.
+//
+// Four vertices go at once where the target has four-lane vectors
+// (skin_lanes.h), to the scalar code's bits; the scalar code serves the
+// vertices past the last four, any four with one without weight, and
+// the lengths no normal binary32 holds.
 
 #include "maul-anim/skinning.h"
 
@@ -19,6 +24,8 @@
 #include "fpenv.h"
 #include "influence_file.h"
 #include "influences_view.h"
+#include "simd.h"
+#include "skin_lanes.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -318,16 +325,28 @@ static void Apply(const float m[12], const float x[3], bool point, float out[3])
     }
 }
 
+// A stream's element: three floats, and a tangent's fourth. Copies of a
+// fixed size, which compile to moves where one of the kind's width is a
+// call.
+static inline void StoreElement(uint8_t* out, const float v[3], float w, maniStreamKind kind)
+{
+    memcpy(out, v, 12);
+    if (kind == maniStreamTangent)
+    {
+        memcpy(out + 12, &w, 4);
+    }
+}
+
 // One stream of one vertex: in to out by the vertex's matrix (or copied
 // when it has none).
 static void SkinStream(const maniSkinStream* s, uint32_t i, const float* m, const float* c)
 {
     const uint8_t* in = (const uint8_t*)s->in + (size_t)i * s->inStride;
     uint8_t* out = (uint8_t*)s->out + (size_t)i * s->outStride;
-    float x[4];
-    size_t width = s->kind == maniStreamTangent ? 4 : 3;
-    memcpy(x, in, width * sizeof(float));
-    float y[4] = {x[0], x[1], x[2], width == 4 ? x[3] : 0.0f};
+    float x[3];
+    memcpy(x, in, sizeof x);
+    float y[3] = {x[0], x[1], x[2]};
+    float w = s->kind == maniStreamTangent ? LoadF32(in + 12) : 0.0f;
     if (m != NULL)
     {
         Apply(s->kind == maniStreamNormal ? c : m, x, s->kind == maniStreamPoint, y);
@@ -336,7 +355,7 @@ static void SkinStream(const maniSkinStream* s, uint32_t i, const float* m, cons
             Unit(y);
         }
     }
-    memcpy(out, y, width * sizeof(float));
+    StoreElement(out, y, w, s->kind);
 }
 
 typedef enum Method
@@ -381,6 +400,311 @@ MANI_NODISCARD static bool VertexMatrix(const maniSkinJob* job, Method method, u
     return true;
 }
 
+// One vertex by the scalar code.
+static void SkinVertex(const maniSkinJob* job, Method method, bool normals, uint32_t i)
+{
+    float m[12];
+    float c[9];
+    bool weighed = VertexMatrix(job, method, job->first + i, m);
+    if (weighed && normals)
+    {
+        Cofactor(m, c);
+    }
+    for (uint32_t s = 0; s < job->streamCount; ++s)
+    {
+        SkinStream(&job->streams[s], i, weighed ? m : NULL, c);
+    }
+}
+
+#if !defined(MANI_SIMD4_SCALAR)
+
+// What the lanes read of a job, copied out of it: a stream's bytes may
+// be any of the caller's, so the job's own fields would be read again
+// after each write.
+typedef struct Source
+{
+    const uint8_t* joints;
+    const uint8_t* weights;
+    const maniAffine* palette;
+    const float* dualQuaternions;
+    uint32_t jointCount;
+    uint32_t per;
+} Source;
+
+static Source SourceOf(const maniSkinJob* job)
+{
+    const maniInfluences* v = job->influences;
+    return (Source){
+        .joints = maniInfluencesSection(v, maniInfluencesJoints),
+        .weights = maniInfluencesSection(v, maniInfluencesWeights),
+        .palette = job->palette,
+        .dualQuaternions = job->dualQuaternions,
+        .jointCount = v->skinJointCount,
+        .per = v->groupCount * MANI_INFLUENCE_GROUP,
+    };
+}
+
+// maniInfluencesJoint of a slot.
+static inline uint32_t JointOf(const Source* v, size_t slot)
+{
+    uint32_t joint = maniLoadU16(v->joints + 2 * slot);
+    return joint < v->jointCount ? joint : 0;
+}
+
+// Blend's sum for one vertex with weight, three registers of four
+// floats. One copy, called: unrolled over the lanes it is four.
+static MANI_NOINLINE void SumMatrices(const Source* v, uint32_t vertex, manif4 out[3])
+{
+    size_t slot = (size_t)vertex * v->per;
+    size_t end = slot + v->per;
+    const float* p = v->palette[JointOf(v, slot)].m;
+    manif4 w = maniF4Set1(LoadF32(v->weights + 4 * slot));
+    manif4 a = maniF4Mul(maniF4Load(p), w);
+    manif4 b = maniF4Mul(maniF4Load(p + 4), w);
+    manif4 c = maniF4Mul(maniF4Load(p + 8), w);
+    for (++slot; slot < end; ++slot)
+    {
+        float weight = LoadF32(v->weights + 4 * slot);
+        if (weight == 0.0f)
+        {
+            break;
+        }
+        p = v->palette[JointOf(v, slot)].m;
+        w = maniF4Set1(weight);
+        a = maniF4Add(a, maniF4Mul(maniF4Load(p), w));
+        b = maniF4Add(b, maniF4Mul(maniF4Load(p + 4), w));
+        c = maniF4Add(c, maniF4Mul(maniF4Load(p + 8), w));
+    }
+    out[0] = a;
+    out[1] = b;
+    out[2] = c;
+}
+
+// DualMatrix's sums for one vertex with weight: the real part, the dual
+// part, S's rows. The first influence leads the hemisphere, so its dot
+// with itself is never below 0 and its weight keeps its sign.
+static MANI_NOINLINE void SumDuals(const Source* v, uint32_t vertex, manif4 out[5])
+{
+    size_t slot = (size_t)vertex * v->per;
+    size_t end = slot + v->per;
+    const float* lead = v->dualQuaternions + DUAL_FLOATS * (size_t)JointOf(v, slot);
+    manif4 zero = maniF4Zero();
+    manif4 w = maniF4Set1(LoadF32(v->weights + 4 * slot));
+    manif4 real = maniF4Add(zero, maniF4Mul(maniF4Load(lead), w));
+    manif4 dual = maniF4Add(zero, maniF4Mul(maniF4Load(lead + 4), w));
+    manif4 row0 = maniF4Add(zero, maniF4Mul(maniF4Load(lead + 8), w));
+    manif4 row1 = maniF4Add(zero, maniF4Mul(maniF4Load(lead + 12), w));
+    manif4 row2 = maniF4Add(zero, maniF4Mul(maniF4Load(lead + 16), w));
+    for (++slot; slot < end; ++slot)
+    {
+        float weight = LoadF32(v->weights + 4 * slot);
+        if (weight == 0.0f)
+        {
+            break;
+        }
+        const float* d = v->dualQuaternions + DUAL_FLOATS * (size_t)JointOf(v, slot);
+        float dot = ((d[0] * lead[0] + d[1] * lead[1]) + d[2] * lead[2]) + d[3] * lead[3];
+        manif4 sw = maniF4Set1(dot < 0.0f ? -weight : weight);
+        w = maniF4Set1(weight);
+        real = maniF4Add(real, maniF4Mul(maniF4Load(d), sw));
+        dual = maniF4Add(dual, maniF4Mul(maniF4Load(d + 4), sw));
+        row0 = maniF4Add(row0, maniF4Mul(maniF4Load(d + 8), w));
+        row1 = maniF4Add(row1, maniF4Mul(maniF4Load(d + 12), w));
+        row2 = maniF4Add(row2, maniF4Mul(maniF4Load(d + 16), w));
+    }
+    out[0] = real;
+    out[1] = dual;
+    out[2] = row0;
+    out[3] = row1;
+    out[4] = row2;
+}
+
+// Blend for four vertices that all have weight.
+static inline void BlendLanes(const Source* v, uint32_t vertex, maniSkinMatrix4* out)
+{
+    manif4 sums[MANI_SKIN_LANES][3];
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        SumMatrices(v, vertex + lane, sums[lane]);
+    }
+    for (int k = 0; k < 3; ++k)
+    {
+        manif4 part[4] = {sums[0][k], sums[1][k], sums[2][k], sums[3][k]};
+        maniSkinTranspose(part);
+        for (int row = 0; row < 4; ++row)
+        {
+            out->m[4 * k + row] = part[row];
+        }
+    }
+}
+
+// DualMatrix for four vertices that all have weight.
+static inline void DualLanes(const Source* v, uint32_t vertex, maniSkinMatrix4* out)
+{
+    manif4 sums[MANI_SKIN_LANES][5];
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        SumDuals(v, vertex + lane, sums[lane]);
+    }
+    manif4 parts[5][4];
+    for (int k = 0; k < 5; ++k)
+    {
+        for (int lane = 0; lane < 4; ++lane)
+        {
+            parts[k][lane] = sums[lane][k];
+        }
+        maniSkinTranspose(parts[k]);
+    }
+    maniSkinDualMatrix4(parts[0], parts[1], &parts[2], out);
+}
+
+// VertexMatrix for four vertices; false for four with one without
+// weight. Blended and centers take the scalar code's matrices: their own
+// lanes would put every method's matrices through memory.
+MANI_NODISCARD static inline bool LaneMatrices(const maniSkinJob* job, const Source* v,
+                                               Method method, uint32_t vertex, maniSkinMatrix4* out)
+{
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        if (LoadF32(v->weights + 4 * ((size_t)(vertex + lane) * v->per)) == 0.0f)
+        {
+            return false;
+        }
+    }
+    if (method == kLinear)
+    {
+        BlendLanes(v, vertex, out);
+        return true;
+    }
+    if (method == kDual)
+    {
+        DualLanes(v, vertex, out);
+        return true;
+    }
+    float m[MANI_SKIN_LANES][12];
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        if (!VertexMatrix(job, method, vertex + lane, m[lane]))
+        {
+            return false;
+        }
+    }
+    for (int k = 0; k < 12; ++k)
+    {
+        out->m[k] = maniF4Set(m[0][k], m[1][k], m[2][k], m[3][k]);
+    }
+    return true;
+}
+
+// Four directions, a register a component, to unit length by the scalar
+// code and stored: for four with a length the lanes do not serve.
+static MANI_NOINLINE void StoreUnits(const maniSkinStream* s, uint8_t* out, manif4 v[4])
+{
+    maniSkinTranspose(v);
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        float element[4];
+        maniF4Store(element, v[lane]);
+        Unit(element);
+        StoreElement(out + lane * s->outStride, element, element[3], s->kind);
+    }
+}
+
+// SkinStream for four vertices, all with a matrix.
+static inline void StreamLanes(const maniSkinStream* s, uint32_t i, const maniSkinMatrix4* matrix,
+                               const manif4 c[9])
+{
+    const uint8_t* in = (const uint8_t*)s->in + (size_t)i * s->inStride;
+    uint8_t* out = (uint8_t*)s->out + (size_t)i * s->outStride;
+    int width = s->kind == maniStreamTangent ? 4 : 3;
+    // Each float read at its own width: a register loaded over a copy of
+    // 12 bytes would wait for the copy to leave the store buffer.
+    float buffer[4];
+    manif4 x[4] = {maniF4Zero(), maniF4Zero(), maniF4Zero(), maniF4Zero()};
+    for (int k = 0; k < width; ++k)
+    {
+        const uint8_t* p = in + 4 * (size_t)k;
+        x[k] = maniF4Set(LoadF32(p), LoadF32(p + s->inStride), LoadF32(p + 2 * s->inStride),
+                         LoadF32(p + 3 * s->inStride));
+    }
+    const manif4* m = s->kind == maniStreamNormal ? c : matrix->m;
+    manif4 y[4];
+    for (int k = 0; k < 3; ++k)
+    {
+        y[k] = maniSkinSum3(m[k], x[0], m[3 + k], x[1], m[6 + k], x[2]);
+    }
+    y[3] = x[3];
+    if (s->kind == maniStreamPoint)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            y[k] = maniF4Add(y[k], matrix->m[9 + k]);
+        }
+    }
+    else
+    {
+        manif4 unit[4] = {y[0], y[1], y[2], y[3]};
+        if (maniSkinUnit4(y, unit) != 0xF)
+        {
+            StoreUnits(s, out, y);
+            return;
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            y[k] = unit[k];
+        }
+    }
+    maniSkinTranspose(y);
+    for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+    {
+        maniF4Store(buffer, y[lane]);
+        StoreElement(out + lane * s->outStride, buffer, buffer[3], s->kind);
+    }
+}
+
+// The job's vertices in fours; the count of those done.
+static inline uint32_t RunLanes(const maniSkinJob* job, Method method, bool normals)
+{
+    const Source source = SourceOf(job);
+    uint32_t count = job->count - job->count % MANI_SKIN_LANES;
+    for (uint32_t i = 0; i < count; i += MANI_SKIN_LANES)
+    {
+        maniSkinMatrix4 matrix;
+        if (!LaneMatrices(job, &source, method, job->first + i, &matrix))
+        {
+            for (uint32_t lane = 0; lane < MANI_SKIN_LANES; ++lane)
+            {
+                SkinVertex(job, method, normals, i + lane);
+            }
+            continue;
+        }
+        manif4 c[9];
+        if (normals)
+        {
+            maniSkinCofactor4(&matrix, c);
+        }
+        for (uint32_t s = 0; s < job->streamCount; ++s)
+        {
+            StreamLanes(&job->streams[s], i, &matrix, c);
+        }
+    }
+    return count;
+}
+
+#else // MANI_SIMD4_SCALAR
+
+// The scalar backend runs the scalar code for every vertex: the same
+// bits in less code than four emulated lanes.
+static inline uint32_t RunLanes(const maniSkinJob* job, Method method, bool normals)
+{
+    (void)job;
+    (void)method;
+    (void)normals;
+    return 0;
+}
+
+#endif
+
 static maniResult Run(const maniSkinJob* job, Method method)
 {
     if (!JobValid(job, method != kDual, method != kLinear) ||
@@ -393,19 +717,9 @@ static maniResult Run(const maniSkinJob* job, Method method)
     {
         normals |= job->streams[i].kind == maniStreamNormal;
     }
-    for (uint32_t i = 0; i < job->count; ++i)
+    for (uint32_t i = RunLanes(job, method, normals); i < job->count; ++i)
     {
-        float m[12];
-        float c[9];
-        bool weighed = VertexMatrix(job, method, job->first + i, m);
-        if (weighed && normals)
-        {
-            Cofactor(m, c);
-        }
-        for (uint32_t s = 0; s < job->streamCount; ++s)
-        {
-            SkinStream(&job->streams[s], i, weighed ? m : NULL, c);
-        }
+        SkinVertex(job, method, normals, i);
     }
     return mani_success;
 }

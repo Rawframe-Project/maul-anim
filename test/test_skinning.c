@@ -458,6 +458,83 @@ static void TestRangesAndPlaces(void)
     CHECK(same, "a packed stream gives the same bits");
 }
 
+// Every method over the whole range against the same job a vertex at a
+// time: a job of one vertex runs the scalar code, so the lanes give its
+// bits, at ordinary scales, at ones past what a squared length holds,
+// and with some palette matrices collapsed.
+static void TestLanesAgainstSingles(void)
+{
+    static const float kScales[5] = {1.0f, 0x1p-70f, 0x1p-40f, 0x1p40f, 0.0f};
+    static uint32_t offsets[kVertices + 1];
+    static uint32_t joints[kVertices * kJoints];
+    static float weights[kVertices * kJoints];
+    static float blend[kVertices];
+    static _Alignas(16) uint8_t file[65536];
+    uint32_t n = 0;
+    for (uint32_t v = 0; v < kVertices; ++v)
+    {
+        offsets[v] = n;
+        uint32_t count = v % 23 == 5 ? 0 : 1 + Next() % kJoints;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            joints[n] = (v + i) % kJoints;
+            weights[n++] = Uniform(0.01f, 1.0f);
+        }
+        // Runs of one method alone, then the three mixed.
+        uint32_t kind = v < 40 ? 0 : v < 80 ? 1 : v % 3;
+        blend[v] = kind == 0 ? 0.0f : kind == 1 ? 1.0f : Uniform(0.0f, 1.0f);
+    }
+    offsets[kVertices] = n;
+    maniInfluenceSource source = {&s_skin, offsets, joints, weights, blend, kVertices};
+    maniBuilder* builder = NewBuilder();
+    maniInfluences influences;
+    size_t size = 0;
+    CHECK(maniBuildInfluences(builder, &source).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, file, sizeof file, &size) == mani_success &&
+              maniOpenInfluences(file, size, &influences).result == mani_success,
+          "influences");
+    maniDestroyBuilder(builder);
+    maniResult (*const kMethods[3])(const maniSkinJob*) = {maniSkinLinear, maniSkinDualQuaternion,
+                                                           maniSkinBlended};
+    for (int round = 0; round < 5; ++round)
+    {
+        RandomPalette();
+        RandomVertices();
+        for (uint32_t j = 0; j < kJoints; j += round == 4 ? 2 : 1)
+        {
+            for (int k = 0; k < 9; ++k)
+            {
+                s_palette[j].m[k] *= kScales[round];
+            }
+        }
+        // A collapsed matrix has no dual quaternion: linear alone.
+        int methods =
+            maniConvertPaletteToDualQuaternions(s_palette, kJoints, s_dual) == mani_success ? 3 : 1;
+        CHECK(round != 0 || methods == 3, "an ordinary palette converts");
+        for (int method = 0; method < methods; ++method)
+        {
+            memset(s_out, 0, sizeof s_out);
+            memset(s_other, 0, sizeof s_other);
+            maniSkinStream streams[4];
+            Streams(s_in, s_out, streams);
+            streams[3].kind = maniStreamDirection;
+            maniSkinJob whole = Job(0, kVertices, streams, 4);
+            whole.influences = &influences;
+            bool ran = kMethods[method](&whole) == mani_success;
+            for (uint32_t v = 0; v < kVertices; ++v)
+            {
+                Streams(&s_in[v], &s_other[v], streams);
+                streams[3].kind = maniStreamDirection;
+                maniSkinJob one = Job(v, 1, streams, 4);
+                one.influences = &influences;
+                ran = ran && kMethods[method](&one) == mani_success;
+            }
+            CHECK(ran && memcmp(s_out, s_other, sizeof s_out) == 0,
+                  "four at once give one at a time's bits");
+        }
+    }
+}
+
 // A palette collapsing every axis: directions and normals come out zero.
 static void TestCollapse(void)
 {
@@ -1450,5 +1527,6 @@ int main(void)
     TestCentersJob();
     TestScenePinned();
     TestViewChecked();
+    TestLanesAgainstSingles();
     return s_failures == 0 ? 0 : 1;
 }
