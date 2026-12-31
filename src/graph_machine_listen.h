@@ -21,4 +21,8 @@
 // whose clips moved.
 void maniGraphListen(maniGraphInstance* instance);
 
+// What every one-shot that plays has left in the clips of instance, which
+// went on from another: as it was where its clips are the same.
+void maniGraphCarryShots(maniGraphInstance* instance, const maniGraphInstance* from);
+
 #endif // MAUL_ANIM_SRC_GRAPH_MACHINE_LISTEN_H

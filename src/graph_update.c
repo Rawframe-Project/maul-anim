@@ -306,36 +306,50 @@ static void ShareShot(const Update* u, const uint8_t* record, uint32_t p,
     }
 }
 
-// An inertialize node a parent reached: its count and step for the
-// evaluation, its clock advanced, its trigger read; its input reached as
-// it was, with this node the nearest above. A seek above clears it. One
-// whose block does not fit only passes its input on, as no node above.
+// An inertialize node: its count and step for the evaluation, its clock
+// advanced, its trigger read; its input reached as it was, with this node
+// the nearest above. A seek above clears it, and so does an update that
+// gives it no weight, reached or not: no evaluation visits it then, and a
+// request, an easing under way or an output kept from before would show
+// when it is weighed again, however long after. Such a node takes its
+// trigger and asks nothing, and is no node above its input. One whose block
+// does not fit only passes its input on.
 static void ShareInertia(const Update* u, const uint8_t* record, const maniGraphNodeState* s,
                          uint32_t p)
 {
+    uint32_t d = maniLoadU32(record + 12);
+    uint32_t* block = maniGraphNodeBlock(u->instance, p);
+    bool weighed = Reached(s) && s->weight > 0.0f;
+    bool holds = block != NULL && (block[maniGraphInertiaFlags] != 0 ||
+                                   maniGraphInertiaGet(block, maniGraphInertiaPending) < HUGE_VALF);
+    if (block != NULL && (weighed ? (s->flags & MANI_GRAPH_SEEKING) != 0 : holds))
+    {
+        maniGraphInertia node = maniGraphInertiaOf(u->graph, d);
+        maniGraphResetInertia(block, &node);
+    }
     if (!Reached(s))
     {
         return;
     }
-    uint32_t d = maniLoadU32(record + 12);
-    uint32_t* block = maniGraphNodeBlock(u->instance, p);
     Share share = Pass(s, 1.0f, 1.0f);
     if (block == NULL)
     {
         Give(u, InputOf(u, record, 0), share);
         return;
     }
-    if ((s->flags & MANI_GRAPH_SEEKING) != 0)
+    bool asked = maniGraphTakeTrigger(u->graph, u->instance->cells, Word(u, d));
+    if (!weighed)
     {
-        maniGraphInertia node = maniGraphInertiaOf(u->graph, d);
-        maniGraphResetInertia(block, &node);
+        share.inertia = MANI_GRAPH_NO_NODE;
+        Give(u, InputOf(u, record, 0), share);
+        return;
     }
     float step = maniGraphSeconds(fabs(u->delta * (double)s->factor));
     block[maniGraphInertiaSerial] += 1u;
     maniGraphInertiaSet(block, maniGraphInertiaStep, step);
     double elapsed = (double)maniGraphInertiaGet(block, maniGraphInertiaElapsed) + (double)step;
     maniGraphInertiaSet(block, maniGraphInertiaElapsed, maniGraphSeconds(elapsed));
-    if (maniGraphTakeTrigger(u->graph, u->instance->cells, Word(u, d)))
+    if (asked)
     {
         maniGraphRequest(u, p, Scalar(u, d + maniGraphInertiaDurationScalar));
     }

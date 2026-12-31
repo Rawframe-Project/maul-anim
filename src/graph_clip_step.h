@@ -27,4 +27,9 @@ void maniGraphAdvanceClip(maniGraphUpdate* u, uint32_t p);
 MANI_NODISCARD bool maniGraphClipSpot(const maniGraphUpdate* u, uint32_t p, maniClip* clip,
                                       maniGraphSpot* out);
 
+// Whether the clips of a sync group's two or more nodes carry markers, but
+// the group cannot go by them and goes by phase. Reads the graph and the
+// binding alone.
+MANI_NODISCARD bool maniGraphMarkersApart(const maniGraphUpdate* u, uint32_t g);
+
 #endif // MAUL_ANIM_SRC_GRAPH_CLIP_STEP_H

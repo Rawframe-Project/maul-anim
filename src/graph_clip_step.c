@@ -255,6 +255,23 @@ MANI_NODISCARD static bool ByMarkers(const Update* u, uint32_t g, uint32_t lead,
     return false;
 }
 
+bool maniGraphMarkersApart(const maniGraphUpdate* u, uint32_t g)
+{
+    uint32_t first = NextMember(u, g, 0);
+    if (first == UINT32_MAX || NextMember(u, g, first + 1) == UINT32_MAX)
+    {
+        return false;
+    }
+    bool marked = false;
+    for (uint32_t p = first; p != UINT32_MAX && !marked; p = NextMember(u, g, p + 1))
+    {
+        marked = maniClip_GetMarkerCount(
+                     maniGraphBoundClip(u->binding, Word(u, maniLoadU32(Record(u, p) + 12)))) > 0;
+    }
+    maniClip clip = ClipOf(u, maniLoadU32(Record(u, first) + 12));
+    return marked && !ByMarkers(u, g, first, &clip);
+}
+
 // The distance from a to b in the direction of play, within a loop
 // (0 up to the duration).
 static double Along(double a, double b, bool backward, double d)

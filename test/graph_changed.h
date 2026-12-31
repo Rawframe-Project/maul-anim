@@ -6,7 +6,8 @@
 // and database clip run set in turn to values a crafted file could hold.
 // After each change, every call (parameters and poses set and read, the
 // instance updated and evaluated, whole and for a subset, every node
-// inspected, the state saved and restored into another instance) runs on
+// inspected, the state saved, restored into another instance and gone on
+// with, the gaps listed) runs on
 // new instances of a binding made before any change,
 // on an instance made then, and on instances of the graph bound again;
 // then the getters are read. The bytes are not checked again after the
@@ -121,6 +122,11 @@ static inline void ChangedCalls(ChangedRun* c, const maniGraphBinding* binding,
         return;
     }
     (void)maniGraphInstance_Restore(other, out->bytes, out->size);
+    maniGraphEvent ended[2];
+    maniGraphGap gaps[2];
+    uint32_t count = 0;
+    (void)maniGraphInstance_Continue(other, instance, 0.25f, ended, 2, &count);
+    (void)maniGraphBinding_GetGaps(binding, gaps, 2, &count);
 }
 
 // Two instances made on binding in heap blocks of their exact length

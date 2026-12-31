@@ -135,6 +135,26 @@ uint64_t maniGraphComputeIdentity(const uint8_t* const* sections, const uint64_t
     return hash;
 }
 
+// The identity of a graph without its clips: every section but the maps
+// that carry them, the header but its count of maps (its last word), and
+// of a clip slot its name and flags.
+static uint64_t StructureOf(const uint8_t* const* sections, const uint64_t* sizes)
+{
+    uint64_t hash = maniHashBytes(MANI_HASH_INIT, sections[0], MANI_GRAPH_HEADER_SIZE - 4u);
+    for (uint32_t tag = maniGraphTagParameters; tag <= MANI_GRAPH_SECTIONS; ++tag)
+    {
+        if (tag != maniGraphTagClips && tag != maniGraphTagMaps)
+        {
+            hash = maniHashBytes(hash, sections[tag - 1u], sizes[tag - 1u]);
+        }
+    }
+    for (uint64_t at = 0; at < sizes[maniGraphTagClips - 1]; at += MANI_GRAPH_CLIP_SIZE)
+    {
+        hash = maniHashBytes(hash, sections[maniGraphTagClips - 1] + at + 8, 20);
+    }
+    return hash;
+}
+
 static maniFileResult Fail(uint64_t offset)
 {
     return (maniFileResult){mani_errorFormat, 0, offset};
@@ -584,6 +604,7 @@ static MANI_NOINLINE maniFileResult OpenGraphWork(const void* bytes, size_t size
         return Fail(40);
     }
     g.identity = c.identity;
+    g.structure = StructureOf(s.data, s.sizes);
     *graphOut = g;
     return kOk;
 }
@@ -599,6 +620,11 @@ maniFileResult maniOpenGraph(const void* bytes, size_t size, maniGraph* graphOut
 uint64_t maniGraph_GetIdentity(const maniGraph* graph)
 {
     return graph != NULL ? graph->identity : 0;
+}
+
+uint64_t maniGraph_GetStructureIdentity(const maniGraph* graph)
+{
+    return graph != NULL ? graph->structure : 0;
 }
 
 uint64_t maniGraph_GetSkeletonIdentity(const maniGraph* graph)

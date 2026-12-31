@@ -285,6 +285,69 @@ static void TestRequests(void)
           "a request with no jump: the walk's own motion eased");
 }
 
+// A node left, by a select that reaches it no more or a blend that weighs
+// it 0, and chosen again a second later: from then on the same as without
+// the request it held or the easing it was in when it was left.
+static void TestLeft(bool blended, bool evaluated)
+{
+    static const uint32_t kChoices[2] = {1, 3};
+    static const uint32_t kClip[1] = {2};
+    static const maniGraphScalar kWeights[2] = {{3, 0.0f}, {4, 0.0f}};
+    static _Alignas(8) uint8_t memory[8192];
+    const maniGraphParameterSource parameters[5] = {
+        Parameter("which", maniGraphParameterInt, Int(0)),
+        Parameter("push", maniGraphParameterTrigger, Int(0)),
+        Parameter("d", maniGraphParameterFloat, Float(0.5f)),
+        Parameter("a", maniGraphParameterFloat, Float(1.0f)),
+        Parameter("b", maniGraphParameterFloat, Float(0.0f))};
+    maniGraphNodeSource nodes[4] = {{maniGraphNodeSelect, 2, kChoices, .select = {0}},
+                                    Node(1, (maniGraphScalar){2, 0.0f}),
+                                    ClipNode(3, 1.0f, maniGraphLoopRepeat),
+                                    ClipNode(1, 1.0f, maniGraphLoopRepeat)};
+    nodes[1].inputs = kClip;
+    if (blended)
+    {
+        nodes[0] = (maniGraphNodeSource){maniGraphNodeBlend, 2, kChoices, .blend = {kWeights, 0}};
+    }
+    maniGraph g;
+    maniGraphInstance* two[2] = {Make((maniGraphSource){.parameters = parameters,
+                                                        .nodes = nodes,
+                                                        .parameterCount = 5,
+                                                        .nodeCount = 4},
+                                      &g),
+                                 NULL};
+    CHECK(maniInitGraphInstance(two[0]->binding, memory, sizeof memory, &two[1]) == mani_success,
+          "another instance");
+    bool same = true;
+    bool eased = false;
+    maniTransform x[2];
+    for (uint32_t k = 0; k < 16; ++k)
+    {
+        const bool away = k >= 4 && k < 14;
+        for (uint32_t s = 0; s < 2; ++s)
+        {
+            Set(two[s], 0, maniGraphParameterInt, Int(away ? 1 : 0));
+            Set(two[s], 3, maniGraphParameterFloat, Float(away ? 0.0f : 1.0f));
+            Set(two[s], 4, maniGraphParameterFloat, Float(away ? 1.0f : 0.0f));
+            if (k == 3 && s == 0)
+            {
+                Pull(two[s], 1);
+            }
+            if (k == 3 && !evaluated)
+            {
+                Update(two[s], 0.1f);
+                continue;
+            }
+            x[s] = Step(two[s], 0.1f, 0);
+        }
+        bool alike = memcmp(&x[0], &x[1], sizeof x[0]) == 0;
+        eased = eased || (k == 3 && !alike);
+        same = same && (alike || k == 3);
+    }
+    CHECK(eased == evaluated, "eased before it was left");
+    CHECK(same && x[0].translation.x > 0.0f, "a jump long past is not eased");
+}
+
 // The spine half turned about z (turn A) to the other way (turn B):
 // eased by axis and angle about z, turn B alone at the end.
 static void TestRotation(void)
@@ -817,6 +880,10 @@ int main(int argc, char** argv)
     TestBrokenOff();
     TestHistory();
     TestRequests();
+    for (int k = 0; k < 4; ++k)
+    {
+        TestLeft(k % 2 != 0, k >= 2);
+    }
     TestRotation();
     TestSeek();
     TestChannels();

@@ -375,6 +375,18 @@ static void ResetCursors(maniGraphInstance* instance)
     }
 }
 
+void maniGraphCopyState(maniGraphInstance* instance, const maniGraphInstance* from)
+{
+    const maniGraph* graph = &from->binding->graph;
+    size_t cells = (size_t)graph->parameterCount + graph->nodeCount + graph->syncGroupCount;
+    memcpy(instance->cells, from->cells, cells * sizeof(maniGraphCell));
+    memcpy((uint8_t*)instance + instance->machinesAt, (const uint8_t*)from + from->machinesAt,
+           4 * (size_t)graph->machineWords);
+    memcpy((uint8_t*)instance + instance->posesAt, (const uint8_t*)from + from->posesAt,
+           (size_t)from->binding->poseCount * PoseBytes(from->binding));
+    ResetCursors(instance);
+}
+
 static MANI_NOINLINE maniResult InitGraphInstanceWork(const maniGraphBinding* binding, void* memory,
                                                       size_t size, maniGraphInstance** instanceOut)
 {

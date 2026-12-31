@@ -139,6 +139,25 @@ While the target names a state, the machine goes there by the fewest transitions
 - A machine that starts, or is started over, begins in its target when a way leads there from its entry, without playing the way.
 - Give the parameter the default -1, or the machine goes to state 0. A machine with a target has at most 255 states (`MANI_MAX_GRAPH_TARGET_STATES`).
 
+## Other clips in the same graph
+
+A character with a sword and one with a bow walk, aim and strike by the same states, with other clips. Build one graph text twice, each time with the other clips in its slots, and bind both. When the character changes weapons, an instance of the one graph goes on from an instance of the other:
+
+```c
+uint32_t gaps = 0;
+maniResult paired = maniGraphBinding_GetGaps(bowBinding, NULL, 0, &gaps); // when the clips are paired: 0 is well
+maniGraphEvent ended[8];
+uint32_t endedCount = 0;
+maniResult drawn = maniGraphInstance_Continue(bow, instance, 0.2f, ended, 8, &endedCount); // update bow from here on
+```
+
+- Parameters, states, a transition under way, one-shots, springs and pose parameters stay. A clip that both graphs hold plays on. Another one stands as far through as the old one stood, by its share of the length, so half a step stays half a step.
+- The events that last in a clip left are listed as ended, with `direction` 0. Those the new clip stands in begin with the next update.
+- The third argument lets the graph's inertialize nodes that have weight ease the change over so many seconds. With 0, or without such a node, the pose changes at once.
+- Everything but the clips must be the same: nodes, parameters, names, the skeleton, motion databases, learned models. `maniGraph_GetStructureIdentity` is equal for graphs that fit. A clip of another skeleton takes part through its retargeting map, as in any graph.
+- `maniGraphBinding_GetGaps` lists what a graph waits for and its clips do not have: a transition on an event that no clip of the state holds, or on `finished` where every clip repeats, which can never fire as written and, where no other transition leaves the state, keeps the character there, and a sync group whose clips share no marker, which then keeps step by phase. Ask it when the clips are paired, in a tool or while loading. It is worth asking of a single graph too.
+- Give a machine's times by a clip's `phase` or `finished` rather than by `timeInState` where they stand for a place in the clip, as clips of other lengths keep the place.
+
 ## Curves
 
 Clips carry float tracks besides bones: a face's expression weights, a material's or a light's value, any field a program animates. A curves plan (`maniPlanGraphCurves`) names the tracks a program wants, finds each in every clip the binding binds once, and `maniGraphInstance_EvaluateCurves` gives their values as the graph mixes its clips: a blend, blend space or machine by the weights its pose takes, a one-shot by its fade, an additive node adding its layers' values at their weights, a mask taking its inside input's, a select its chosen input's. A clip without a track of a name gives 0 for it. The evaluation reads what the last update left and changes nothing, so it may run before or after the pose's, or on another thread between updates. Feed them to a morph job (`maniMorphTargets_ComputeTargetWeights`, `maniApplyMorphTargets`) or to the fields they name.
