@@ -39,7 +39,7 @@
 // The graph scene: the file, then an instance of it stepped across its
 // clips' wraps (each step's pose, root motion and events) and its saved
 // state; every platform and backend must give this value.
-#define PINNED_SCENE_HASH 0x61425174e9c1c99dull
+#define PINNED_SCENE_HASH 0x54a59557ccb5e61aull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(16) uint8_t s_clipFiles[3][8192];
@@ -79,7 +79,8 @@ static void OpenClips(void)
         {0, {kTimes, kRun, 2, maniInterpolationLinear}, kNone, kNone},
         {2, kNone, {kTimes, kWave, 2, maniInterpolationLinear}, kNone},
     };
-    static const maniEventSource kSteps[2] = {{0.0f, 7, "left", 4}, {0.5f, 8, "right", 5}};
+    static const maniEventSource kSteps[2] = {{0.0f, 7, "left", 4, 0.0f},
+                                              {0.5f, 8, "right", 5, 0.0f}};
     for (int i = 0; i < 3; ++i)
     {
         maniClipSource source = {.skeleton = &s_skeleton,
@@ -721,7 +722,7 @@ static void TestSaveRestore(void)
     maniGraphNodeState* states = &instance->cells[g.parameterCount].node;
     states[3].word = 1;
     states[3].weight = 0.5f;
-    states[0].time = 12.75;
+    states[0].time = 0.75;
     size_t stateSize = 0;
     size_t written = 0;
     size_t refused = 0;
@@ -744,7 +745,7 @@ static void TestSaveRestore(void)
     CHECK(maniGraphInstance_Restore(fresh, s_state, stateSize).result == mani_success &&
               Get(fresh, 1).f[0] == 0.25f && Get(fresh, 5).f[0] == Get(copy, 5).f[0] &&
               fresh->cells[g.parameterCount + 3].node.word == 1 &&
-              fresh->cells[g.parameterCount + 0].node.time == 12.75,
+              fresh->cells[g.parameterCount + 0].node.time == 0.75,
           "restored");
     uint64_t first = MANI_GRAPH_STATE_HEADER_SIZE;
     uint64_t nodes = first + 6 * 16;
@@ -1069,7 +1070,7 @@ static void OpenLong(void)
 {
     static const float kLongTimes[2] = {0.0f, 2.0f};
     static const maniChannelSource kNone = {NULL, NULL, 0, maniInterpolationLinear};
-    static const maniEventSource kMiddle = {1.0f, 9, "middle", 6};
+    static const maniEventSource kMiddle = {1.0f, 9, "middle", 6, 0.0f};
     const maniBoneTrackSource track = {
         0, {kLongTimes, kRun, 2, maniInterpolationLinear}, kNone, kNone};
     maniClipSource source = {.skeleton = &s_skeleton,
@@ -1276,9 +1277,11 @@ static void OpenFeet(void)
 {
     static const float kLongTimes[2] = {0.0f, 2.0f};
     static const maniChannelSource kNone = {NULL, NULL, 0, maniInterpolationLinear};
-    static const maniEventSource kShort[2] = {{0.0f, 0, "left", 4}, {0.5f, 0, "right", 5}};
-    static const maniEventSource kLong[2] = {{0.5f, 0, "right", 5}, {1.5f, 0, "left", 4}};
-    static const maniEventSource kMiddle = {1.0f, 3, "middle", 6};
+    static const maniEventSource kShort[2] = {{0.0f, 0, "left", 4, 0.0f},
+                                              {0.5f, 0, "right", 5, 0.0f}};
+    static const maniEventSource kLong[2] = {{0.5f, 0, "right", 5, 0.0f},
+                                             {1.5f, 0, "left", 4, 0.0f}};
+    static const maniEventSource kMiddle = {1.0f, 3, "middle", 6, 0.0f};
     const maniBoneTrackSource tracks[2] = {
         {0, {kTimes, kWalk, 2, maniInterpolationLinear}, kNone, kNone},
         {0, {kLongTimes, kRun, 2, maniInterpolationLinear}, kNone, kNone},

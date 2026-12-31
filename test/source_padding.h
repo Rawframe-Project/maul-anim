@@ -269,10 +269,9 @@ static const TestField kFieldsDiscreteTrackSource[] = {
 };
 
 static const TestField kFieldsEventSource[] = {
-    TEST_FIELD(maniEventSource, time),
-    TEST_FIELD(maniEventSource, payload),
-    TEST_FIELD(maniEventSource, name),
-    TEST_FIELD(maniEventSource, nameLength),
+    TEST_FIELD(maniEventSource, time),     TEST_FIELD(maniEventSource, payload),
+    TEST_FIELD(maniEventSource, name),     TEST_FIELD(maniEventSource, nameLength),
+    TEST_FIELD(maniEventSource, duration),
 };
 
 static const TestField kFieldsFbxOptions[] = {

@@ -33,21 +33,23 @@ void maniGraphEmit(maniGraphUpdate* u, uint32_t node, uint32_t slot, const maniC
     uint32_t count = 0;
     maniClipEventRangeIn(clip, (float)from, (float)to, &first, &count);
     const maniGraphNodeState* s = maniGraphUpdateNode(u, node);
+    bool forward = to >= from;
     for (uint32_t k = 0; k < count; ++k)
     {
         if (u->count < u->capacity)
         {
-            maniClipEvent e = maniClip_GetEvent(clip, first + k);
+            uint32_t i = first + (forward ? k : count - 1u - k);
+            maniClipEvent e = maniClip_GetEvent(clip, i);
             maniGraphEvent* out = &u->events[u->count];
             memset(out, 0, sizeof *out);
             out->node = node;
             out->clip = slot;
-            out->event = first + k;
+            out->event = i;
             out->payload = e.payload;
             out->nameHash = maniGraphNodeName(u, node, e.nameHash);
             out->weight = s->weight;
             out->time = e.time;
-            out->direction = to >= from ? 1 : -1;
+            out->direction = forward ? 1 : -1;
         }
         u->count += u->count < UINT32_MAX ? 1u : 0u;
     }

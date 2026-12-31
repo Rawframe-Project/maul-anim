@@ -48,9 +48,12 @@ static const float turns[8] = {0.0f, 0.0f, 0.0f, 1.0f,             // at 0 s
                                0.0f, 0.38268343f, 0.0f, 0.92387953f}; // 45 degrees about y
 const maniBoneTrackSource tracks[1] = {
     {1, {NULL, NULL, 0, 0}, {times, turns, 2, maniInterpolationLinear}, {NULL, NULL, 0, 0}}};
+const maniEventSource clipEvents[1] = {{0.2f, 0, "trail", 5, 0.4f}}; // from 0.2 s to 0.6 s
 maniClipSource clipSource = {.skeleton = &skeleton,
                              .boneTracks = tracks,
                              .boneTrackCount = 1,
+                             .events = clipEvents,
+                             .eventCount = 1,
                              .loop = maniLoopRepeat,
                              .sampleRate = 30.0f,
                              .duration = 1.0f};
@@ -60,6 +63,8 @@ maniResult clipCopied = maniBuilder_CopyBuilt(builder, clipFile, clipCapacity, &
 maniClip clip;
 maniFileResult clipOpened = maniOpenClip(clipFile, clipSize, &clip);
 ```
+
+An event is a moment for the program (a footstep, a hit), or with a duration a stretch of the clip: a weapon's trail, a hit window, a sound that loops. A duration is at most the clip's. In a clip that repeats, an event may run past the clip's end into the next loop; in one that plays once it ends with the clip. A graph lists a begin and an end for it ([graphs.md](graphs.md#events-that-last)).
 
 A channel without keys stays at the rest. The rate decides where step keys land (each on the first sample at or after it) and how closely curves are followed; `maniBuilder_MeasureClip` reports both against the source. A compressed clip plays through the same calls ([Importing](importing.md#compression)).
 

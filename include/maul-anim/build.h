@@ -602,8 +602,8 @@ extern "C"
         const int32_t* values;
     } maniDiscreteTrackSource;
 
-    // An event (with a payload for the host) or a sync marker (payload
-    // ignored) at a time within [0, duration].
+    // An event (with a payload for the host) or a sync marker (payload and
+    // duration ignored) at a time within [0, duration] of the clip.
     typedef struct maniEventSource
     {
         float time;
@@ -611,6 +611,10 @@ extern "C"
         // UTF-8, not empty; names repeat freely.
         const char* name;
         size_t nameLength;
+        // How long it lasts in seconds, from 0 (one moment) to the clip's
+        // duration. It may run past the clip's end: in a clip that repeats
+        // it goes on in the next loop, in another it ends with the clip.
+        float duration;
     } maniEventSource;
 
     // A clip: tracks for some of a skeleton's bones, in any order.

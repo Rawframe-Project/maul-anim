@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PINNED_COMPRESSED_HASH 0xbcddb2ca22bd51eeull
+#define PINNED_COMPRESSED_HASH 0xc50a4e02d338ea79ull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(16) uint8_t s_fullFile[65536];

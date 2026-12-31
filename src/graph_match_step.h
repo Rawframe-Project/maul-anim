@@ -10,6 +10,7 @@
 #define MAUL_ANIM_SRC_GRAPH_MATCH_STEP_H
 
 #include "graph_emit.h"
+#include "graph_lasting.h"
 #include "match_search.h"
 
 #include "maul-anim/match.h"
@@ -32,5 +33,10 @@ static inline void maniGraphMatchBlend(const maniMotionDatabase* d, float* here,
 // Moves motion matching node p. One no parent reached, or reached with
 // no weight, stays where it is.
 void maniGraphAdvanceMatch(maniGraphUpdate* u, uint32_t p);
+
+// Where motion matching node p's playhead stands, in its entry's clip put
+// into *clip; false for a node that listed no events in the last update.
+MANI_NODISCARD bool maniGraphMatchSpot(const maniGraphUpdate* u, uint32_t p, maniClip* clip,
+                                       maniGraphSpot* out);
 
 #endif // MAUL_ANIM_SRC_GRAPH_MATCH_STEP_H

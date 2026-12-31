@@ -142,7 +142,7 @@ static void OpenSway(void)
          {kTimes, kStretch, 2, maniInterpolationLinear}},
         {2, kNone, kNone, {kTimes, kGrow, 2, maniInterpolationLinear}}};
     const maniFloatTrackSource speed = {"speed", 5, {kTimes, kSpeed, 2, maniInterpolationLinear}};
-    static const maniEventSource kLate = {0.95f, 0, "left", 4};
+    static const maniEventSource kLate = {0.95f, 0, "left", 4, 0.0f};
     maniClipSource source = {.skeleton = &s_skeleton,
                              .boneTracks = tracks,
                              .boneTrackCount = 3,

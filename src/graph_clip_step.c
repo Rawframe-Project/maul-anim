@@ -146,13 +146,15 @@ static void Events(Update* u, uint32_t node, uint32_t slot, const maniClip* clip
 }
 
 // How a clip node moves this update: from t0 by step, or set to t0 by a
-// seek (nothing passed); with its events or not.
+// seek (nothing passed); whether it lists events; and whether it stands,
+// a step of 0 come out of a group's markers just below it.
 typedef struct Motion
 {
     double t0;
     double step;
     bool seeking;
     bool events;
+    bool stands;
 } Motion;
 
 // A node's own motion: its playhead by its speed and time factor.
@@ -162,13 +164,13 @@ static Motion OwnMotion(const Update* u, const maniGraphNodeState* s, const mani
     if ((s->flags & MANI_GRAPH_SEEKING) != 0)
     {
         double scale = (s->flags & MANI_GRAPH_PHASE) != 0 ? (double)clip->duration : 1.0;
-        return (Motion){Place(clip, (double)s->seekTo * scale), 0.0, true, false};
+        return (Motion){Place(clip, (double)s->seekTo * scale), 0.0, true, true, false};
     }
     // The update takes a finite delta and the opener bounds the time
     // factor, so the step is finite; one that is not (the bytes changed
     // since the open) moves nothing.
     double step = u->delta * (double)Scalar(u, data + 4) * (double)s->factor;
-    return (Motion){s->time, isfinite(step) ? step : 0.0, false, true};
+    return (Motion){s->time, isfinite(step) ? step : 0.0, false, true, false};
 }
 
 static maniGraphGroupState* Group(const Update* u, uint32_t group)
@@ -523,9 +525,64 @@ static Motion Follow(const Update* u, uint32_t g, uint32_t p, const maniClip* cl
         double start = t0;
         double distance = FollowMarkers(u, g, p, clip, &start);
         bool backward = group->delta < 0.0;
-        return (Motion){start, backward ? -distance : distance, false, all && distance >= 0.0};
+        return (Motion){start, backward ? -distance : distance, false, all, distance < 0.0};
     }
-    return (Motion){Place(clip, group->phase * d), group->delta * d, seeking, all && !seeking};
+    return (Motion){Place(clip, group->phase * d), group->delta * d, seeking, all, false};
+}
+
+bool maniGraphClipSpot(const maniGraphUpdate* u, uint32_t p, maniClip* clip, maniGraphSpot* out)
+{
+    if (u->graph->clipCount == 0 || Node(u, p)->word == 0)
+    {
+        return false;
+    }
+    uint32_t data = maniLoadU32(Record(u, p) + 12);
+    *clip = ClipOf(u, data);
+    *out = (maniGraphSpot){clip, Slot(u, data), false, Node(u, p)->time};
+    return true;
+}
+
+// The events of a clip whose events are all of a moment, or of none (a view
+// that failed its check); one with events that last lists all of them in
+// Last.
+static void Moments(Update* u, uint32_t p, uint32_t slot, const maniClip* clip, const Motion* m)
+{
+    Node(u, p)->flags |= MANI_GRAPH_LISTED;
+    if (clip != NULL && !maniGraphLasting(clip))
+    {
+        Events(u, p, slot, clip, m->t0, m->step);
+    }
+}
+
+// The events of a clip of which some last: a jump from the playhead before
+// the update (when the node listed events then) to where the motion starts,
+// then the motion to the playhead, which is placed. One that stands or is
+// sought only jumps, to the playhead.
+static void Last(Update* u, uint32_t p, double playhead, const maniClip* clip, const Motion* m,
+                 bool heard)
+{
+    maniGraphNodeState* s = Node(u, p);
+    bool held = s->word != 0;
+    s->word = heard ? 1u : 0u;
+    if (!maniGraphLasting(clip))
+    {
+        return;
+    }
+    uint32_t slot = Slot(u, maniLoadU32(Record(u, p) + 12));
+    maniGraphSpot before = {clip, slot, false, playhead};
+    bool jumps = m->seeking || m->stands;
+    maniGraphSpot spot = {clip, slot, false, jumps ? s->time : m->t0};
+    maniGraphLastingJump(u, p, held ? &before : NULL, heard ? &spot : NULL);
+    if (!heard || jumps)
+    {
+        return;
+    }
+    // The playhead after the wraps is the one kept, so that the next
+    // update goes on from the events this one left lasting.
+    double d = (double)clip->duration;
+    double turns = Repeats(clip) ? floor((m->t0 + m->step - s->time) / d + 0.5) : 0.0;
+    bool forward = turns > 0.0;
+    maniGraphLastingTurns(u, p, &spot, forward ? d : 0.0, forward ? 0.0 : d, fabs(turns), s->time);
 }
 
 // A clip node's move. One no parent reached and in no sync group stays
@@ -538,6 +595,13 @@ void maniGraphAdvanceClip(maniGraphUpdate* u, uint32_t p)
     uint32_t group = GroupOf(u, record);
     if ((!Reached(s) && group >= u->graph->syncGroupCount) || u->graph->clipCount == 0)
     {
+        maniClip left;
+        maniGraphSpot spot;
+        if (maniGraphClipSpot(u, p, &left, &spot))
+        {
+            maniGraphLastingJump(u, p, &spot, NULL);
+        }
+        s->word = 0;
         s->from = s->time;
         s->step = 0.0;
         return;
@@ -552,19 +616,17 @@ void maniGraphAdvanceClip(maniGraphUpdate* u, uint32_t p)
         m = Follow(u, group, p, clip, s->time);
     }
     maniRootMove move = maniMakeRootMoveIdentity();
+    double playhead = s->time;
+    bool heard = m.events && s->weight > MANI_GRAPH_EVENT_THRESHOLD;
     s->from = m.t0;
     s->step = m.seeking ? 0.0 : m.step;
     if (!m.seeking)
     {
         // The view, the caller's, checked once for both.
         bool valid = maniClipValid(clip);
-        if (m.events && s->weight > MANI_GRAPH_EVENT_THRESHOLD)
+        if (heard && !m.stands)
         {
-            s->flags |= MANI_GRAPH_LISTED;
-            if (valid)
-            {
-                Events(u, p, Slot(u, data), clip, m.t0, m.step);
-            }
+            Moments(u, p, Slot(u, data), valid ? clip : NULL, &m);
         }
         if (s->rootWeight > 0.0f)
         {
@@ -578,6 +640,7 @@ void maniGraphAdvanceClip(maniGraphUpdate* u, uint32_t p)
     s->time = Place(clip, m.t0 + m.step);
     // Every step is finite, so the playhead lands within the clip.
     MANI_ASSERT(s->time >= 0.0 && s->time <= (double)clip->duration);
+    Last(u, p, playhead, clip, &m, heard);
     if (s->rootWeight > 0.0f)
     {
         maniRootMotionSumAdd(&u->root, &move, (double)s->rootWeight);

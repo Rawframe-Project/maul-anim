@@ -7,6 +7,7 @@ A graph chooses and mixes a character's animation from parameters the host sets 
 - [Shape](#shape)
 - [Build, bind, instance](#build-bind-instance)
 - [A frame: update, then evaluate](#a-frame-update-then-evaluate)
+- [Events that last](#events-that-last)
 - [Sync groups](#sync-groups)
 - [Blend spaces](#blend-spaces)
 - [State machines and one-shots](#state-machines-and-one-shots)
@@ -43,7 +44,7 @@ The **update** ([`src/graph_update.c`](../../src/graph_update.c)):
 
 1. Weights flow from the output down, in reverse node order: a normalized blend shares its weight by its inputs' weights over their total (over 1e-5 when the total is smaller), a direct blend by its weights clamped to 1, a mask's two inputs by the largest bone weight and the largest remainder, an additive node's layers by their weights, a select's chosen input whole. A node fed by several parents sums their shares.
 2. Every clip node's playhead moves by the step times its speed and the product of the time scales above it, wrapping a repeating clip and clamping another. A step that is not finite moves nothing. A seek whose trigger is set moves the playheads below it and consumes the trigger.
-3. Clip nodes weighed above 1e-5 list the events they pass, forward `[from, to)` or backward `(to, from]`, across any number of wraps.
+3. Clip nodes weighed above 1e-5 list the events they pass, forward `[from, to)` or backward `(to, from]`, across any number of wraps. An event with a duration is left out there and lists its begin and its end instead ([Events that last](#events-that-last)).
 4. Root motion is the clip nodes' moves blended by root weights. Root weights differ from weights at masks (the weight at the root motion bone) and additive layers (none), so a masked upper-body clip does not move the character.
 
 The **evaluation** ([`src/graph_evaluate.c`](../../src/graph_evaluate.c)) visits every node the last update weighed, in order: a clip node samples its clip through its cursor, a blend calls `maniSkeleton_BlendPoses` over its weighed inputs, a mask blends by the mask's bone weights and their remainders, an additive node copies its base and adds its layers, a select, time scale or seek copies its input. A node whose weighed inputs are none gives the rest. The result equals the blending functions applied by hand, bit for bit, which the tests check node by node.
@@ -51,6 +52,14 @@ The **evaluation** ([`src/graph_evaluate.c`](../../src/graph_evaluate.c)) visits
 The caller's pose stands for the output node's slot, so the result is not copied. Its model matrices stay as the caller last composed them, for the last frame's in motion vectors, say: nodes write locals only, and a spring node, which composes its pose, works in the scratch and copies the locals. A subset has all its slots in the scratch, as it writes only some of that pose's bones.
 
 A frame of two clips and a blend takes 11% more instructions than sampling and blending them by hand ([size-and-performance.md](size-and-performance.md#graph-overhead), `graph.frame` against `graph.byhand`, [#370](https://github.com/Rawframe-Project/maul-anim/issues/370)), the difference being the update's weights, events and root motion. The clip nodes' step lives in its own unit, and its calls from the update add 0.21% to a frame.
+
+## Events that last
+
+An event with a duration lasts at a playhead past its start and at most at its end, `start < p <= end`, whichever way the clip plays ([`src/graph_lasting.c`](../../src/graph_lasting.c)). In a clip that repeats an event past the clip's end goes on from its beginning, and one that ends exactly there is over; in one that plays once it ends where the clip does, though the clip's last pose may be held for long. So what lasts depends on the playhead alone, and nothing has to be remembered for each event: a node keeps one word, whether it listed events in the last update.
+
+An update then compares two playheads. Where the playhead moved, the walk goes from place to place and lists what starts, happens and ends there, with the direction. It finds the next place in two orders the file keeps, the events by their times and by their ends, so a clip of many events costs an update what it passes and not what it holds. At one place begins come before moments and ends after them, or a program that opens a window and asks for hits would miss one now and then. The one event that begins where it ended, as long as its clip, ends first. Where it jumped (a seek, a sync group's correction, a matching node's new entry, a node that gained or lost its weight), the node lists an end for each event that lasted before and not after, and a begin for each that lasts after and not before, with direction 0. An event that lasts at both places of the same clip goes on. The turns of a clip that wraps many times in one update are listed while the buffer lasts and counted beyond it.
+
+Unity and Godot leave the pairing of a begin with its end to the program, which loses the end when a clip is left. Here the node that leaves a clip lists the ends.
 
 ## Sync groups
 

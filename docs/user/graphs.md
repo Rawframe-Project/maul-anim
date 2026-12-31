@@ -91,6 +91,35 @@ The update is cheap and gives what game logic needs (events, root motion, machin
 
 Both return `mani_errorFormat` when a learned node's model gives a value past the float range, though every weight in it is finite (the update also when a root velocity's move over a long step passes it): the call still completes, and what it writes (events, root motion, the pose) is valid and finite. The failing node holds its last finite state, adds no root motion or events and gives the neutral pose, and `maniGraphInstance_InspectNode` names it with `failed`. The model is untrusted data, so this counts no misuse; a program can keep playing, replace the model, or report it.
 
+## Events that last
+
+An event with a duration gives two entries, a begin and an end (`kind`); one of a moment gives a single `maniGraphEventPassed`.
+
+```c
+for (uint32_t i = 0; i < eventCount && i < 8; ++i)
+{
+    if (events[i].kind == maniGraphEventBegin)
+    {
+        ++trails; // start what the event stands for
+    }
+    else if (events[i].kind == maniGraphEventEnd)
+    {
+        --trails; // and stop it
+    }
+}
+```
+
+Every begin gets its end, whatever becomes of the clip. When its node loses its weight, when a machine or a select leaves it, when a seek, a sync group or motion matching moves its playhead out of the event, the update lists the end, with `direction` 0 since the playhead did not pass it. A clip entered or sought into the middle of an event lists the begin the same way. So a trail or a hit window tied to an event never stays on by itself. During a cross-fade both clips list their events, each with its weight.
+
+- The event lasts from just after its start to its end, whichever way the clip plays. Backward, it begins at its end.
+- A node lists its events in the order its playhead comes by them. At one place begins come first, then moments, then ends, so a hit inside a window is told between the window's begin and its end. Played backward, a moment exactly on a window's start is told one update after the window's end if the playhead stops there.
+- An event as long as its repeating clip ends and begins anew each loop, so a sound tied to it starts anew. One that ends where the clip does is over there and is not heard as the clip starts.
+- `direction` 0 says that the event was cut, or entered in the middle. One exception: where a looping motion matching entry covers only a part of its clip, its wrap gives direction 0 too.
+- Give the update room for all its events. The count tells when some did not fit. After such an update, and after `maniGraphInstance_Restore`, `maniGraphInstance_GetLastingEvents` lists what is under way.
+- An instance that is no longer updated lists nothing more. A program that drops one ends what it started, for which the same call names the events.
+- In a sync group only the leader lists its events, unless the group has `allEvents`. When another member takes the lead, the events of the old leader end and those the new one stands in begin.
+- A transition's condition on an event is met when the playhead passes the event's start, as for a moment.
+
 ## Curves
 
 Clips carry float tracks besides bones: a face's expression weights, a material's or a light's value, any field a program animates. A curves plan (`maniPlanGraphCurves`) names the tracks a program wants, finds each in every clip the binding binds once, and `maniGraphInstance_EvaluateCurves` gives their values as the graph mixes its clips: a blend, blend space or machine by the weights its pose takes, a one-shot by its fade, an additive node adding its layers' values at their weights, a mask taking its inside input's, a select its chosen input's. A clip without a track of a name gives 0 for it. The evaluation reads what the last update left and changes nothing, so it may run before or after the pose's, or on another thread between updates. Feed them to a morph job (`maniMorphTargets_ComputeTargetWeights`, `maniApplyMorphTargets`) or to the fields they name.

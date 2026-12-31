@@ -22,7 +22,7 @@ A clip holds samples on one uniform grid: each multiple of 1 / rate up to the du
 
 One grid makes any time cost the same: a division gives the two samples and the factor between them, translation and scale interpolate linearly and rotations by normalized lerp. Seeking, backward play and phase sync, which graphs do constantly, cost what forward play costs. The price is that a step key lands on the first sample at or after it and is spread over one sample period by interpolation; the sample rate is the host's lever, and `maniBuilder_MeasureClip` reports how late each step plays.
 
-Besides bone tracks a clip holds float tracks (morph weights and host curves, sampled on the same grid; a step track holds its sample), discrete tracks (whole numbers held from key to key), events (a time, a name hash and a 32-bit payload) and sync markers. Events and markers are kept in time order, so the events a playhead passes between two times, forward or backward, are one range of indices (`maniClip_GetEventRange`).
+Besides bone tracks a clip holds float tracks (morph weights and host curves, sampled on the same grid; a step track holds its sample), discrete tracks (whole numbers held from key to key), events (a time, a name hash, a 32-bit payload and how long it lasts, 0 for a moment) and sync markers. Events and markers are kept in time order, so the events a playhead passes between two times, forward or backward, are one range of indices (`maniClip_GetEventRange`). Beside them the file keeps the order of the events that last by their ends, for a graph's walk ([graphs.md](graphs.md#events-that-last)).
 
 ## The forward cursor
 

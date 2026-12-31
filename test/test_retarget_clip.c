@@ -241,8 +241,8 @@ static void SourceClip(const maniSkeleton* skeleton, maniAdditiveBasis additive,
                                             {"flag", 4, {kTimes, kFlag, 2, maniInterpolationStep}}};
     const maniDiscreteTrackSource discrete[2] = {{"foot", 4, 3, kFootTimes, kFoot},
                                                  {"grip", 4, 2, kGripTimes, kGrip}};
-    const maniEventSource events[2] = {{0.25f, 7, "step", 4}, {0.75f, 9, "step", 4}};
-    const maniEventSource markers[2] = {{0.0f, 0, "L", 1}, {0.5f, 0, "R", 1}};
+    const maniEventSource events[2] = {{0.25f, 7, "step", 4, 0.0f}, {0.75f, 9, "step", 4, 0.0f}};
+    const maniEventSource markers[2] = {{0.0f, 0, "L", 1, 0.0f}, {0.5f, 0, "R", 1, 0.0f}};
     const maniRootMotionSource motion = {root,
                                          maniRootAxisX | maniRootAxisZ,
                                          root == 0 ? maniRootRotationTwist : maniRootRotationWhole,

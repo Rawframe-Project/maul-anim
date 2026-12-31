@@ -181,8 +181,8 @@ static void Clip(maniAdditiveBasis additive, uint32_t root, maniClip* out)
     const maniFloatTrackSource floats[2] = {{"blinkL", 6, Keys(kBlink)},
                                             {"flag", 4, {kTimes, kFlag, 2, maniInterpolationStep}}};
     const maniDiscreteTrackSource discrete[1] = {{"footL", 5, 3, kFootTimes, kFoot}};
-    const maniEventSource events[2] = {{0.25f, 7, "stepL", 5}, {0.75f, 9, "jump", 4}};
-    const maniEventSource markers[2] = {{0.0f, 0, "L", 1}, {0.5f, 0, "R", 1}};
+    const maniEventSource events[2] = {{0.25f, 7, "stepL", 5, 0.0f}, {0.75f, 9, "jump", 4, 0.0f}};
+    const maniEventSource markers[2] = {{0.0f, 0, "L", 1, 0.0f}, {0.5f, 0, "R", 1, 0.0f}};
     const maniRootMotionSource motion = {root, maniRootAxisX | maniRootAxisZ, maniRootRotationTwist,
                                          1,    maniRootReferenceRest,         maniRootReferenceRest,
                                          0};

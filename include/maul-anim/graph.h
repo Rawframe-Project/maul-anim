@@ -839,8 +839,22 @@ extern "C"
 // An event fires only from a clip node weighed past this.
 #define MANI_GRAPH_EVENT_THRESHOLD 1e-5f
 
-    // An event a clip node passed in an update, or one a learned node's
-    // model raised.
+    // What an event of an update tells.
+    typedef int32_t maniGraphEventKind;
+    enum
+    {
+        // An event of one moment was passed, or a learned node's model
+        // raised one.
+        maniGraphEventPassed = 0,
+        // An event that lasts (maniClipEvent's duration) began.
+        maniGraphEventBegin = 1,
+        // An event that lasts ended: every begin gets its end, also when
+        // the clip is left, sought or loses its weight.
+        maniGraphEventEnd = 2,
+    };
+
+    // An event a clip node passed, began or ended in an update, or one a
+    // learned node's model raised.
     typedef struct maniGraphEvent
     {
         // The clip node, its clip slot and the event's index in the clip;
@@ -851,11 +865,16 @@ extern "C"
         int32_t payload;
         uint64_t nameHash;
         // The node's effective weight and the event's time in its clip
-        // (a learned node's: its time since it began).
+        // (a learned node's: its time since it began); for a begin or an
+        // end, where in the clip it began or ended.
         float weight;
         float time;
-        // 1 passed forward, -1 backward.
+        // 1 passed forward, -1 backward; 0 for a begin or an end the
+        // playhead did not pass: the node was left, sought, moved to
+        // another place by its sync group or a match, or gained or lost
+        // its weight.
         int32_t direction;
+        maniGraphEventKind kind;
     } maniGraphEvent;
 
     /// Moves an instance through time: shares each node's weight down from
@@ -867,9 +886,10 @@ extern "C"
     /// states (stepped, at most MANI_GRAPH_LEARNED_MAX_STEPS steps an
     /// update, and projected), lists the events clip nodes and
     /// learned nodes' models weighed past MANI_GRAPH_EVENT_THRESHOLD give
-    /// in node order, and blends the clips' and learned nodes' root motion
-    /// by the weights the output gives it (masks by their weight at the
-    /// root motion bone, additive layers none).
+    /// in node order, a node's as its playhead comes by them (at one place
+    /// begins, then moments, then ends), and blends the clips' and learned
+    /// nodes' root motion by the weights the output gives it (masks by
+    /// their weight at the root motion bone, additive layers none).
     ///
     /// @param instance       An instance.
     /// @param delta          The step in seconds, finite, either sign.
@@ -895,6 +915,26 @@ extern "C"
     MANI_NODISCARD MANI_API maniResult maniGraphInstance_Update(
         maniGraphInstance* instance, float delta, maniGraphEvent* eventsOut, uint32_t capacity,
         uint32_t* eventCountOut, maniRootMove* rootMotionOut);
+
+    /// Lists the events that last now: those that began and have not ended
+    /// by the last update, in node order. A program that restored a saved
+    /// state, or whose buffer was too small for an update's events, learns
+    /// here what is under way.
+    ///
+    /// @param instance   An instance.
+    /// @param eventsOut  Receives up to capacity events, each a begin with
+    ///                   direction 0 and the playhead as its time. May be
+    ///                   NULL with a capacity of 0.
+    /// @param capacity   The events eventsOut holds.
+    /// @param countOut   Receives the true count, which may pass the
+    ///                   capacity.
+    /// @return `mani_success`; `mani_errorInvalid` for a NULL instance or
+    /// countOut, or eventsOut NULL with a capacity.
+    /// @par Thread safety
+    /// Safe from any thread; the instance is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult
+    maniGraphInstance_GetLastingEvents(const maniGraphInstance* instance, maniGraphEvent* eventsOut,
+                                       uint32_t capacity, uint32_t* countOut);
 
 #define MANI_GRAPH_SCRATCH_ALIGNMENT 32u
 

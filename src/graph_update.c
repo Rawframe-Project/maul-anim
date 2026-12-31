@@ -13,6 +13,7 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_instance.h"
+#include "graph_lasting.h"
 #include "graph_learned_step.h"
 #include "graph_lock.h"
 #include "graph_machine.h"
@@ -594,6 +595,47 @@ static MANI_NOINLINE maniResult UpdateGraphWork(maniGraphInstance* instance, flo
         *rootMotionOut = maniRootMotionSumResult(&u.root);
     }
     return u.failed != 0 ? mani_errorFormat : mani_success;
+}
+
+static MANI_NOINLINE maniResult LastingEventsWork(const maniGraphInstance* instance,
+                                                  maniGraphEvent* events, uint32_t capacity,
+                                                  uint32_t* countOut)
+{
+    if (instance == NULL || instance->stamp != MANI_GRAPH_INSTANCE_STAMP || countOut == NULL ||
+        (events == NULL && capacity > 0))
+    {
+        return mani_errorInvalid;
+    }
+    const maniGraphBinding* binding = instance->binding;
+    // An update that lists and moves nothing.
+    Update u = {.instance = (maniGraphInstance*)instance,
+                .graph = &binding->graph,
+                .binding = binding,
+                .events = events,
+                .capacity = capacity};
+    for (uint32_t p = 0; p < u.graph->nodeCount; ++p)
+    {
+        uint32_t kind = maniLoadU16(Record(&u, p));
+        maniClip clip;
+        maniGraphSpot spot;
+        if ((kind == maniGraphNodeClip && maniGraphClipSpot(&u, p, &clip, &spot)) ||
+            (kind == maniGraphNodeMatch && maniGraphMatchSpot(&u, p, &clip, &spot)))
+        {
+            maniGraphLastingNow(&u, p, &spot);
+        }
+    }
+    *countOut = (uint32_t)u.count;
+    return mani_success;
+}
+
+maniResult maniGraphInstance_GetLastingEvents(const maniGraphInstance* instance,
+                                              maniGraphEvent* eventsOut, uint32_t capacity,
+                                              uint32_t* countOut)
+{
+    uint64_t env = maniFloatEnvEnter();
+    maniResult result = LastingEventsWork(instance, eventsOut, capacity, countOut);
+    maniFloatEnvLeave(env);
+    return result;
 }
 
 maniResult maniGraphInstance_Update(maniGraphInstance* instance, float delta,

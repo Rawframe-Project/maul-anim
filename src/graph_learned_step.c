@@ -344,7 +344,7 @@ static void Outputs(const Learned* l, double step)
             out->event = e;
             out->nameHash = hash;
             out->weight = s->weight;
-            out->time = (float)s->time;
+            out->time = maniGraphSeconds(s->time);
             out->direction = 1;
         }
         u->count += u->count < UINT32_MAX ? 1u : 0u;

@@ -35,7 +35,7 @@
 // The clip scene: the sample clip with root motion, sampled at times
 // across its loop (local poses, float tracks, root motion), and its file;
 // every platform and backend must give this value.
-#define PINNED_SCENE_HASH 0x16732b87f8436585ull
+#define PINNED_SCENE_HASH 0xb95ea14a5b7a799eull
 
 static _Alignas(16) uint8_t s_skeletonFile[4096];
 static _Alignas(16) uint8_t s_file[65536];
@@ -92,16 +92,17 @@ static const maniDiscreteTrackSource s_discrete[2] = {
     {"foot", 4, 3, kFootTimes, kFootValues},
     {"state", 5, 1, kStateTimes, kStateValues},
 };
-// Events out of time order, two at one time; markers.
+// Events out of time order, two at one time, one that lasts; markers,
+// whose payload and duration are ignored.
 static const maniEventSource s_events[4] = {
-    {0.5f, 11, "step", 4},
-    {0.2f, 12, "breath", 6},
-    {0.5f, 13, "sound", 5},
-    {1.0f, 14, "end", 3},
+    {0.5f, 11, "step", 4, 0.0f},
+    {0.2f, 12, "breath", 6, 0.5f},
+    {0.5f, 13, "sound", 5, 0.0f},
+    {1.0f, 14, "end", 3, 0.0f},
 };
 static const maniEventSource s_markers[2] = {
-    {0.4f, 99, "right", 5},
-    {0.0f, 0, "left", 4},
+    {0.4f, 99, "right", 5, 0.25f},
+    {0.0f, 0, "left", 4, 0.0f},
 };
 
 static maniBuilder* NewBuilder(void)
@@ -435,8 +436,10 @@ static void TestEventsAndMarkers(void)
         CHECK(maniClip_GetEvent(&clip, i).payload == payloads[i], "in time order");
     }
     maniClipEvent step = maniClip_GetEvent(&clip, 1);
-    CHECK(step.time == 0.5f && step.nameLength == 4 && memcmp(step.name, "step", 4) == 0,
+    CHECK(step.time == 0.5f && step.nameLength == 4 && memcmp(step.name, "step", 4) == 0 &&
+              step.duration == 0.0f,
           "an event's fields");
+    CHECK(maniClip_GetEvent(&clip, 0).duration == 0.5f, "an event that lasts");
     CHECK(maniClip_GetEvent(&clip, 4).name == NULL, "an event past the count");
     uint32_t first = 0;
     uint32_t count = 0;
@@ -455,7 +458,8 @@ static void TestEventsAndMarkers(void)
     maniClipEvent left = maniClip_GetMarker(&clip, 0);
     maniClipEvent right = maniClip_GetMarker(&clip, 1);
     CHECK(left.time == 0.0f && memcmp(left.name, "left", 4) == 0, "markers by time");
-    CHECK(right.time == 0.4f && right.payload == 0, "a marker's payload is 0");
+    CHECK(right.time == 0.4f && right.payload == 0 && right.duration == 0.0f,
+          "a marker's payload and duration are 0");
 }
 
 // Durations of whole frames written in decimal: no near-duplicate last
@@ -814,7 +818,8 @@ static void TestNamedItemsAlone(void)
 {
     OpenSkeleton();
     // An event past every key sets the default duration; -0 sorts as 0.
-    static const maniEventSource events[2] = {{1.5f, 1, "late", 4}, {-0.0f, 2, "start", 5}};
+    static const maniEventSource events[2] = {{1.5f, 1, "late", 4, 0.0f},
+                                              {-0.0f, 2, "start", 5, 0.0f}};
     maniBoneTrackSource empty = {3, kNone, kNone, kNone};
     maniClipSource source = {.skeleton = &s_skeleton,
                              .boneTracks = &empty,
@@ -1111,6 +1116,15 @@ static void TestBuildRefusals(void)
     source.events = events;
     events[2].time = -1.0f;
     ExpectRefusal(&source, maniBuildReasonEvent | maniBuildReasonKeyTime, 2, "an event before 0");
+    static const float kWrong[4] = {-0.25f, NAN, INFINITY, 1.25f};
+    for (uint32_t k = 0; k < 4; ++k)
+    {
+        // The last is longer than the clip, a second.
+        memcpy(events, s_events, sizeof events);
+        events[1].duration = kWrong[k];
+        ExpectRefusal(&source, maniBuildReasonEvent | maniBuildReasonKeyTime, 1,
+                      "how long an event lasts");
+    }
     memcpy(events, s_events, sizeof events);
     events[3].name = "\xFF";
     events[3].nameLength = 1;
@@ -1164,6 +1178,75 @@ static void ExpectFormat(uint64_t offset, const char* what)
 static void StoreF32(uint64_t at, float value)
 {
     memcpy(s_file + at, &value, sizeof value);
+}
+
+// The order by ends of a clip's events, against one sorted here; and an
+// event as long as its clip, whose end the rounding of the sum could put
+// past its start in the next loop, made shorter by the least there is.
+static void TestEventOrder(void)
+{
+    maniClipSource source = SampleSource();
+    maniEventSource events[24];
+    uint32_t shorter = 0;
+    for (uint32_t k = 0; k < 24; ++k)
+    {
+        // Four at each of six times, one of them a moment; some ends equal,
+        // some past the clip's, the first times too small for the sum.
+        static const float kTimes[6] = {1.1e-9f, 1.7e-9f, 0.1f, 0.3f, 0.6f, 1.0f};
+        static const float kLasts[4] = {1.0f, 0.0f, 0.7f, 0.4f};
+        events[k] = (maniEventSource){kTimes[k / 4], (int32_t)k, "e", 1, kLasts[k % 4]};
+    }
+    source.events = events;
+    source.eventCount = 24;
+    maniBuilder* builder = NewBuilder();
+    maniClip clip;
+    CHECK(maniBuildClip(builder, &source).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, s_file, sizeof s_file, &s_size) == mani_success &&
+              maniOpenClip(s_file, s_size, &clip).result == mani_success,
+          "built and opened");
+    maniDestroyBuilder(builder);
+    uint64_t at = SectionAt(maniClipTagEvents);
+    bool used[24] = {false};
+    bool right = true;
+    for (uint32_t k = 0; k < 24; ++k)
+    {
+        uint32_t best = 24;
+        double least = 0.0;
+        for (uint32_t i = 0; i < 24; ++i)
+        {
+            maniClipEvent e = maniClip_GetEvent(&clip, i);
+            double end = e.duration > 0.0f ? (double)e.time + (double)e.duration : 1e30;
+            if (!used[i] && (best == 24 || end < least))
+            {
+                best = i;
+                least = end;
+            }
+        }
+        used[best] = true;
+        right = right && maniLoadU32(s_file + at + (uint64_t)k * MANI_CLIP_EVENT_SIZE + 28) == best;
+    }
+    CHECK(right, "the order by ends");
+    for (uint32_t i = 0; i < 24; ++i)
+    {
+        maniClipEvent e = maniClip_GetEvent(&clip, i);
+        float asked = events[e.payload].duration;
+        CHECK(e.duration == asked || (asked == 1.0f && e.duration == nextafterf(1.0f, 0.0f)),
+              "as long as asked, or a bit less");
+        if (e.duration != asked)
+        {
+            ++shorter;
+            uint64_t field = at + (uint64_t)i * MANI_CLIP_EVENT_SIZE + 24;
+            float kept = e.duration;
+            StoreF32(field, asked);
+            Rehash();
+            maniFileResult r = Open();
+            CHECK(r.result == mani_errorFormat && r.offset == field, "an end past its own start");
+            StoreF32(field, kept);
+            Rehash();
+        }
+    }
+    CHECK(shorter >= 1, "a sum that rounds up");
+    BuildSample();
 }
 
 // Where an option's section starts, from the table; 0 when absent.
@@ -1326,8 +1409,25 @@ static void TestOpenRefusals(void)
     ExpectFormat(keys + 8, "discrete keys not increasing");
     StoreF32(keys, 2.0f);
     ExpectFormat(keys, "a discrete key past the duration");
-    StoreF32(events + 24, 0.1f);
-    ExpectFormat(events + 24, "events out of time order");
+    StoreF32(events + MANI_CLIP_EVENT_SIZE, 0.1f);
+    ExpectFormat(events + MANI_CLIP_EVENT_SIZE, "events out of time order");
+    static const float kDurations[4] = {-0.25f, NAN, INFINITY, 1.25f};
+    for (uint32_t k = 0; k < 4; ++k)
+    {
+        StoreF32(events + 24, kDurations[k]);
+        ExpectFormat(events + 24, "how long an event lasts");
+    }
+    // The order by ends: the breath first, then the moments by index.
+    static const uint32_t kOrders[4][3] = {{0, 4, 0}, {0, 1, 1}, {2, 3, 3}, {3, 2, 3}};
+    for (uint32_t k = 0; k < 4; ++k)
+    {
+        maniStoreU32(s_file + events + kOrders[k][0] * MANI_CLIP_EVENT_SIZE + 28, kOrders[k][1]);
+        ExpectFormat(events + kOrders[k][2] * MANI_CLIP_EVENT_SIZE + 28, "the order by ends");
+    }
+    StoreF32(markers + 24, 0.25f);
+    ExpectFormat(markers + 24, "a marker that lasts");
+    maniStoreU32(s_file + markers + 28, 1);
+    ExpectFormat(markers + 28, "a marker's padding");
     maniStoreU32(s_file + markers + 4, 5);
     ExpectFormat(markers + 4, "a marker's payload");
     maniStoreU32(s_file + markers + 8, 100000);
@@ -1625,5 +1725,6 @@ int main(int argc, char** argv)
     TestPinnedScene();
     TestPaddingIgnored();
     TestViewChecked();
+    TestEventOrder();
     return s_failures == 0 ? 0 : 1;
 }

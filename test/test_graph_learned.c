@@ -127,7 +127,8 @@ static void Events(Reference* r, const float* events, Expected* x)
                                  maniHashBytes(MANI_HASH_INIT, (const uint8_t*)name, length),
                                  1.0f,
                                  (float)r->time,
-                                 1};
+                                 1,
+                                 maniGraphEventPassed};
         }
     }
 }

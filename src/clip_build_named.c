@@ -99,7 +99,9 @@ static maniBuildResult CheckTimed(const maniEventSource* e, uint32_t count, mani
 {
     for (uint32_t i = 0; i < count; ++i)
     {
-        if (!Finite(e[i].time) || e[i].time < 0.0f)
+        // A marker's duration is ignored.
+        float duration = list == maniBuildReasonEvent ? e[i].duration : 0.0f;
+        if (!Finite(e[i].time) || e[i].time < 0.0f || !Finite(duration) || duration < 0.0f)
         {
             return Refuse(list | maniBuildReasonKeyTime, i, 0);
         }
@@ -314,8 +316,23 @@ static void WriteDiscrete(const maniClipSource* source, const Work* w, maniClipN
     }
 }
 
-static void WriteTimed(const maniEventSource* items, uint32_t count, const Work* w, bool markers,
-                       uint8_t* out, uint8_t* names, uint64_t* nameAt)
+// An event's duration; a bit less where, as long as the clip, the rounding
+// of its end would put it past the event's start in the next loop.
+static float Lasting(float time, float lasts, float duration)
+{
+    if (maniClipEventLaps(time, lasts, duration))
+    {
+        uint32_t bits = 0;
+        memcpy(&bits, &lasts, sizeof bits);
+        bits -= 1u;
+        memcpy(&lasts, &bits, sizeof lasts);
+    }
+    return lasts;
+}
+
+// Events or markers by time, then the events' order by their ends.
+static void WriteTimed(const maniEventSource* items, uint32_t count, float duration, const Work* w,
+                       bool markers, uint8_t* out, uint8_t* names, uint64_t* nameAt)
 {
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -325,6 +342,21 @@ static void WriteTimed(const maniEventSource* items, uint32_t count, const Work*
         memcpy(entry, &time, sizeof time);
         maniStoreU32(entry + 4, markers ? 0u : (uint32_t)e->payload);
         PutName(entry + 8, e->name, e->nameLength, names, nameAt);
+        float lasts = markers ? 0.0f : Lasting(time, e->duration + 0.0f, duration);
+        memcpy(entry + 24, &lasts, sizeof lasts);
+        maniStoreU32(entry + 28, 0);
+        double end = maniClipEventEnd(time, lasts);
+        memcpy(&w->keys[i], &end, sizeof end);
+    }
+    if (markers)
+    {
+        return;
+    }
+    // Ends are above 0, so their bits are in their order.
+    maniSortByKey(w->keys, count, w->sorted, w->scratch);
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        maniStoreU32(out + (size_t)k * MANI_CLIP_EVENT_SIZE + 28, w->sorted[k]);
     }
 }
 
@@ -369,7 +401,8 @@ MANI_NODISCARD static bool Measure(const maniClipSource* source, uint32_t sample
     return true;
 }
 
-// Discrete keys, events and markers past the duration.
+// Discrete keys, events and markers past the duration, and events that
+// last longer than it.
 maniBuildResult maniCheckClipNamedDuration(const maniClipSource* source, float duration)
 {
     for (uint32_t i = 0; i < source->discreteTrackCount; ++i)
@@ -382,7 +415,7 @@ maniBuildResult maniCheckClipNamedDuration(const maniClipSource* source, float d
     }
     for (uint32_t i = 0; i < source->eventCount; ++i)
     {
-        if (source->events[i].time > duration)
+        if (source->events[i].time > duration || source->events[i].duration > duration)
         {
             return Refuse(maniBuildReasonEvent | maniBuildReasonKeyTime, i, 0);
         }
@@ -417,9 +450,9 @@ static maniBuildResult Lay(const maniClipSource* source, float duration, float r
     uint64_t nameAt = 0;
     WriteFloat(source, &work[kFloat], rate, duration, samples, layout, &nameAt);
     WriteDiscrete(source, &work[kDiscrete], layout, &nameAt);
-    WriteTimed(source->events, source->eventCount, &work[kEvents], false, (uint8_t*)layout->data[4],
-               (uint8_t*)layout->data[6], &nameAt);
-    WriteTimed(source->markers, source->markerCount, &work[kMarkers], true,
+    WriteTimed(source->events, source->eventCount, duration, &work[kEvents], false,
+               (uint8_t*)layout->data[4], (uint8_t*)layout->data[6], &nameAt);
+    WriteTimed(source->markers, source->markerCount, duration, &work[kMarkers], true,
                (uint8_t*)layout->data[5], (uint8_t*)layout->data[6], &nameAt);
     for (uint32_t l = 0; l < 4; ++l)
     {

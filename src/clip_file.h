@@ -13,10 +13,11 @@
 
 #include "maul-anim/base.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MANI_CLIP_FORMAT_VERSION      6u
+#define MANI_CLIP_FORMAT_VERSION      7u
 #define MANI_CLIP_SECTIONS            10u
 #define MANI_CLIP_COMPRESSED_SECTIONS 15u
 #define MANI_CLIP_ALL_SECTIONS        18u
@@ -36,8 +37,14 @@
 // A discrete key: time (binary32), value (i32).
 #define MANI_CLIP_KEY_SIZE 8u
 // An event: time (binary32), payload (i32), name offset, name length
-// (u32 each), name hash (u64). A marker: the same with a zero payload.
-#define MANI_CLIP_EVENT_SIZE 24u
+// (u32 each), name hash (u64), duration (binary32, 0 for an event of one
+// moment), and a u32 that is not the event's own: event k's holds the k-th
+// event of another order, first those that last by their ends (the time
+// plus the duration, in binary64), then those of one moment, ties by index.
+// In a clip that repeats, an end past the clip's lies at most at the
+// event's start in the next loop. A marker: the same with a zero payload,
+// duration and last word.
+#define MANI_CLIP_EVENT_SIZE 32u
 // A track: bone (u16), channel mask (u8), zero (u8, keeping the next
 // track's bone aligned).
 #define MANI_CLIP_TRACK_SIZE 4u
@@ -222,5 +229,20 @@ MANI_NODISCARD bool maniClipSampleCountFor(float duration, float rate, uint32_t*
 // continuing the last.
 uint64_t maniClipComputeIdentity(const uint8_t* const* sections, const uint64_t* sizes,
                                  uint32_t count);
+
+// Where an event stands in the order by ends: its end, or past every end
+// for one of a moment.
+static inline double maniClipEventEnd(float time, float lasts)
+{
+    return lasts > 0.0f ? (double)time + (double)lasts : HUGE_VAL;
+}
+
+// Whether an event that goes on in the next loop would end there after its
+// own start. Only the rounding of a sum can do that, to one as long as the
+// clip; the builder makes it shorter by a bit and the opener refuses it.
+MANI_NODISCARD static inline bool maniClipEventLaps(float time, float lasts, float duration)
+{
+    return time < duration && (double)time + (double)lasts - (double)duration > (double)time;
+}
 
 #endif // MAUL_ANIM_SRC_CLIP_FILE_H
