@@ -8,7 +8,7 @@
 // "compare": "==" | "!=" | "<" | "<=" | ">" | ">=", "value": of the
 // parameter's type}, {"trigger": name}, {"timeInState": seconds},
 // {"phase": number}, {"finished": true} or {"event": name}. A machine's
-// finals: an array of states.
+// finals: an array of states; its target: an int parameter's name.
 
 #include "graph_json_machine.h"
 
@@ -229,6 +229,19 @@ bool maniGraphJsonMachine(maniGraphReader* r, const maniGraphScope* scope, const
     if (members[3] != ABSENT && !Finals(r, members[3], m))
     {
         return false;
+    }
+    if (members[4] != ABSENT)
+    {
+        uint32_t* target = maniArenaTake(&r->arena, 1, sizeof(uint32_t));
+        if (target == NULL)
+        {
+            return maniGraphJsonNoMemory(r);
+        }
+        if (!maniGraphJsonRefer(r, &scope->parameters, members[4], target))
+        {
+            return false;
+        }
+        m->target = target;
     }
     uint32_t count = 0;
     if (members[2] == ABSENT)

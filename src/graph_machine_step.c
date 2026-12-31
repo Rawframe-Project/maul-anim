@@ -9,6 +9,11 @@
 // chain limit). A fade sets each state's weight from the weights when it
 // began: the destination's rises to 1, every other falls to 0, so an
 // interrupted fade goes on from where it was.
+//
+// A target names a state to be in. While a way leads there, only
+// transitions that lead closer are candidates, and the target stands for
+// what the program would have said: their parameter, trigger and event
+// conditions. In the target nothing fires.
 
 #include "graph_machine_step.h"
 
@@ -121,16 +126,37 @@ MANI_NODISCARD static bool Holds(const maniGraphMachine* m, maniGraphCell* cells
     }
 }
 
-// Whether transition t's conditions all hold.
+// The state the machine's target names, or m->states for none.
+static uint32_t Goal(const maniGraphMachine* m, maniGraphCell* cells)
+{
+    uint32_t parameter = maniGraphMachineTarget(m);
+    if (parameter == MANI_NO_PARAMETER)
+    {
+        return m->states;
+    }
+    const maniGraphValue* v = maniGraphParameterValue(m->graph, cells, parameter);
+    return v != NULL && v->i >= 0 && (uint32_t)v->i < m->states ? (uint32_t)v->i : m->states;
+}
+
+// Whether the target stands for a kind of condition.
+MANI_NODISCARD static bool Stood(uint32_t kind)
+{
+    return kind == maniGraphConditionParameter || kind == maniGraphConditionTrigger ||
+           kind == maniGraphConditionEvent;
+}
+
+// Whether transition t's conditions all hold, for a machine on its way to
+// its target those the target does not stand for.
 MANI_NODISCARD static bool AllHold(const maniGraphMachine* m, maniGraphCell* cells,
-                                   const uint32_t* block, uint32_t t)
+                                   const uint32_t* block, uint32_t t, bool toTarget)
 {
     uint32_t first = 0;
     uint32_t count = maniGraphMachineConditionsOf(m, t, &first);
     bool holds = true;
     for (uint32_t c = first; c < first + count && holds; ++c)
     {
-        holds = Holds(m, cells, block, maniGraphMachineCondition(m, c), c);
+        uint32_t at = maniGraphMachineCondition(m, c);
+        holds = (toTarget && Stood(maniGraphMachineWord(m, at))) || Holds(m, cells, block, at, c);
     }
     return holds;
 }
@@ -222,6 +248,44 @@ static void Fire(const maniGraphMachine* m, maniGraphCell* cells, uint32_t* bloc
     Fade(m, block);
 }
 
+// The first transition in priority order that may fire and whose
+// conditions hold, or the transitions' count. goal: a state to go to,
+// or m->states to move by the conditions.
+static uint32_t Next(const maniGraphMachine* m, maniGraphCell* cells, const uint32_t* block,
+                     uint32_t goal)
+{
+    uint32_t count = maniGraphMachineCount(m);
+    uint32_t way = goal < m->states ? maniGraphMachineWay(m, block[maniGraphBlockCurrent], goal)
+                                    : MANI_GRAPH_NO_WAY;
+    bool toTarget = way != MANI_GRAPH_NO_WAY;
+    if (toTarget && block[maniGraphBlockCurrent] == goal)
+    {
+        // Nothing leads closer, so nothing is looked through.
+        return count;
+    }
+    uint32_t t = 0;
+    while (t < count && !(Candidate(m, block, t) &&
+                          (!toTarget || maniGraphMachineWay(m, Transition(m, t, 1), goal) < way) &&
+                          AllHold(m, cells, block, t, toTarget)))
+    {
+        ++t;
+    }
+    return t;
+}
+
+// A machine's first step since it was made or started over: in its
+// target when a way leads there from its entry.
+static void Start(const maniGraphMachine* m, uint32_t* block, uint32_t goal)
+{
+    bool first = block[maniGraphBlockStarted] == 0;
+    block[maniGraphBlockStarted] = 1;
+    if (first && goal < m->states &&
+        maniGraphMachineWay(m, block[maniGraphBlockCurrent], goal) != MANI_GRAPH_NO_WAY)
+    {
+        maniGraphStartMachineIn(m, block, goal);
+    }
+}
+
 static void Advance(const maniGraphMachine* m, uint32_t* block, double seconds)
 {
     double time = maniGraphBlockDouble(block, maniGraphBlockTime) + seconds;
@@ -244,6 +308,8 @@ void maniGraphStepMachine(const maniGraphMachine* m, maniGraphCell* cells, uint3
 {
     entered->count = 0;
     entered->inertia = HUGE_VALF;
+    uint32_t goal = Goal(m, cells);
+    Start(m, block, goal);
     Advance(m, block, seconds);
     uint32_t count = maniGraphMachineCount(m);
     // The opener bounds the chain; the bytes stay in the caller's hands,
@@ -252,11 +318,7 @@ void maniGraphStepMachine(const maniGraphMachine* m, maniGraphCell* cells, uint3
     limit = limit < MANI_MAX_GRAPH_CHAIN ? limit : MANI_MAX_GRAPH_CHAIN;
     for (uint32_t chain = 0; chain < limit; ++chain)
     {
-        uint32_t t = 0;
-        while (t < count && !(Candidate(m, block, t) && AllHold(m, cells, block, t)))
-        {
-            ++t;
-        }
+        uint32_t t = Next(m, cells, block, goal);
         if (t == count)
         {
             return;

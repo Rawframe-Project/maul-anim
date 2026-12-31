@@ -502,6 +502,12 @@ static void PutMachine(Writer* w, const maniGraphSource* source,
 {
     static const char* const kKeys[2] = {"entry", "chainLimit"};
     const uint32_t words[2] = {m->entry, m->chainLimit};
+    if (m->target != NULL)
+    {
+        maniGraphJsonPutText(w, ", ");
+        maniGraphJsonPutKey(w, "target");
+        maniGraphJsonPutParameterName(w, source, *m->target);
+    }
     for (uint32_t k = 0; k < 2; ++k)
     {
         if (words[k] != 0)

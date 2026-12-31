@@ -43,7 +43,7 @@ enum
     boneTailEnd = 63,
 };
 
-static void* s_blocks[64];
+static void* s_blocks[96];
 static uint32_t s_blockCount;
 
 // size bytes aligned to 64, kept for the program's life.
@@ -326,6 +326,40 @@ static bool BuildClips(maniBuilder* builder, BenchScenes* scenes)
     return built;
 }
 
+// A graph of the first two compressed clips from its text, bound, and an
+// instance of it.
+static bool MakeGraph(maniBuilder* builder, const BenchScenes* scenes, const char* text,
+                      size_t length, maniGraph* graph, maniGraphBinding** bindingOut,
+                      maniGraphInstance** instanceOut)
+{
+    const maniGraphClipSource clips[2] = {{&scenes->compressed[0], "walk", 4, NULL},
+                                          {&scenes->compressed[1], "run", 3, NULL}};
+    maniGraphNamedAssets named = {&scenes->skeleton, clips, NULL, NULL, NULL, 2, 0, 0, 0, NULL};
+    void* file = NULL;
+    size_t size = 0;
+    if (!Keep(builder, maniBuildGraphJson(builder, text, length, &named), "a graph", &file,
+              &size) ||
+        !Opened(maniOpenGraph(file, size, graph), "a graph"))
+    {
+        return false;
+    }
+    const maniClip* bound[2] = {&scenes->compressed[0], &scenes->compressed[1]};
+    maniGraphAssets assets = {.skeleton = &scenes->skeleton, .clips = bound, .clipCount = 2};
+    size_t bindingSize = maniGraph_GetBindingSize(graph);
+    void* bindingMemory = Take(bindingSize);
+    if (bindingMemory == NULL ||
+        maniBindGraph(graph, &assets, bindingMemory, bindingSize, bindingOut, NULL) != mani_success)
+    {
+        return Fail("a graph's binding");
+    }
+    size_t instanceSize = maniGraphBinding_GetInstanceSize(*bindingOut);
+    void* instanceMemory = Take(instanceSize);
+    return (instanceMemory != NULL &&
+            maniInitGraphInstance(*bindingOut, instanceMemory, instanceSize, instanceOut) ==
+                mani_success) ||
+           Fail("a graph's instance");
+}
+
 // Blends the first two compressed clips by "mix", a half each.
 static bool BuildGraph(maniBuilder* builder, BenchScenes* scenes)
 {
@@ -337,39 +371,45 @@ static bool BuildGraph(maniBuilder* builder, BenchScenes* scenes)
         "\"mix\"}, 1]},"
         " {\"kind\": \"clip\", \"clip\": \"walk\"}, {\"kind\": \"clip\", \"clip\": \"run\"}],"
         " \"output\": 0}";
-    const maniGraphClipSource clips[2] = {{&scenes->compressed[0], "walk", 4, NULL},
-                                          {&scenes->compressed[1], "run", 3, NULL}};
-    maniGraphNamedAssets named = {&scenes->skeleton, clips, NULL, NULL, NULL, 2, 0, 0, 0, NULL};
-    void* file = NULL;
-    size_t size = 0;
     static maniGraph graph;
-    if (!Keep(builder, maniBuildGraphJson(builder, kText, sizeof kText - 1, &named), "the graph",
-              &file, &size) ||
-        !Opened(maniOpenGraph(file, size, &graph), "the graph"))
+    maniGraphBinding* binding = NULL;
+    if (!MakeGraph(builder, scenes, kText, sizeof kText - 1, &graph, &binding, &scenes->instance))
     {
         return false;
     }
-    const maniClip* bound[2] = {&scenes->compressed[0], &scenes->compressed[1]};
-    maniGraphAssets assets = {.skeleton = &scenes->skeleton, .clips = bound, .clipCount = 2};
-    size_t bindingSize = maniGraph_GetBindingSize(&graph);
-    void* bindingMemory = Take(bindingSize);
-    maniGraphBinding* binding = NULL;
-    if (bindingMemory == NULL ||
-        maniBindGraph(&graph, &assets, bindingMemory, bindingSize, &binding, NULL) != mani_success)
-    {
-        return Fail("the graph's binding");
-    }
-    size_t instanceSize = maniGraphBinding_GetInstanceSize(binding);
-    void* instanceMemory = Take(instanceSize);
     scenes->scratchSize = maniGraphBinding_GetScratchSize(binding);
     scenes->scratch = Take(scenes->scratchSize);
     scenes->mix = maniGraph_FindParameter(&graph, "mix", 3);
-    return (instanceMemory != NULL && scenes->scratch != NULL &&
-            maniInitGraphInstance(binding, instanceMemory, instanceSize, &scenes->instance) ==
-                mani_success &&
+    return (scenes->scratch != NULL &&
             maniGraphInstance_SetParameter(scenes->instance, scenes->mix, maniGraphParameterFloat,
                                            (maniGraphValue){.f = {0.5f}}) == mani_success) ||
-           Fail("the graph's instance");
+           Fail("the graph's mix");
+}
+
+// A state's transition to the next while "place" is past it, and a pair
+// of states, the walk's clip and the run's.
+#define NEXT(from, to)                                                                             \
+    ", {\"from\": " #from ", \"to\": " #to ", \"duration\": 0.2, \"conditions\": "                 \
+    "[{\"parameter\": \"place\", \"compare\": \">\", \"value\": " #from "}]}"
+#define PAIR ", {\"kind\": \"clip\", \"clip\": \"walk\"}, {\"kind\": \"clip\", \"clip\": \"run\"}"
+
+// A machine of eight states in a line, each left for the next by "place"
+// and for the first by a trigger; nothing is set, so it stays in the
+// first.
+static bool BuildMachine(maniBuilder* builder, BenchScenes* scenes)
+{
+    static const char kText[] =
+        "{\"format\": \"maul-anim graph\", \"version\": 1,"
+        " \"parameters\": [{\"name\": \"place\", \"type\": \"int\"},"
+        " {\"name\": \"rest\", \"type\": \"trigger\"}],"
+        " \"clips\": [\"walk\", \"run\"],"
+        " \"nodes\": [{\"kind\": \"machine\", \"inputs\": [1, 2, 3, 4, 5, 6, 7, 8],"
+        " \"transitions\": [{\"from\": \"any\", \"to\": 0, \"priority\": 1, \"duration\": 0.2,"
+        " \"conditions\": [{\"trigger\": \"rest\"}]}" NEXT(0, 1) NEXT(1, 2) NEXT(2, 3) NEXT(3, 4)
+            NEXT(4, 5) NEXT(5, 6) NEXT(6, 7) "]}" PAIR PAIR PAIR PAIR "], \"output\": 0}";
+    static maniGraph graph;
+    maniGraphBinding* binding = NULL;
+    return MakeGraph(builder, scenes, kText, sizeof kText - 1, &graph, &binding, &scenes->machine);
 }
 
 // Every clip's frames, looping: both feet's positions and the hips'
@@ -716,9 +756,10 @@ bool BenchBuild(BenchScenes* scenes)
         return Fail("the builder");
     }
     bool built = BuildSkeleton(builder, &rig, scenes) && BuildClips(builder, scenes) &&
-                 BuildGraph(builder, scenes) && BuildDatabase(builder, scenes) &&
-                 BuildSprings(builder, scenes) && BuildSkin(builder, &rig, scenes) &&
-                 BuildMorphs(builder, scenes) && Prepare(scenes);
+                 BuildGraph(builder, scenes) && BuildMachine(builder, scenes) &&
+                 BuildDatabase(builder, scenes) && BuildSprings(builder, scenes) &&
+                 BuildSkin(builder, &rig, scenes) && BuildMorphs(builder, scenes) &&
+                 Prepare(scenes);
     maniDestroyBuilder(builder);
     return built;
 }

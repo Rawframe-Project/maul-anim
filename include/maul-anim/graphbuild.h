@@ -315,6 +315,18 @@ extern "C"
     // starts in, its transitions, the most transitions it takes in one
     // update (1 to MANI_MAX_GRAPH_CHAIN; 0 for 4), and its final states
     // (a parent machine's finished condition reads them).
+    //
+    // A machine may have a target: an int parameter that names a state by
+    // its place among the inputs, or none by any other value (its default
+    // should be -1). While it names a state, the machine goes there by the
+    // fewest transitions and stays. The target stands for the
+    // transitions' parameter, trigger and event conditions; their phase,
+    // finished and time conditions, cooldowns and interruptions still
+    // hold. Of the transitions that lead closer the first by priority
+    // whose conditions hold is taken. Where no way leads there from the
+    // state the machine is in, it moves by its conditions. An instance's
+    // machine that has not run yet, or was started over, begins in its
+    // target when a way leads there from the entry.
     typedef struct maniGraphMachineNodeSource
     {
         const maniGraphTransitionSource* transitions;
@@ -323,6 +335,9 @@ extern "C"
         uint32_t chainLimit;
         uint32_t finalCount;
         const uint32_t* finals;
+        // The target's parameter, or NULL for a machine without one; with
+        // it at most MANI_MAX_GRAPH_TARGET_STATES states.
+        const uint32_t* target;
     } maniGraphMachineNodeSource;
 
     // A one-shot node: inputs base and shot. The fire trigger restarts
@@ -986,9 +1001,9 @@ extern "C"
     /// 1D space's period 0, a banded space's polar false, a triangulated
     /// space's triangles none (its Delaunay triangulation), a position's
     /// y 0; a machine's entry 0, chainLimit 0 (4), transitions and finals
-    /// empty; a transition's priority 0, interruption "none", entry
-    /// "restart", fade "linear", duration and cooldown 0 and conditions
-    /// empty; a one-shot's fadeOutTrigger and abort none, curve "linear",
+    /// empty, target none; a transition's priority 0, interruption
+    /// "none", entry "restart", fade "linear", duration and cooldown 0
+    /// and conditions empty; a one-shot's fadeOutTrigger and abort none, curve "linear",
     /// fadeIn and fadeOut 0, mask none (the whole body); an
     /// inertialize node's trigger none, method "inertialization",
     /// duration 0 and, for "deadBlending", stopTime 0.1,

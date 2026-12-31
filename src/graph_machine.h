@@ -45,6 +45,12 @@ uint32_t maniGraphMachineState(const maniGraphMachine* m, uint32_t k, uint32_t w
 // State k's i-th clip node.
 uint32_t maniGraphMachineClip(const maniGraphMachine* m, uint32_t k, uint32_t i);
 
+// Its target's parameter, or MANI_NO_PARAMETER, and the fewest transitions
+// that lead from a state to another (both below states), or
+// MANI_GRAPH_NO_WAY; for a machine with a target.
+uint32_t maniGraphMachineTarget(const maniGraphMachine* m);
+uint32_t maniGraphMachineWay(const maniGraphMachine* m, uint32_t from, uint32_t to);
+
 // Its block's first word in an instance's machine state, and its words.
 uint32_t maniGraphMachineBlockAt(const maniGraphMachine* m);
 uint32_t maniGraphMachineBlockWords(const maniGraphMachine* m);
@@ -61,6 +67,7 @@ enum
     maniGraphBlockWraps = 9,
     maniGraphBlockLoops = 11,
     maniGraphBlockFinished = 13,
+    maniGraphBlockStarted = 14,
 };
 
 float maniGraphBlockFloat(const uint32_t* block, uint32_t at);
@@ -93,8 +100,10 @@ void maniGraphClearRecord(const maniGraphMachine* m, uint32_t* block);
 double maniGraphRecordMove(const uint32_t* block);
 
 // Its entry state at weight 1, no transition running, its clocks and
-// record at 0 and every transition never fired.
+// record at 0, every transition never fired and the machine not run.
 void maniGraphResetMachine(const maniGraphMachine* m, uint32_t* block);
+// One state current at weight 1, the others at 0.
+void maniGraphStartMachineIn(const maniGraphMachine* m, uint32_t* block, uint32_t state);
 
 // The first wrong word of a saved block (little-endian words at bytes),
 // or UINT32_MAX.

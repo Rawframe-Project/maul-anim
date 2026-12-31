@@ -44,11 +44,11 @@ static maniGraphInstance* Machine(const maniGraphTransitionSource* transitions, 
 {
     static const uint32_t kStates[3] = {1, 2, 3};
     Parameters();
-    maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {transitions, count, 0, chain, 0, NULL}},
-        ClipNode(0, 1.0f, maniGraphLoopClip),
-        ClipNode(1, 1.0f, maniGraphLoopClip),
-        ClipNode(3, 1.0f, maniGraphLoopClip)};
+    maniGraphNodeSource nodes[4] = {{maniGraphNodeMachine, 3, kStates,
+                                     .machine = {transitions, count, 0, chain, 0, NULL, NULL}},
+                                    ClipNode(0, 1.0f, maniGraphLoopClip),
+                                    ClipNode(1, 1.0f, maniGraphLoopClip),
+                                    ClipNode(3, 1.0f, maniGraphLoopClip)};
     return Make(
         (maniGraphSource){
             .parameters = s_parameters, .nodes = nodes, .parameterCount = 4, .nodeCount = 4},
@@ -347,7 +347,7 @@ static void TestTimeScale(void)
     maniGraphTransitionSource t[1] = {Go(0, 1, 0, 0.5f, NULL, 0)};
     maniGraphNodeSource nodes[4] = {
         {maniGraphNodeTimeScale, 1, kScaled, .timeScale = {LITERAL(2.0f)}},
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
     maniGraph g;
@@ -375,9 +375,9 @@ static void TestNested(void)
                                           Go(1, 0, 1, 0.0f, kLong, 1)};
     maniGraphTransitionSource inner[1] = {Go(0, 1, 0, 0.0f, kHalf, 1)};
     maniGraphNodeSource nodes[5] = {
-        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 2, 0, 1, 0, NULL}},
+        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 2, 0, 1, 0, NULL, NULL}},
         ClipNode(3, 1.0f, maniGraphLoopClip),
-        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 1, 0, NULL}},
+        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 1, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
     maniGraph g;
@@ -429,9 +429,10 @@ static void TestSaved(void)
     // The block follows the 4 parameters' and 4 nodes' 16 bytes each.
     size_t block = MANI_GRAPH_STATE_HEADER_SIZE + 8 * MANI_GRAPH_VALUE_SIZE;
     // The word changed, its value, the word refused: the header, the
-    // record (binary64 high words), a weight, a timer, a heard bit past
-    // the one condition.
-    const uint32_t kBad[13][3] = {{0, 2, 1},
+    // record (binary64 high words), whether it has run (0 with a
+    // transition running), a weight, a timer,
+    // a heard bit past the one condition.
+    const uint32_t kBad[15][3] = {{0, 2, 1},
                                   {0, 3, 0},
                                   {1, 5, 1},
                                   {2, 0xFF800000u, 2},
@@ -441,10 +442,12 @@ static void TestSaved(void)
                                   {9, 1, 9},
                                   {12, 0xBFF00000u, 11},
                                   {13, 2, 13},
-                                  {14, 0x3F800001u, 14},
-                                  {20, 0xBF800000u, 20},
-                                  {21, 2, 21}};
-    for (int k = 0; k < 13; ++k)
+                                  {14, 2, 14},
+                                  {14, 0, 14},
+                                  {15, 0x3F800001u, 15},
+                                  {21, 0xBF800000u, 21},
+                                  {22, 2, 22}};
+    for (int k = 0; k < 15; ++k)
     {
         memcpy(s_saved[1], s_saved[0], size);
         maniStoreU32(s_saved[1] + block + 4 * kBad[k][0], kBad[k][1]);
@@ -465,7 +468,7 @@ static void TestLargestDelta(void)
     maniGraphTransitionSource t[1] = {Go(0, 1, 0, 0.5f, NULL, 0)};
     maniGraphNodeSource nodes[4] = {
         {maniGraphNodeTimeScale, 1, kScaled, .timeScale = {LITERAL(2.0f)}},
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
     maniGraph g;
@@ -473,15 +476,15 @@ static void TestLargestDelta(void)
     Update(instance, FLT_MAX);
     Update(instance, FLT_MAX);
     // The block follows the 4 nodes' 16 bytes each: the elapsed time is
-    // its word 2, the transition's time since it fired its word 18 (after
-    // 14 words and two per state).
+    // its word 2, the transition's time since it fired its word 19 (after
+    // 15 words and two per state).
     size_t block = MANI_GRAPH_STATE_HEADER_SIZE + 4 * MANI_GRAPH_VALUE_SIZE;
     float elapsed = 0.0f;
     float since = 0.0f;
     CHECK(maniGraphInstance_Save(instance, s_saved[0], sizeof s_saved[0], NULL) == mani_success,
           "saved");
     memcpy(&elapsed, s_saved[0] + block + 4 * 2, sizeof elapsed);
-    memcpy(&since, s_saved[0] + block + 4 * 18, sizeof since);
+    memcpy(&since, s_saved[0] + block + 4 * 19, sizeof since);
     CHECK(elapsed == FLT_MAX && since == HUGE_VALF, "elapsed saturated, since gone to +inf");
     CHECK(Restores(instance), "saved and restored after the largest deltas");
 }
@@ -529,7 +532,7 @@ static maniBuildResult Built(const maniGraphTransitionSource* t, uint32_t count,
 {
     static const uint32_t kStates[3] = {1, 2, 3};
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, count, entry, chain, 0, NULL}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, count, entry, chain, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip),
         ClipNode(3, 1.0f, maniGraphLoopClip)};
@@ -615,30 +618,30 @@ static void TestOpenRefusals(void)
     maniGraph g;
     (void)Machine(t, 2, 0, &g);
     // Words: entry 0, chain 1, count 2, block 3, conditions 4, listens
-    // 5; transitions from 6 and 14; the condition from 22; the states
-    // from 26.
+    // 5, target 6; transitions from 7 and 15; the condition from 23; the
+    // states from 27.
     CHECK(RefusedAtWord(&g, 3, 0, 3), "an entry past the states");
     CHECK(RefusedAtWord(&g, 3, 1, 0), "a chain of 0");
     CHECK(RefusedAtWord(&g, 3, 1, 17), "a chain past 16");
     CHECK(RefusedAtWord(&g, 3, 3, 1), "a block not where the count puts it");
     CHECK(RefusedAtWord(&g, 3, 5, 1), "listening with nothing to listen for");
-    CHECK(RefusedAtWord(&g, 3, 6, 3), "from past the states");
-    CHECK(RefusedAtWord(&g, 3, 7, 0), "to its own source");
+    CHECK(RefusedAtWord(&g, 3, 7, 3), "from past the states");
+    CHECK(RefusedAtWord(&g, 3, 8, 0), "to its own source");
     uint64_t at = 0;
-    CHECK(Crafted(&g, 3, 16, 0, &at).result == mani_success, "an equal priority (a tie) opens");
-    CHECK(RefusedAtWordOf(&g, 3, 8, 5, 16), "priorities out of order");
-    CHECK(RefusedAtWord(&g, 3, 9, 3), "an interruption past any");
-    CHECK(RefusedAtWord(&g, 3, 9, 0x30u), "an entry past match");
-    CHECK(RefusedAtWord(&g, 3, 9, 0x300u), "a fade past inertial");
-    CHECK(RefusedAtWord(&g, 3, 10, Bits(-1.0f)), "a negative duration");
-    CHECK(RefusedAtWord(&g, 3, 11, 0x7FC00000u), "a cooldown not finite");
-    CHECK(RefusedAtWord(&g, 3, 12, 1), "a first condition not in turn");
-    CHECK(RefusedAtWordOf(&g, 3, 22, 6, 22), "a condition of no kind");
-    CHECK(RefusedAtWordOf(&g, 3, 23, 1, 22), "a float compare on a trigger");
-    CHECK(RefusedAtWordOf(&g, 3, 24, maniGraphCompareEqual, 22), "a float compared for equality");
-    CHECK(RefusedAtWord(&g, 3, 26, 2), "a final flag past 1");
-    CHECK(RefusedAtWord(&g, 3, 27, 0), "a nearest machine where it does not listen");
-    CHECK(RefusedAtWord(&g, 3, 28, 1), "a list's first not in turn");
+    CHECK(Crafted(&g, 3, 17, 0, &at).result == mani_success, "an equal priority (a tie) opens");
+    CHECK(RefusedAtWordOf(&g, 3, 9, 5, 17), "priorities out of order");
+    CHECK(RefusedAtWord(&g, 3, 10, 3), "an interruption past any");
+    CHECK(RefusedAtWord(&g, 3, 10, 0x30u), "an entry past match");
+    CHECK(RefusedAtWord(&g, 3, 10, 0x300u), "a fade past inertial");
+    CHECK(RefusedAtWord(&g, 3, 11, Bits(-1.0f)), "a negative duration");
+    CHECK(RefusedAtWord(&g, 3, 12, 0x7FC00000u), "a cooldown not finite");
+    CHECK(RefusedAtWord(&g, 3, 13, 1), "a first condition not in turn");
+    CHECK(RefusedAtWordOf(&g, 3, 23, 6, 23), "a condition of no kind");
+    CHECK(RefusedAtWordOf(&g, 3, 24, 1, 23), "a float compare on a trigger");
+    CHECK(RefusedAtWordOf(&g, 3, 25, maniGraphCompareEqual, 23), "a float compared for equality");
+    CHECK(RefusedAtWord(&g, 3, 27, 2), "a final flag past 1");
+    CHECK(RefusedAtWord(&g, 3, 28, 0), "a nearest machine where it does not listen");
+    CHECK(RefusedAtWord(&g, 3, 29, 1), "a list's first not in turn");
 }
 
 // A machine in a subgraph, its condition reading the outer graph's
@@ -651,7 +654,7 @@ static void TestSubgraph(void)
         {maniGraphConditionParameter, 0, maniGraphCompareGreater, 0, {{1.0f}}, NULL}};
     maniGraphTransitionSource t[1] = {Go(0, 1, 0, 0.5f, kFast, 1)};
     maniGraphNodeSource nodes[3] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
     maniGraphSource sub = {&s_skeleton, &inner, kSlots, NULL, nodes, 1,    CLIPS, 0,   3,
@@ -751,15 +754,17 @@ static void TestJson(void)
     t[0].entry = maniGraphEntryKeep;
     t[0].fade = maniGraphFadeSmoothstep;
     t[0].cooldown = 1.0f;
+    static const uint32_t kGait[1] = {3};
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 1, 6, 0, NULL}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 1, 6, 0, NULL, kGait}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip),
         ClipNode(3, 1.0f, maniGraphLoopClip)};
     maniGraphSource source = {&s_skeleton, s_parameters, kSlots, NULL, nodes, 4,    CLIPS, 0, 4, 0,
                               0,           NULL,         0,      0,    NULL,  NULL, NULL};
     CHECK(RoundTrip(&source), "written and read to the same bytes");
-    CHECK(strstr(s_text, "\"entry\": 1, \"chainLimit\": 6, \"transitions\": [{\"from\": 0, "
+    CHECK(strstr(s_text, "\"target\": \"gait\", \"entry\": 1, \"chainLimit\": 6, \"transitions\": "
+                         "[{\"from\": 0, "
                          "\"to\": 1, \"priority\": 2, \"interruption\": \"higher\", "
                          "\"entry\": \"keep\", \"fade\": \"smoothstep\", \"duration\": "
                          "0.5, \"cooldown\": 1, \"conditions\": [{\"parameter\": \"speed\", "
@@ -789,7 +794,7 @@ static void TestJson(void)
     CHECK(RefusedAlike(&source), "a fade past inertial");
     // A machine and a transition at their defaults: only what they need.
     maniGraphTransitionSource plain = Go(0, 1, 0, 0.0f, kJump, 1);
-    nodes[0].machine = (maniGraphMachineNodeSource){&plain, 1, 0, 0, 0, NULL};
+    nodes[0].machine = (maniGraphMachineNodeSource){&plain, 1, 0, 0, 0, NULL, NULL};
     CHECK(RoundTrip(&source) &&
               strstr(s_text, "\"inputs\": [1, 2, 3], \"transitions\": [{\"from\": 0, \"to\": 1, "
                              "\"conditions\": [{\"trigger\": \"jump\"}]}]},") != NULL,
@@ -812,12 +817,15 @@ static void TestJsonForms(void)
     CHECK(Read(kLeast).result == mani_success, "a transition of from and to alone");
     static const char kNone[] = HEAD TAIL;
     CHECK(Read(kNone).result == mani_success, "a machine of no transitions");
+    static const char kFloat[] = HEAD ", \"target\": \"speed\"" TAIL;
+    CHECK(Refused(Read(kFloat), maniBuildReasonNode, 0), "a target that is no int");
     static const struct
     {
         const char* text;
         uint32_t form;
         const char* marker;
-    } kRefusals[7] = {
+    } kRefusals[8] = {
+        {HEAD ", \"target\": \"place\"" TAIL, maniGraphFormName, "place\""},
         {HEAD ", \"transitions\": [{\"from\": \"all\", \"to\": 1}]" TAIL, maniGraphFormValue,
          "all\""},
         {HEAD ", \"transitions\": [{\"from\": 0, \"to\": \"any\"}]" TAIL, maniGraphFormValue,
@@ -834,7 +842,7 @@ static void TestJsonForms(void)
          maniGraphFormMember, "timeInState"},
         {HEAD ", \"transitions\": [{\"from\": 0, \"to\": 1, \"fade\": \"cubic\"}]" TAIL,
          maniGraphFormValue, "cubic"}};
-    for (int k = 0; k < 7; ++k)
+    for (int k = 0; k < 8; ++k)
     {
         maniBuildResult r = Read(kRefusals[k].text);
         const char* at = strstr(kRefusals[k].text, kRefusals[k].marker);

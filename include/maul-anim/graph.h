@@ -55,6 +55,9 @@ extern "C"
 #define MANI_MAX_GRAPH_TRANSITIONS 4096u
 #define MANI_MAX_GRAPH_CONDITIONS  16u
 #define MANI_MAX_GRAPH_CHAIN       16u
+// The most states of a machine with a target, whose file holds a byte for
+// each pair of them.
+#define MANI_MAX_GRAPH_TARGET_STATES 255u
 // The deepest subgraphs nest: a subgraph of the graph is at depth 1.
 #define MANI_MAX_GRAPH_DEPTH 16u
 // A transition's source when it leaves from any state.

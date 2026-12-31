@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MANI_GRAPH_FORMAT_VERSION 11u
+#define MANI_GRAPH_FORMAT_VERSION 12u
 #define MANI_GRAPH_SECTIONS       15u
 
 enum
@@ -121,8 +121,9 @@ enum
 
 // A state machine's data words: its entry state, chain limit, transition
 // count, the first word of its block in an instance's machine state, its
-// condition count and whether it listens (1 when a transition has a
-// phase, finished or event condition or a match entry, else 0); then per
+// condition count, whether it listens (1 when a transition has a
+// phase, finished or event condition or a match entry, else 0) and its
+// target's int parameter (MANI_NO_PARAMETER for none); then per
 // transition, in priority order (the source's order among equals), its
 // from (a state or MANI_GRAPH_ANY_STATE), to, priority, flags
 // (interruption, entry << 4, fade << 8), duration and cooldown
@@ -134,22 +135,28 @@ enum
 // and its clip list's first word (counted from the lists' first) and
 // count; then the lists, each the clip nodes beneath a state in node
 // order. A machine that does not listen lists nothing and has no nearest.
-#define MANI_GRAPH_MACHINE_WORDS    6u
-#define MANI_GRAPH_TRANSITION_WORDS 8u
-#define MANI_GRAPH_CONDITION_WORDS  4u
-#define MANI_GRAPH_STATE_WORDS      4u
-#define MANI_GRAPH_NO_NODE          0xFFFFFFFFu
+// Last, with a target, a byte for each state and each state to reach (the
+// ways from state 0 first): the fewest transitions that lead there, or
+// MANI_GRAPH_NO_WAY; zeros fill the last word.
+#define MANI_GRAPH_MACHINE_WORDS     7u
+#define MANI_GRAPH_WAY_WORDS(states) (((states) * (states) + 3u) / 4u)
+#define MANI_GRAPH_NO_WAY            255u
+#define MANI_GRAPH_TRANSITION_WORDS  8u
+#define MANI_GRAPH_CONDITION_WORDS   4u
+#define MANI_GRAPH_STATE_WORDS       4u
+#define MANI_GRAPH_NO_NODE           0xFFFFFFFFu
 // A machine's block in an instance: its current state, the transition
 // running (MANI_GRAPH_NO_TRANSITION for none), the fade's elapsed seconds
 // (binary32), the seconds in the current state, then the record of the
 // update before (binary64, two words each, low first: the leading clip's
 // normalized position before and after its move, the whole loops it
 // wrapped, the loops it had moved since the state was entered before
-// this move) and whether the state finished; per state its weight and
+// this move) and whether the state finished, then whether the machine has
+// run since it was made or started over; per state its weight and
 // its weight when the fade began; per transition the seconds since it
 // fired (+inf before it has); a bit per condition (low bit first), an
 // event condition's set when its name was heard.
-#define MANI_GRAPH_BLOCK_WORDS   14u
+#define MANI_GRAPH_BLOCK_WORDS   15u
 #define MANI_GRAPH_NO_TRANSITION 0xFFFFFFFFu
 #define MANI_GRAPH_BLOCK_SIZE(states, transitions, conditions)                                     \
     (MANI_GRAPH_BLOCK_WORDS + 2u * (states) + (transitions) + ((conditions) + 31u) / 32u)

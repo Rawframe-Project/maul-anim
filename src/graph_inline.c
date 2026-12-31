@@ -181,6 +181,7 @@ MANI_NODISCARD static bool Count(const maniGraphSource* source, uint32_t depth, 
         t->inputs += node->inputCount;
         t->weights += WeightCount(node);
         t->queries += QueryCount(node);
+        t->queries += node->kind == maniGraphNodeMachine && node->machine.target != NULL ? 1u : 0u;
         t->effectors += EffectorCount(node);
         t->feet += FootCount(node);
         t->modifiers += ModifierCount(node);
@@ -466,6 +467,12 @@ static maniGraphScalar Scalar(const Scope* s, maniGraphScalar v)
 // root reads them.
 static void RemapMachine(const Scope* s, Flat* f, maniGraphNodeSource* node)
 {
+    if (node->kind == maniGraphNodeMachine && node->machine.target != NULL)
+    {
+        uint32_t* target = f->queries + f->queryCount++;
+        *target = Resolve(s, *node->machine.target);
+        node->machine.target = target;
+    }
     if (!MachineCopied(node))
     {
         return;

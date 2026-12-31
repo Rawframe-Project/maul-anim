@@ -7,7 +7,8 @@
 // nine); 16 clips of 10 s at 30 samples a second, every bone turning but
 // the fingers, which hold, and the hips walking ahead (root motion), at
 // full precision and compressed with the default options; a graph
-// blending two compressed clips by a parameter; a motion database of
+// blending two compressed clips by a parameter, and one that is a state
+// machine of eight states of them; a motion database of
 // every clip's frames; spring chains on the hair and the tail against
 // spheres on the head, chest and hips; a skin of every bone with 20,000
 // vertices of four influences; and 32 morph targets of 2,000 vertices
@@ -48,6 +49,8 @@ typedef struct BenchScenes
     uint32_t mix;
     void* scratch;
     size_t scratchSize;
+    // The instance of a graph that is a state machine.
+    maniGraphInstance* machine;
     maniMotionDatabase database;
     // Queries near the database's frames, their features raw.
     float* queryFeatures;

@@ -38,7 +38,7 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `mask`, and the `mask` of a `oneShot` or `turnLimit` | `chains`: none; `defaultWeight`: 0; a chain's `subtree`: false |
 | `seek` | `time`: 0 |
 | `blendSpace1D`, `blendSpaceTriangles`, `blendSpaceBands` | the position's `y`: 0; `period`: 0; `triangles`: a Delaunay triangulation; `polar`: false |
-| `machine` | `entry`, `chainLimit`: 0; `transitions`, `finals`: none |
+| `machine` | `entry`, `chainLimit`: 0; `transitions`, `finals`, `target`: none |
 | Transition | `priority`: 0; `interruption`: `"none"`; `entry`: `"restart"`; `fade`: `"linear"`; `duration`, `cooldown`: 0; `conditions`: none |
 | `oneShot` | `fadeOutTrigger`, `abort`: none; `curve`: `"linear"`; `fadeIn`, `fadeOut`: 0; `mask`: the whole body |
 | `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `stopTime` 0.1, `glideTime` 0.3, `maxSpeed` 0 (no limit; [set it](#not-obvious)) |
@@ -120,6 +120,25 @@ Every begin gets its end, whatever becomes of the clip. When its node loses its 
 - In a sync group only the leader lists its events, unless the group has `allEvents`. When another member takes the lead, the events of the old leader end and those the new one stands in begin.
 - A transition's condition on an event is met when the playhead passes the event's start, as for a moment.
 
+## A machine's target
+
+Game logic often knows the state a character should be in: aiming, crouched, on a ladder. Conditions that lead there from every other state, and the parameters that drive them, are then a second copy of that logic. A machine's `target` names an int parameter instead, and the program sets it to the state, by its place among the machine's inputs, or to -1 for none.
+
+```json
+{"kind": "machine", "inputs": [1, 2, 3], "target": "stance", "transitions":
+ [{"from": 0, "to": 1, "duration": 0.2}, {"from": 1, "to": 2, "duration": 0.3, "conditions": [{"finished": true}]},
+  {"from": 2, "to": 0, "duration": 0.2}]}
+```
+
+While the target names a state, the machine goes there by the fewest transitions, each with its fade, and stays. From state 0 with target 2 it raises the weapon (state 1), waits for that clip to finish, and aims.
+
+- The target stands for what the program would have said: the parameter, trigger and event conditions on the way count as met. A trigger that is set is used up on the way. A phase, a finished clip and a time in the state are still waited for, as are cooldowns and a fade that may not be interrupted.
+- When several transitions lead closer, the first by priority whose conditions hold is taken.
+- The shortest way is taken even where a condition on it can no longer come, such as `finished` on a clip that repeats, and the machine then waits there though a longer way is open.
+- Where no way leads to the target from the state the machine is in, the machine moves by its conditions, as without a target.
+- A machine that starts, or is started over, begins in its target when a way leads there from its entry, without playing the way.
+- Give the parameter the default -1, or the machine goes to state 0. A machine with a target has at most 255 states (`MANI_MAX_GRAPH_TARGET_STATES`).
+
 ## Curves
 
 Clips carry float tracks besides bones: a face's expression weights, a material's or a light's value, any field a program animates. A curves plan (`maniPlanGraphCurves`) names the tracks a program wants, finds each in every clip the binding binds once, and `maniGraphInstance_EvaluateCurves` gives their values as the graph mixes its clips: a blend, blend space or machine by the weights its pose takes, a one-shot by its fade, an additive node adding its layers' values at their weights, a mask taking its inside input's, a select its chosen input's. A clip without a track of a name gives 0 for it. The evaluation reads what the last update left and changes nothing, so it may run before or after the pose's, or on another thread between updates. Feed them to a morph job (`maniMorphTargets_ComputeTargetWeights`, `maniApplyMorphTargets`) or to the fields they name.
@@ -132,7 +151,7 @@ Clips carry float tracks besides bones: a face's expression weights, a material'
 | blend, mask, additive | mixes its inputs by weights, per-bone weights, or as additive layers |
 | select, time scale, seek | picks an input by a parameter, scales time below it, jumps playheads on a trigger |
 | blend space (1D, triangles, bands) | weighs its inputs by a position among points: a speed, a direction, a 2D stick |
-| machine | states with transitions on conditions (parameters, triggers, time in state, a clip's phase, end or event) and cross-fades |
+| machine | states with transitions on conditions (parameters, triggers, time in state, a clip's phase, end or event) and cross-fades, or sent to a state by [its target](#a-machines-target) |
 | one-shot | plays a shot (an attack, an emote) over a base, fading in and out |
 | inertialize | eases jumps from inertial transitions and matching (inertialization or dead blending; dead blending carries on the speed bones had, so [set its `maxSpeed`](#not-obvious)) |
 | match, learned | motion matching from a database, or a learned model ([Motion matching](motion-matching.md)) |

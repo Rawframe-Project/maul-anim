@@ -66,7 +66,7 @@ static maniGraphSource Source(maniGraphNodeSource* nodes)
                                      .oneShot = {3, MANI_NO_PARAMETER, MANI_NO_PARAMETER,
                                                  maniGraphFadeLinear, 0.1f, 0.1f, NULL}};
     nodes[2] = (maniGraphNodeSource){maniGraphNodeMachine, 2, kStates,
-                                     .machine = {kTransitions, 2, 0, 0, 0, NULL}};
+                                     .machine = {kTransitions, 2, 0, 0, 0, NULL, NULL}};
     nodes[3] = ClipNode(1, 1.0f, maniGraphLoopRepeat);
     nodes[4] = (maniGraphNodeSource){maniGraphNodeSelect, 2, kChoice, .select = {2}};
     nodes[5] = (maniGraphNodeSource){maniGraphNodeBlend, 2, kPair, .blend = {kWeights, 0}};
@@ -110,12 +110,15 @@ static const maniClip* const* Clips(void)
     return clips;
 }
 
-static void TestChangedWords(void)
+static void TestChangedWords(bool target)
 {
+    static const uint32_t kChoiceParameter[1] = {2};
     maniGraphNodeSource nodes[10];
     size_t size = 0;
     uint8_t* block = NULL;
-    uint8_t* file = Built(Source(nodes), &size, &block);
+    maniGraphSource source = Source(nodes);
+    nodes[2].machine.target = target ? kChoiceParameter : NULL;
+    uint8_t* file = Built(source, &size, &block);
     maniGraph g;
     CHECK(maniOpenGraph(file, size, &g).result == mani_success, "opened");
     maniGraphAssets assets = {&s_skeleton, Clips(), NULL, NULL, NULL, CLIPS, 0,
@@ -319,7 +322,7 @@ static void TestChain(void)
     static maniGraphParameterSource go;
     go = Parameter("go", maniGraphParameterBool, Int(0));
     maniGraphNodeSource nodes[3] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {kBoth, 2, 0, 1, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {kBoth, 2, 0, 1, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
     maniGraphSource source = {.parameters = &go,
@@ -558,7 +561,8 @@ int main(void)
               maniInitPose(&s_skeleton, s_poseMemory[1], sizeof s_poseMemory[1], &s_out) ==
                   mani_success,
           "poses");
-    TestChangedWords();
+    TestChangedWords(false);
+    TestChangedWords(true);
     TestFound();
     TestUpdated();
     TestChain();

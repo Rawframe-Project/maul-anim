@@ -105,7 +105,7 @@ static maniGraphInstance* Three(const maniGraphTransitionSource* t, uint32_t cou
 {
     static const uint32_t kStates[3] = {1, 2, 3};
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, count, entry, 0, 0, NULL}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, count, entry, 0, 0, NULL, NULL}},
         ClipNode(0, speed, maniGraphLoopRepeat),
         ClipNode(4, speed, maniGraphLoopClamp),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
@@ -229,7 +229,7 @@ static void TestLeading(void)
     maniGraphConditionSource c[1] = {Finished()};
     maniGraphTransitionSource t[1] = {Go(0, 1, 0, 0.0f, c, 1)};
     maniGraphNodeSource nodes[5] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         {maniGraphNodeBlend, 2, kBlend, .blend = {kWeights, 0}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(4, 1.0f, maniGraphLoopClamp),
@@ -274,7 +274,7 @@ static maniGraphInstance* Shared(const maniGraphTransitionSource* t, maniGraph* 
     static const uint32_t kBlend[2] = {2, 3};
     static const maniGraphScalar kWeights[2] = {{0, 0.0f}, {MANI_NO_PARAMETER, 1.0f}};
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         {maniGraphNodeBlend, 2, kBlend, .blend = {kWeights, 0}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
@@ -341,8 +341,8 @@ static void TestNested(void)
     maniGraphTransitionSource inner[1] = {Go(0, 1, 0, 0.5f, jump, 1)};
     maniGraphTransitionSource outer[1] = {Go(0, 1, 0, 0.0f, done, 1)};
     maniGraphNodeSource nodes[5] = {
-        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 1, 0, 0, 0, NULL}},
-        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 1, kFinals}},
+        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 1, 0, 0, 0, NULL, NULL}},
+        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 1, kFinals, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(3, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
@@ -367,9 +367,9 @@ static void TestUnreached(void)
     maniGraphTransitionSource outer[1] = {Go(0, 1, 0, 0.0f, fast, 1)};
     maniGraphTransitionSource inner[1] = {Go(0, 1, 0, 0.0f, jump, 1)};
     maniGraphNodeSource nodes[5] = {
-        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(1, 1.0f, maniGraphLoopRepeat),
-        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(3, 1.0f, maniGraphLoopRepeat)};
     maniGraph g;
@@ -399,9 +399,9 @@ static void TestFinishKept(void)
     outer[1].entry = maniGraphEntryKeep;
     maniGraphTransitionSource inner[1] = {Go(0, 1, 0, 0.0f, done, 2)};
     maniGraphNodeSource nodes[5] = {
-        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 2, 1, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kOuter, .machine = {outer, 2, 1, 0, 0, NULL, NULL}},
         ClipNode(1, 1.0f, maniGraphLoopRepeat),
-        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kInner, .machine = {inner, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(4, 1.0f, maniGraphLoopClamp),
         ClipNode(0, 1.0f, maniGraphLoopRepeat)};
     maniGraph g;
@@ -452,7 +452,7 @@ static maniBuildResult Built(const maniGraphTransitionSource* t, const uint32_t*
 {
     static const uint32_t kStates[3] = {1, 2, 3};
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, 1, 0, 0, finalCount, finals}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, 1, 0, 0, finalCount, finals, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(4, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
@@ -502,8 +502,8 @@ static void TestRefusals(void)
 }
 
 // The machine of Shared: its words checked on open. Words: header 0 to
-// 5, the transition 6, the condition 14, the states 18 and 22 (final,
-// nearest, first, count), the lists 26 (walk, run) and 28 (run).
+// 6, the transition 7, the condition 15, the states 19 and 23 (final,
+// nearest, first, count), the lists 27 (walk, run) and 29 (run).
 static void TestOpenRefusals(void)
 {
     maniGraphConditionSource c[1] = {Event("right")};
@@ -511,16 +511,16 @@ static void TestOpenRefusals(void)
     maniGraph g;
     (void)Shared(t, &g);
     uint64_t at = 0;
-    CHECK(Crafted(&g, 3, 15, 0, &at).result == mani_success, "an event's hash is any");
+    CHECK(Crafted(&g, 3, 16, 0, &at).result == mani_success, "an event's hash is any");
     CHECK(RefusedAtWord(&g, 3, 5, 0), "not listening with an event condition");
-    CHECK(RefusedAtWordOf(&g, 3, 13, 0, 4), "conditions not adding up to the count");
-    CHECK(RefusedAtWordOf(&g, 3, 17, 1, 14), "an event condition's value not 0");
-    CHECK(RefusedAtWord(&g, 3, 19, 2), "a nearest machine of another kind");
-    CHECK(RefusedAtWord(&g, 3, 19, 3), "the machine as its own nearest");
-    CHECK(RefusedAtWord(&g, 3, 24, 1), "a list's first not in turn");
-    CHECK(RefusedAtWord(&g, 3, 26, 2), "a list naming a blend");
-    CHECK(RefusedAtWord(&g, 3, 27, 0), "a list out of node order");
-    CHECK(RefusedAtWord(&g, 3, 28, 3), "a list naming a node not before it");
+    CHECK(RefusedAtWordOf(&g, 3, 14, 0, 4), "conditions not adding up to the count");
+    CHECK(RefusedAtWordOf(&g, 3, 18, 1, 15), "an event condition's value not 0");
+    CHECK(RefusedAtWord(&g, 3, 20, 2), "a nearest machine of another kind");
+    CHECK(RefusedAtWord(&g, 3, 20, 3), "the machine as its own nearest");
+    CHECK(RefusedAtWord(&g, 3, 25, 1), "a list's first not in turn");
+    CHECK(RefusedAtWord(&g, 3, 27, 2), "a list naming a blend");
+    CHECK(RefusedAtWord(&g, 3, 28, 0), "a list out of node order");
+    CHECK(RefusedAtWord(&g, 3, 29, 3), "a list naming a node not before it");
 }
 
 static uint8_t s_built[16384];
@@ -567,7 +567,7 @@ static void TestJson(void)
     maniGraphTransitionSource t[2] = {Go(0, 1, 0, 0.25f, kEnd, 3), Go(1, 2, 1, 0.0f, kEnd + 1, 1)};
     t[0].entry = maniGraphEntryMatch;
     maniGraphNodeSource nodes[4] = {
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 2, kFinals}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 2, kFinals, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(4, 1.0f, maniGraphLoopClamp),
         ClipNode(1, 1.0f, maniGraphLoopClip)};

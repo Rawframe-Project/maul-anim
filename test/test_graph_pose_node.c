@@ -208,7 +208,8 @@ static void TestWayBack(void)
     maniVec3 walkEnd = Hips(walk, 0.6f);
     maniGraphNodeSource nodes[4] = {
         PoseNode(1), ClipNode(0, 1.0f, maniGraphLoopRepeat),
-        (maniGraphNodeSource){maniGraphNodeMachine, 2, kStates, .machine = {kUp, 1, 0, 0, 0, NULL}},
+        (maniGraphNodeSource){maniGraphNodeMachine, 2, kStates,
+                              .machine = {kUp, 1, 0, 0, 0, NULL, NULL}},
         (maniGraphNodeSource){
             maniGraphNodeInertialize, 1, kMachine,
             .inertialize = {MANI_NO_PARAMETER, 0, LITERAL(0.0f), 0.0f, 0.0f, 0.0f}}};
@@ -287,7 +288,7 @@ static void TestBuildRefusals(void)
     static const maniGraphTransitionSource kTransition[1] = {
         {0, 1, 0, 0, 0, 0, 0.1f, 0.0f, kCondition, 1}};
     nodes[2] = (maniGraphNodeSource){maniGraphNodeMachine, 2, kPair,
-                                     .machine = {kTransition, 1, 0, 0, 0, NULL}};
+                                     .machine = {kTransition, 1, 0, 0, 0, NULL, NULL}};
     CHECK(Built(PoseSource(nodes, 3)).result == mani_errorInvalid,
           "a condition reading a pose parameter");
     static maniGraphParameterSource inner[1];

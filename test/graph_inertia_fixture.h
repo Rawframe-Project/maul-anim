@@ -60,7 +60,7 @@ static inline maniGraphInstance* Eased(maniGraphNodeSource node, uint32_t from, 
     Parameters();
     maniGraphNodeSource nodes[4] = {
         node,
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(from, speed, maniGraphLoopRepeat),
         ClipNode(to, 1.0f, maniGraphLoopRepeat)};
     return Make(

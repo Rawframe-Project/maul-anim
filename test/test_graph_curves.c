@@ -410,7 +410,7 @@ static void TestMachine(void)
                                                       maniGraphEntryRestart, maniGraphFadeLinear,
                                                       1.0f, 0.0f, NULL, 0}};
     maniGraphNodeSource nodes[3] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {kGo, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {kGo, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0),
         ClipNode(1)};
     maniGraphInstance* instance = Make(nodes, 3, 0);
