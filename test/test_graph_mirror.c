@@ -15,6 +15,7 @@
 #include "container.h"
 #include "graph_file.h"
 #include "graph_instance.h"
+#include "graph_scratch.h"
 #include "test_harness.h"
 
 #include "maul-anim/base.h"
@@ -263,11 +264,16 @@ static bool Bound(const maniGraph* g, maniGraphInstance** instance)
 {
     maniGraphAssets assets = Assets(&s_map);
     maniGraphBinding* binding = NULL;
-    return maniBindGraph(g, &assets, s_bindingMemory, sizeof s_bindingMemory, &binding, NULL) ==
-               mani_success &&
-           maniGraphBinding_GetScratchSize(binding) <= sizeof s_scratch &&
-           maniInitGraphInstance(binding, s_instanceMemory, sizeof s_instanceMemory, instance) ==
-               mani_success;
+    bool ok = maniBindGraph(g, &assets, s_bindingMemory, sizeof s_bindingMemory, &binding, NULL) ==
+                  mani_success &&
+              maniGraphBinding_GetScratchSize(binding) <= sizeof s_scratch &&
+              maniInitGraphInstance(binding, s_instanceMemory, sizeof s_instanceMemory, instance) ==
+                  mani_success;
+    if (ok)
+    {
+        TestScratchApart(g, binding, &s_skeleton);
+    }
+    return ok;
 }
 
 static double QuatDot(maniQuat a, maniQuat b)

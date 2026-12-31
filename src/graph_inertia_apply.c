@@ -127,21 +127,37 @@ static Channel Rotation(maniQuat last, maniQuat before, maniQuat input, float dt
     return Settle(axis, x0, twist, dt, duration);
 }
 
+bool maniGraphInertiaOutputs(const uint32_t* block, const maniGraphInertia* node, uint32_t b,
+                             maniGraphTrs* last, maniGraphTrs* before)
+{
+    maniGraphTrs newer =
+        maniGraphTrsHeld(block, maniGraphInertiaHistory(block, node->bones, true), b);
+    maniGraphTrs older =
+        maniGraphTrsHeld(block, maniGraphInertiaHistory(block, node->bones, false), b);
+    *last = maniGraphTrsNone(newer) ? older : newer;
+    *before = maniGraphTrsNone(newer) || maniGraphTrsNone(older) ? *last : older;
+    return !maniGraphTrsNone(*last);
+}
+
+// A bone this evaluation does not compute, or without an output, has no
+// offset: joining before the easing ends, it takes its input.
 static void Capture(uint32_t* block, const maniGraphInertia* node, float* locals, bool moving,
                     float dt, float duration)
 {
-    uint32_t lastAt = maniGraphInertiaHistory(block, node->bones, true);
-    uint32_t beforeAt = maniGraphInertiaHistory(block, node->bones, false);
+    uint32_t k = 0;
     for (uint32_t b = 0; b < node->bones; ++b)
     {
-        if (!maniGraphInertiaEvaluates(node, b))
+        uint32_t capture = maniGraphInertiaCapture(node, b);
+        maniGraphTrs last;
+        maniGraphTrs before;
+        if (!maniGraphInertiaTakes(node, b, &k) ||
+            !maniGraphInertiaOutputs(block, node, b, &last, &before))
         {
+            memset(block + capture, 0, 4 * (size_t)MANI_GRAPH_INERTIA_CAPTURE_WORDS(node->method));
             continue;
         }
         maniGraphTrs in = maniGraphTrsRead(maniPoseSlot(locals, b));
-        maniGraphTrs last = maniGraphTrsHeld(block, lastAt, b);
-        maniGraphTrs before = moving ? maniGraphTrsHeld(block, beforeAt, b) : last;
-        uint32_t capture = maniGraphInertiaCapture(node, b);
+        before = moving ? before : last;
         Store(block, capture, Vector(last.t, before.t, in.t, dt, duration));
         Store(block, capture + 6, Rotation(last.r, before.r, in.r, dt, duration));
         Store(block, capture + 12, Vector(last.s, before.s, in.s, dt, duration));
@@ -155,12 +171,9 @@ static maniVec3 Ease(maniVec3 input, Channel c, float t)
 
 static void Apply(const uint32_t* block, const maniGraphInertia* node, float* locals, float t)
 {
-    for (uint32_t b = 0; b < node->bones; ++b)
+    for (uint32_t k = 0; k < maniGraphInertiaBones(node); ++k)
     {
-        if (!maniGraphInertiaEvaluates(node, b))
-        {
-            continue;
-        }
+        uint32_t b = maniGraphInertiaBone(node, k);
         uint32_t capture = maniGraphInertiaCapture(node, b);
         float* slot = maniPoseSlot(locals, b);
         maniGraphTrs x = maniGraphTrsRead(slot);
@@ -173,10 +186,41 @@ static void Apply(const uint32_t* block, const maniGraphInertia* node, float* lo
     }
 }
 
+// The histories for an evaluation that computes some bones, or is not its
+// update's first. A bone it leaves out has no last output from then on and
+// its newest one before it, however many evaluations leave it out. One it
+// takes back has no output before, as the one held is of no known age.
+static void Leave(uint32_t* block, const maniGraphInertia* node, bool again)
+{
+    static const maniGraphTrs kNone = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0, 0, 0}};
+    uint32_t lastAt = maniGraphInertiaHistory(block, node->bones, true);
+    uint32_t beforeAt = maniGraphInertiaHistory(block, node->bones, false);
+    uint32_t k = 0;
+    for (uint32_t b = 0; b < node->bones; ++b)
+    {
+        bool takes = maniGraphInertiaTakes(node, b, &k);
+        maniGraphTrs last = maniGraphTrsHeld(block, lastAt, b);
+        if (takes && again && maniGraphTrsNone(last))
+        {
+            maniGraphTrsHold(block, beforeAt, b, kNone);
+        }
+        else if (!takes && !again)
+        {
+            // Swapped: before is the last output, or none when the
+            // evaluation before left the bone out too.
+            if (maniGraphTrsNone(maniGraphTrsHeld(block, beforeAt, b)))
+            {
+                maniGraphTrsHold(block, beforeAt, b, last);
+            }
+            maniGraphTrsHold(block, lastAt, b, kNone);
+        }
+    }
+}
+
 // The output kept: over the last within one update (a second
 // evaluation), else over the one before, the last becoming the one
 // before.
-static void Remember(uint32_t* block, const maniGraphInertia* node, const float* locals)
+static void Remember(uint32_t* block, const maniGraphInertia* node, float* locals)
 {
     uint32_t flags = block[maniGraphInertiaFlags];
     uint32_t serial = block[maniGraphInertiaSerial];
@@ -189,16 +233,19 @@ static void Remember(uint32_t* block, const maniGraphInertia* node, const float*
     }
     flags ^= again ? 0u : (uint32_t)maniGraphInertiaLastSecond;
     block[maniGraphInertiaFlags] = flags | maniGraphInertiaLastKept;
-    // A group's components, kept a group at a time.
-    size_t group = (size_t)MANI_POSE_GROUP_BONES * MANI_POSE_COMPONENTS;
-    uint32_t* history = block + maniGraphInertiaHistory(block, node->bones, true);
-    for (uint32_t b = 0; b < node->bones; b += MANI_POSE_GROUP_BONES)
+    if (again || node->list != NULL)
     {
-        if (maniGraphInertiaEvaluates(node, b))
-        {
-            size_t at = (size_t)b * MANI_POSE_COMPONENTS;
-            memcpy(history + at, locals + at, 4 * group);
-        }
+        Leave(block, node, again);
+    }
+    uint32_t at = maniGraphInertiaHistory(block, node->bones, true);
+    if (node->list == NULL)
+    {
+        memcpy(block + at, locals, 4 * (size_t)MANI_GRAPH_INERTIA_HISTORY(node->bones));
+    }
+    for (uint32_t k = 0; node->list != NULL && k < node->listed; ++k)
+    {
+        uint32_t b = node->list[k];
+        maniGraphTrsHold(block, at, b, maniGraphTrsRead(maniPoseSlot(locals, b)));
     }
     block[maniGraphInertiaLastSerial] = serial;
     block[maniGraphInertiaLastStep] = block[maniGraphInertiaStep];

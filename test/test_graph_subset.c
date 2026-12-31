@@ -13,6 +13,7 @@
 #include "graph_file.h"
 #include "graph_inertia.h"
 #include "graph_instance.h"
+#include "graph_scratch.h"
 #include "graph_subset.h"
 #include "test_harness.h"
 
@@ -214,6 +215,10 @@ static bool Open(const char* text)
         ok = maniInitGraphInstance(s_bound, s_instances[i], sizeof s_instances[i], &s_live[i]) ==
                  mani_success &&
              maniInitPose(&s_skeleton, s_poses[i], sizeof s_poses[i], &s_pose[i]) == mani_success;
+    }
+    if (ok)
+    {
+        TestScratchApart(&s_graph, s_bound, &s_skeleton);
     }
     return ok;
 }
@@ -665,6 +670,212 @@ static void TestRefusals(void)
           "a plan of another binding");
 }
 
+// A drawn number below n.
+static uint32_t Drawn(uint32_t* seed, uint32_t n)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return (*seed >> 16) % n;
+}
+
+// Within a hundred-thousandth, a rotation up to its quaternion's sign.
+static bool Close(maniTransform a, maniTransform b)
+{
+    const float x[10] = {a.translation.x, a.translation.y, a.translation.z, a.scale.x,
+                         a.scale.y,       a.scale.z,       a.rotation.x,    a.rotation.y,
+                         a.rotation.z,    a.rotation.w};
+    const float y[10] = {b.translation.x, b.translation.y, b.translation.z, b.scale.x,
+                         b.scale.y,       b.scale.z,       b.rotation.x,    b.rotation.y,
+                         b.rotation.z,    b.rotation.w};
+    double dot = 0.0;
+    for (int k = 6; k < 10; ++k)
+    {
+        dot += (double)x[k] * (double)y[k];
+    }
+    double most = 0.0;
+    for (int k = 0; k < 10; ++k)
+    {
+        double sign = k >= 6 && dot < 0.0 ? -1.0 : 1.0;
+        most = fmax(most, fabs((double)x[k] - sign * (double)y[k]));
+    }
+    return most <= 1e-5;
+}
+
+// Whether a bone that stood still when a jump took it is where its easing
+// has it at the fraction u of the duration, its translation computed in
+// binary64: inertialization's offset at the jump times the quintic of no
+// speed, dead blending's last output blended into the input by a
+// smoothstep.
+static bool Eased(int method, double u, maniTransform got, maniTransform input, maniTransform last,
+                  maniTransform atJump)
+{
+    const float g[3] = {got.translation.x, got.translation.y, got.translation.z};
+    const float in[3] = {input.translation.x, input.translation.y, input.translation.z};
+    const float l[3] = {last.translation.x, last.translation.y, last.translation.z};
+    const float j[3] = {atJump.translation.x, atJump.translation.y, atJump.translation.z};
+    double left = method == 0 ? 1.0 - u * u * u * (10.0 - 15.0 * u + 6.0 * u * u)
+                              : 1.0 - u * u * (3.0 - 2.0 * u);
+    bool eased = true;
+    for (int k = 0; k < 3; ++k)
+    {
+        double from = method == 0 ? (double)l[k] - (double)j[k] : (double)l[k] - (double)in[k];
+        eased = eased && fabs((double)in[k] + from * left - (double)g[k]) <= 1e-5;
+    }
+    return eased;
+}
+
+// Plans that grow and shrink under an inertialization, against an instance
+// evaluated whole and the input sampled alone. In an update of no time
+// that jumps, a planned bone stands where it was last given, however many
+// updates ago, and one never given is its input. A bone given in the two
+// updates before a jump goes on bit for bit as in the whole instance until
+// the next jump; one the jump's evaluation left out is its input when it
+// joins, and so is every bone once the easing is over. Every other bone a
+// jump takes starts from its last output without speed, unless it was
+// given in the two updates before.
+static void TestPlansDrawn(int method)
+{
+    enum
+    {
+        kUpdates = 400,
+        kInput = 0,
+        kWhole = 1,
+        kApart = 2
+    };
+    uint32_t seed = 7u + (uint32_t)method;
+    static maniTransform shown[kBones];
+    static maniTransform clip[kBones];
+    bool given[kBones] = {false};
+    // By update, the last first: given at all, by the update's first
+    // evaluation, and the same as the whole instance's.
+    bool any[kBones][2] = {{false}};
+    bool first[kBones] = {false};
+    bool same[kBones][2] = {{false}};
+    int mode[kBones] = {kInput};
+    // At the last jump: whether the bone has no speed, its last output and
+    // its input.
+    bool still[kBones] = {false};
+    static maniTransform from[kBones];
+    static maniTransform atJump[kBones];
+    float elapsed = 1.0f;
+    int32_t pick = 0;
+    static _Alignas(64) uint8_t inputMemory[8192];
+    maniPose* input = NULL;
+    CHECK(maniInitPose(&s_skeleton, inputMemory, sizeof inputMemory, &input) == mani_success,
+          "a pose");
+    for (uint32_t u = 0; u < kUpdates; ++u)
+    {
+        bool jump = u > 0 && Drawn(&seed, 5) == 0;
+        float delta = jump ? 0.0f : 0.05f;
+        elapsed = jump ? 0.0f : elapsed + delta;
+        if (jump)
+        {
+            pick = 1 - pick;
+            Set(0, maniGraphParameterInt, pick);
+            Set(1, maniGraphParameterTrigger, 1);
+        }
+        bool ok = true;
+        for (int i = 0; i < 2; ++i)
+        {
+            uint32_t events = 0;
+            maniRootMove move;
+            ok = ok && maniGraphInstance_Update(s_live[i], delta, NULL, 0, &events, &move) ==
+                           mani_success;
+        }
+        ok = ok && maniGraphInstance_Evaluate(s_live[0], s_scratch, sizeof s_scratch, s_pose[0]) ==
+                       mani_success;
+        // The input: the clip that plays, at the playhead inspection gives.
+        for (uint32_t p = 0; p < maniGraph_GetNodeCount(&s_graph); ++p)
+        {
+            maniGraphNodeView view;
+            ok = ok && maniGraphInstance_InspectNode(s_live[0], p, &view) == mani_success;
+            if (ok && view.kind == maniGraphNodeClip && view.weight > 0.0f)
+            {
+                ok = maniClip_Sample(&s_clips[pick], &s_skeleton, (float)view.time, input) ==
+                     mani_success;
+            }
+        }
+        bool now[kBones] = {false};
+        bool nowFirst[kBones] = {false};
+        // Now and then a second plan in the same update, not where it
+        // jumps: the update's first evaluation takes the jump.
+        uint32_t evaluations = !jump && Drawn(&seed, 4) == 0 ? 2 : 1;
+        for (uint32_t e = 0; e < evaluations; ++e)
+        {
+            // Up to three bones, in order.
+            uint32_t listed[3];
+            uint32_t count = 0;
+            for (uint32_t b = Drawn(&seed, kBones); b < kBones && count < 3;
+                 b += 1 + Drawn(&seed, kBones))
+            {
+                listed[count++] = b;
+            }
+            maniGraphSubset* plan = Plan(listed, count);
+            memset(s_subsetScratch, (int)Drawn(&seed, 256), sizeof s_subsetScratch);
+            ok = ok && maniGraphInstance_EvaluateSubset(s_live[1], plan, s_subsetScratch,
+                                                        sizeof s_subsetScratch,
+                                                        s_pose[1]) == mani_success;
+            uint32_t n = 0;
+            const uint32_t* planned = maniGraphSubset_GetBones(plan, &n);
+            for (uint32_t k = 0; k < n; ++k)
+            {
+                now[planned[k]] = true;
+                nowFirst[planned[k]] = nowFirst[planned[k]] || e == 0;
+            }
+        }
+        CHECK(ok, "updated and evaluated");
+        for (uint32_t b = 0; b < kBones; ++b)
+        {
+            clip[b] = maniPose_GetLocal(input, b);
+            maniTransform got = maniPose_GetLocal(s_pose[1], b);
+            maniTransform whole = maniPose_GetLocal(s_pose[0], b);
+            if (jump)
+            {
+                bool moving = first[b] && any[b][1] && same[b][0] && same[b][1];
+                mode[b] = !now[b] || !given[b] ? kInput : moving ? kWhole : kApart;
+                still[b] = !(first[b] && any[b][1]);
+                from[b] = shown[b];
+                atJump[b] = clip[b];
+                CHECK(!now[b] || !given[b] || Close(got, shown[b]),
+                      "a jump begins where the bone was last given");
+            }
+            CHECK(!now[b] || elapsed > 0.301f || mode[b] != kWhole || Same(got, whole),
+                  "a bone given before the jump goes on as in the whole instance");
+            CHECK(!now[b] || elapsed > 0.299f || mode[b] != kApart || !still[b] ||
+                      Eased(method, (double)elapsed / 0.3, got, clip[b], from[b], atJump[b]),
+                  "a bone back after an update without it starts without speed");
+            CHECK(!now[b] || (elapsed <= 0.301f && mode[b] != kInput) || Same(got, clip[b]),
+                  "a bone the jump did not take, or whose easing is over, is its input");
+            any[b][1] = any[b][0];
+            same[b][1] = same[b][0];
+            any[b][0] = now[b];
+            first[b] = nowFirst[b];
+            same[b][0] = now[b] && Same(got, whole);
+            shown[b] = now[b] ? got : shown[b];
+            given[b] = given[b] || now[b];
+        }
+    }
+}
+
+// An inertialization of either method over a choice of two clips.
+static void TestInertialize(void)
+{
+    static const char* const kNodes[2] = {
+        HEAD "\"nodes\": [{\"kind\": \"inertialize\", \"inputs\": [1], \"trigger\": "
+             "\"jump\", \"duration\": 0.3}, {\"kind\": \"select\", \"inputs\": [2, 3], "
+             "\"parameter\": \"pick\"}, {\"kind\": \"clip\", \"clip\": \"walk\"}, "
+             "{\"kind\": \"clip\", \"clip\": \"run\"}], \"output\": 0}",
+        HEAD "\"nodes\": [{\"kind\": \"inertialize\", \"inputs\": [1], \"trigger\": "
+             "\"jump\", \"duration\": 0.3, \"method\": \"deadBlending\"}, {\"kind\": "
+             "\"select\", \"inputs\": [2, 3], \"parameter\": \"pick\"}, {\"kind\": "
+             "\"clip\", \"clip\": \"walk\"}, {\"kind\": \"clip\", \"clip\": \"run\"}], "
+             "\"output\": 0}"};
+    for (int method = 0; method < 2; ++method)
+    {
+        CHECK(Open(kNodes[method]), "an inertialization");
+        TestPlansDrawn(method);
+    }
+}
+
 int main(void)
 {
     Rig();
@@ -674,6 +885,7 @@ int main(void)
     TestSprings();
     TestBody();
     TestFixedPoint();
+    TestInertialize();
     TestRefusals();
     return s_failures == 0 ? 0 : 1;
 }

@@ -13,6 +13,7 @@
 
 #include "graph_learned.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "learned_fixture.h"
 
 static maniLearnedModel s_learned;
@@ -91,6 +92,7 @@ static inline maniGraphInstance* MakeLearned(maniGraphSource source, maniGraph* 
                                     &instance) == mani_success,
           "a learned graph");
     maniDestroyBuilder(builder);
+    TestScratchApart(g, binding, &s_skeleton);
     return instance;
 }
 

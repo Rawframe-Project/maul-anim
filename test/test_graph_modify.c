@@ -23,6 +23,7 @@
 #include "container.h"
 #include "graph_file.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "test_harness.h"
 
 #include "maul-anim/base.h"
@@ -238,6 +239,7 @@ static maniGraphInstance* Instance(size_t size, maniGraph* g)
                                     &instance) == mani_success &&
               maniGraphInstance_SetPose(instance, kBody, s_input) == mani_success,
           "opened, bound and instanced");
+    TestScratchApart(g, s_binding, &s_skeleton);
     return instance;
 }
 

@@ -52,7 +52,8 @@ maniGraphInertia maniGraphInertiaOf(const maniGraph* g, uint32_t data)
                               FloatOf(Word(g, data + maniGraphInertiaStopTime)),
                               FloatOf(Word(g, data + maniGraphInertiaGlideTime)),
                               FloatOf(Word(g, data + maniGraphInertiaMaxSpeed)),
-                              NULL};
+                              NULL,
+                              0};
 }
 
 // Past which a position's speed no longer keeps the pose a number.

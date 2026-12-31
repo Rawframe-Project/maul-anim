@@ -22,6 +22,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 // A capture's words after the bone's history: the last output, its
 // speeds, the seconds each lasts.
@@ -94,19 +95,20 @@ void maniGraphDeadCapture(uint32_t* block, const maniGraphInertia* node, float* 
 {
     // 1 / dt, or 0 for no speed.
     float rate = moving && dt > 0.0f ? 1.0f / dt : 0.0f;
-    uint32_t lastAt = maniGraphInertiaHistory(block, node->bones, true);
-    uint32_t beforeAt = maniGraphInertiaHistory(block, node->bones, false);
+    uint32_t k = 0;
     for (uint32_t b = 0; b < node->bones; ++b)
     {
-        if (!maniGraphInertiaEvaluates(node, b))
+        uint32_t capture = maniGraphInertiaCapture(node, b);
+        maniGraphTrs x;
+        // With no speed the rate zeroes every difference from it.
+        maniGraphTrs p;
+        if (!maniGraphInertiaTakes(node, b, &k) || !maniGraphInertiaOutputs(block, node, b, &x, &p))
         {
+            // None: joining before the easing ends, it takes its input.
+            memset(block + capture, 0, 4 * (size_t)MANI_GRAPH_INERTIA_CAPTURE_WORDS(node->method));
             continue;
         }
         maniGraphTrs in = maniGraphTrsRead(maniPoseSlot(locals, b));
-        maniGraphTrs x = maniGraphTrsHeld(block, lastAt, b);
-        // With no speed the rate zeroes every difference from it.
-        maniGraphTrs p = maniGraphTrsHeld(block, beforeAt, b);
-        uint32_t capture = maniGraphInertiaCapture(node, b);
         maniGraphTrsKeep(block, capture + Origin, x);
         maniVec3 moved = maniVec3Scale(maniVec3Sub(x.t, p.t), rate);
         Channel(block, capture, node, Motion(moved, maniGraphMostLength(node)),
@@ -161,16 +163,17 @@ void maniGraphDeadApply(const uint32_t* block, const maniGraphInertia* node, flo
                         float duration)
 {
     float w = maniSampleCarryShare(t, duration);
-    for (uint32_t b = 0; b < node->bones; ++b)
+    for (uint32_t k = 0; k < maniGraphInertiaBones(node); ++k)
     {
-        if (!maniGraphInertiaEvaluates(node, b))
-        {
-            continue;
-        }
+        uint32_t b = maniGraphInertiaBone(node, k);
         uint32_t capture = maniGraphInertiaCapture(node, b);
         float* slot = maniPoseSlot(locals, b);
         maniGraphTrs in = maniGraphTrsRead(slot);
         maniGraphTrs x = maniGraphTrsKept(block, capture + Origin);
+        if (maniGraphTrsNone(x))
+        {
+            continue;
+        }
         maniVec3 s = Carried(block, capture + 6, t);
         x.t = maniVec3Add(x.t, Carried(block, capture, t));
         x.r = maniQuatMul(maniQuatFromRotationVector(Carried(block, capture + 3, t)), x.r);

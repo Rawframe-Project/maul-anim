@@ -15,6 +15,7 @@
 #include "graph_inertia.h"
 #include "graph_match.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "graph_space_fixture.h"
 
 #include "maul-anim/match.h"
@@ -133,6 +134,7 @@ static inline maniGraphInstance* MakeMatch(maniGraphSource source, maniGraph* g)
                                     &instance) == mani_success,
           "a matching graph");
     maniDestroyBuilder(builder);
+    TestScratchApart(g, binding, &s_skeleton);
     return instance;
 }
 

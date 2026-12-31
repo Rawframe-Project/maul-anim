@@ -102,6 +102,10 @@ static inline void ChangedCalls(ChangedRun* c, const maniGraphBinding* binding,
         maniPlanGraphSubset(binding, kPlanned, 1, planMemory, sizeof planMemory, &plan) ==
             mani_success)
     {
+        // Another byte in the scratch each time: none reaches the state.
+        static int s_fill;
+        s_fill = (s_fill + 85) & 0xFF;
+        memset(scratch, s_fill, maniGraphBinding_GetScratchSize(binding));
         (void)maniGraphInstance_EvaluateSubset(instance, plan, scratch, sizeof scratch, c->spare);
     }
     for (uint32_t p = 0; p < maniGraph_GetNodeCount(g); ++p)

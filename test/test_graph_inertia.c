@@ -250,7 +250,7 @@ static _Alignas(32) uint8_t s_inputMemory[4096];
 static void Captures(maniGraphTrs last, maniGraphTrs before, maniTransform input, maniPose* in,
                      float dt)
 {
-    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL, 0};
     maniGraphResetInertia(s_block, &node);
     for (uint32_t b = 0; b < 3; ++b)
     {
@@ -317,7 +317,7 @@ static void TestShortStep(void)
     static const float kSteps[4] = {1e-45f, 1e-39f, 1e-30f, 1e-4f};
     maniGraphTrs last = {{1.0f, 0, 0}, AboutZ(0.4f), {2.0f, 2.0f, 2.0f}};
     maniGraphTrs before = {{3.0f, 0, 0}, AboutZ(0.5f), {2.1f, 2.1f, 2.1f}};
-    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL};
+    maniGraphInertia node = {3, maniGraphInertialization, 0.0f, 0.0f, 0.0f, NULL, 0};
     for (int k = 0; k < 4; ++k)
     {
         Captures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, in, kSteps[k]);

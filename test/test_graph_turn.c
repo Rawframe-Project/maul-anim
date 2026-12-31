@@ -30,6 +30,7 @@
 #include "graph_fixture.h"
 #include "graph_instance.h"
 #include "graph_padding.h"
+#include "graph_scratch.h"
 #include "graph_turn.h"
 #include "vecmath.h"
 
@@ -117,13 +118,18 @@ static bool Instanced(const maniGraphSource* source, Made* m)
         clips[c] = &s_clips[c];
     }
     maniGraphAssets assets = {.skeleton = &s_skeleton, .clips = clips, .clipCount = CLIPS};
-    return Build(source, m).result == mani_success &&
-           maniOpenGraph(m->file, m->size, &m->graph).result == mani_success &&
-           maniBindGraph(&m->graph, &assets, m->binding, sizeof m->binding, &m->bound, NULL) ==
-               mani_success &&
-           maniInitGraphInstance(m->bound, m->instance, sizeof m->instance, &m->live) ==
-               mani_success &&
-           maniGraphBinding_GetScratchSize(m->bound) <= sizeof s_scratch;
+    bool ok = Build(source, m).result == mani_success &&
+              maniOpenGraph(m->file, m->size, &m->graph).result == mani_success &&
+              maniBindGraph(&m->graph, &assets, m->binding, sizeof m->binding, &m->bound, NULL) ==
+                  mani_success &&
+              maniInitGraphInstance(m->bound, m->instance, sizeof m->instance, &m->live) ==
+                  mani_success &&
+              maniGraphBinding_GetScratchSize(m->bound) <= sizeof s_scratch;
+    if (ok)
+    {
+        TestScratchApart(&m->graph, m->bound, &s_skeleton);
+    }
+    return ok;
 }
 
 static maniPose* PoseAt(int k)

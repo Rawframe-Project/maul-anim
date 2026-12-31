@@ -22,6 +22,7 @@
 #include "container.h"
 #include "graph_file.h"
 #include "graph_fixture.h"
+#include "graph_scratch.h"
 
 #include "maul-anim/build.h"
 #include "maul-anim/ik.h"
@@ -659,6 +660,7 @@ static void TestCraftedChain(void)
               maniInitGraphInstance(binding, s_instanceMemory, sizeof s_instanceMemory,
                                     &instance) == mani_success,
           "opened and bound");
+    TestScratchApart(&g, binding, &s_skeleton);
     Update(instance, 0.3f);
     Evaluate(instance);
     CHECK(Matches(true), "the input passed");
