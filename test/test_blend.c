@@ -940,7 +940,7 @@ static maniTransform EdgeTransform(void)
     float v[MANI_POSE_COMPONENTS];
     maniTransform t = RandomTransform();
     memcpy(v, &t, sizeof v);
-    for (int c = 0; c < MANI_POSE_COMPONENTS; ++c)
+    for (uint32_t c = 0; c < MANI_POSE_COMPONENTS; ++c)
     {
         v[c] = Edge(v[c]);
     }
@@ -989,7 +989,7 @@ static void TestAdditiveLanes(void)
             maniTransform got = maniPose_GetLocal(s_out, b);
             memcpy(a, &want[b], sizeof a);
             memcpy(g, &got, sizeof g);
-            for (int c = 0; c < MANI_POSE_COMPONENTS; ++c)
+            for (uint32_t c = 0; c < MANI_POSE_COMPONENTS; ++c)
             {
                 same = same &&
                        (memcmp(&a[c], &g[c], sizeof a[c]) == 0 || (isnan(a[c]) && isnan(g[c])));
