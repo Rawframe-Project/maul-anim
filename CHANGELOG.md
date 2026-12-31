@@ -5,6 +5,91 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.13.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.12.0...v0.13.0) (2027-01-01)
+
+### Fixed
+
+- Easing after an evaluation of some bones only
+  (`maniGraphInstance_EvaluateSubset`) on a graph with an inertialize
+  node. A bone left out of a plan now starts the next jump from where it
+  was last evaluated, without speed; before, it could start from an older
+  output, from scale 0 when it had never been evaluated, or from what
+  stood in the scratch. A state saved from such an instance no longer
+  depends on the scratch, which could also make it one that
+  `maniGraphInstance_Restore` refuses. **Changes results:** jumps after a
+  change of plan start elsewhere than in 0.12.0, and states of such
+  instances hold other values, so renew hashes pinned on them. Instances
+  that are only evaluated whole keep every bit
+  ([#372](https://github.com/Rawframe-Project/maul-anim/pull/372)).
+- A clip cursor starts over when it meets a clip with another number of
+  animated float tracks at the same address and with the same identity.
+  Only a crafted file can have both. This guards the new layout of the
+  cursor below; no release had the fault
+  ([#369](https://github.com/Rawframe-Project/maul-anim/pull/369)).
+
+### Changed
+
+- **Breaking:** a WebAssembly build uses the fixed 128-bit vectors by
+  default, with the same bits in every result. It needs Chrome 91,
+  Firefox 89, Safari 16.4 or Node 16.4; an older engine refuses the
+  whole module. To run there, build with `-DMAUL_ANIM_SIMD=scalar`, and
+  choose the module before loading it. `maniGetSimdBackend` answers
+  `simd128`. Under Node 22 on one x86-64 machine a graph's frame of two
+  compressed clips on 64 bones takes 2.7 microseconds instead of 6.8. A
+  search of a motion database takes 5% longer
+  ([#368](https://github.com/Rawframe-Project/maul-anim/pull/368)).
+- **Breaking:** on the web a full clip cursor takes more memory than
+  before, since it holds its samples as the other vector builds do:
+  5,936 bytes instead of 1,544 for a clip of 64 bones. A graph instance
+  holds one for each clip node. Ask `maniClip_GetCursorSize` and
+  `maniGraphBinding_GetInstanceSize` again. A cursor given
+  `maniClip_GetCursorCompactSize` bytes stays as small as it was
+  ([#368](https://github.com/Rawframe-Project/maul-anim/pull/368)).
+- Playing and blending are faster, with the same bits in every result.
+  Nanoseconds against 0.12.0, measured side by side with GCC 14 on an
+  AMD EPYC 9V74 (AVX2) and an Arm Neoverse N2:
+
+  | 64 bones | x86-64 | arm64 |
+  |---|---:|---:|
+  | A graph's frame of two compressed clips, blended | 2,528 to 1,825 | 3,322 to 2,348 |
+  | A compressed clip played forward by a cursor | 797 to 494 | 1,048 to 645 |
+  | Two additive layers onto a pose | 1,496 to 512 | 2,094 to 948 |
+  | The skinning palette | 438 to 301 | 855 to 316 |
+
+  The cursor and the additive layers gain nothing in a build without
+  AVX2, NEON or WebAssembly's vectors. Not every processor gains the
+  same: on an EPYC 9V45 with GCC 14 the last of these changes to the
+  graph saved instructions but no time
+  ([#357](https://github.com/Rawframe-Project/maul-anim/pull/357),
+  [#359](https://github.com/Rawframe-Project/maul-anim/pull/359),
+  [#360](https://github.com/Rawframe-Project/maul-anim/pull/360),
+  [#362](https://github.com/Rawframe-Project/maul-anim/pull/362),
+  [#375](https://github.com/Rawframe-Project/maul-anim/pull/375)).
+- Skinning on the processor, morph targets and the chain solvers are
+  faster, with the same bits in every result. Microseconds on the same
+  two machines:
+
+  | | x86-64 | arm64 |
+  |---|---:|---:|
+  | Linear skinning, 20,000 vertices | 917 to 329 | 831 to 397 |
+  | Dual quaternion skinning, 20,000 vertices | 1,543 to 678 | 1,497 to 664 |
+  | 32 morph targets, 20,000 vertices | 432 to 266 | 377 to 328 |
+  | A CCD chain | 16.6 to 12.0 | 33.9 to 16.8 |
+  | A FABRIK chain | 17.4 to 12.5 | 36.2 to 17.6 |
+
+  The gain in morph targets depends on the processor: on an Intel Xeon
+  6975P-C it was 8%. Skinning pays with code: with AVX2 its part grows
+  from 13,141 to 17,577 bytes at `-O2`, and from 15,901 to 30,057 at
+  `-O3`
+  ([#355](https://github.com/Rawframe-Project/maul-anim/pull/355)).
+- On AVX2 and NEON a full clip cursor takes a fifth less memory, 5,936
+  bytes instead of 7,432 for a clip of 64 bones, and a graph instance
+  with clips takes less too. Memory of the old size still works
+  ([#364](https://github.com/Rawframe-Project/maul-anim/pull/364)).
+- The getting-started page names the engines a web build needs and what
+  to do for older ones
+  ([#368](https://github.com/Rawframe-Project/maul-anim/pull/368)).
+
 ## [0.12.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.1...v0.12.0) (2026-12-27)
 
 ### Fixed
