@@ -879,8 +879,8 @@ static void DecodeBlock(Walker* w, Group* g, const uint8_t* ranges, uint32_t n, 
 #if defined(MANI_CLIP_LANES)
 // Decoded rows of a kind into its lanes' slots of a pose's groups; the
 // lanes past them.
-static const uint8_t* Placed(Group* g, const manif8* q, uint32_t kind, const uint8_t* lanes,
-                             uint32_t bones, float* groups)
+static MANI_NOINLINE const uint8_t* Placed(Group* g, const manif8* q, uint32_t kind,
+                                           const uint8_t* lanes, uint32_t bones, float* groups)
 {
     for (uint32_t i = 0; i < g->count; ++i, lanes += 2)
     {
