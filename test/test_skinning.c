@@ -5,7 +5,8 @@
 // reference (normals by the true inverse transpose) over random
 // influences and palettes with scale, shear and mirrors; vertices without
 // weight copied; ranges, strides and in-place runs giving the same bits;
-// refusals leaving the outputs; row palettes; the bits pinned.
+// a whole job and one job a vertex giving the same bits, by every
+// method; refusals leaving the outputs; row palettes; the bits pinned.
 
 #include "file_tag.h"
 #include "negative_kinds.h"
@@ -456,83 +457,6 @@ static void TestRangesAndPlaces(void)
         same = same && memcmp(&packedOut[3 * v], s_out[v].position, 12) == 0;
     }
     CHECK(same, "a packed stream gives the same bits");
-}
-
-// Every method over the whole range against the same job a vertex at a
-// time: a job of one vertex runs the scalar code, so the lanes give its
-// bits, at ordinary scales, at ones past what a squared length holds,
-// and with some palette matrices collapsed.
-static void TestLanesAgainstSingles(void)
-{
-    static const float kScales[5] = {1.0f, 0x1p-70f, 0x1p-40f, 0x1p40f, 0.0f};
-    static uint32_t offsets[kVertices + 1];
-    static uint32_t joints[kVertices * kJoints];
-    static float weights[kVertices * kJoints];
-    static float blend[kVertices];
-    static _Alignas(16) uint8_t file[65536];
-    uint32_t n = 0;
-    for (uint32_t v = 0; v < kVertices; ++v)
-    {
-        offsets[v] = n;
-        uint32_t count = v % 23 == 5 ? 0 : 1 + Next() % kJoints;
-        for (uint32_t i = 0; i < count; ++i)
-        {
-            joints[n] = (v + i) % kJoints;
-            weights[n++] = Uniform(0.01f, 1.0f);
-        }
-        // Runs of one method alone, then the three mixed.
-        uint32_t kind = v < 40 ? 0 : v < 80 ? 1 : v % 3;
-        blend[v] = kind == 0 ? 0.0f : kind == 1 ? 1.0f : Uniform(0.0f, 1.0f);
-    }
-    offsets[kVertices] = n;
-    maniInfluenceSource source = {&s_skin, offsets, joints, weights, blend, kVertices};
-    maniBuilder* builder = NewBuilder();
-    maniInfluences influences;
-    size_t size = 0;
-    CHECK(maniBuildInfluences(builder, &source).result == mani_success &&
-              maniBuilder_CopyBuilt(builder, file, sizeof file, &size) == mani_success &&
-              maniOpenInfluences(file, size, &influences).result == mani_success,
-          "influences");
-    maniDestroyBuilder(builder);
-    maniResult (*const kMethods[3])(const maniSkinJob*) = {maniSkinLinear, maniSkinDualQuaternion,
-                                                           maniSkinBlended};
-    for (int round = 0; round < 5; ++round)
-    {
-        RandomPalette();
-        RandomVertices();
-        for (uint32_t j = 0; j < kJoints; j += round == 4 ? 2 : 1)
-        {
-            for (int k = 0; k < 9; ++k)
-            {
-                s_palette[j].m[k] *= kScales[round];
-            }
-        }
-        // A collapsed matrix has no dual quaternion: linear alone.
-        int methods =
-            maniConvertPaletteToDualQuaternions(s_palette, kJoints, s_dual) == mani_success ? 3 : 1;
-        CHECK(round != 0 || methods == 3, "an ordinary palette converts");
-        for (int method = 0; method < methods; ++method)
-        {
-            memset(s_out, 0, sizeof s_out);
-            memset(s_other, 0, sizeof s_other);
-            maniSkinStream streams[4];
-            Streams(s_in, s_out, streams);
-            streams[3].kind = maniStreamDirection;
-            maniSkinJob whole = Job(0, kVertices, streams, 4);
-            whole.influences = &influences;
-            bool ran = kMethods[method](&whole) == mani_success;
-            for (uint32_t v = 0; v < kVertices; ++v)
-            {
-                Streams(&s_in[v], &s_other[v], streams);
-                streams[3].kind = maniStreamDirection;
-                maniSkinJob one = Job(v, 1, streams, 4);
-                one.influences = &influences;
-                ran = ran && kMethods[method](&one) == mani_success;
-            }
-            CHECK(ran && memcmp(s_out, s_other, sizeof s_out) == 0,
-                  "four at once give one at a time's bits");
-        }
-    }
 }
 
 // A palette collapsing every axis: directions and normals come out zero.
@@ -1500,6 +1424,156 @@ static void TestScenePinned(void)
     if (s_scene != PINNED_SCENE_HASH)
     {
         printf("scene hash 0x%016llx\n", (unsigned long long)s_scene);
+    }
+}
+
+typedef maniResult (*Method)(const maniSkinJob*);
+
+// The same floats bit for bit, but for NaNs, whose payloads and signs
+// are the processor's.
+static bool SameFloats(const void* a, const void* b, size_t size)
+{
+    for (size_t at = 0; at < size; at += sizeof(float))
+    {
+        float x = 0.0f;
+        float y = 0.0f;
+        memcpy(&x, (const char*)a + at, sizeof x);
+        memcpy(&y, (const char*)b + at, sizeof y);
+        if (memcmp(&x, &y, sizeof x) != 0 && !(isnan(x) && isnan(y)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether a job over count vertices from first gives the bits of one job
+// a vertex, which runs the scalar code. The streams end where their
+// memory does, so a read or a write past the last vertex is seen.
+static bool SameAsSingles(Method method, const maniInfluences* influences, uint32_t first,
+                          uint32_t count)
+{
+    size_t size = count * sizeof(Vertex);
+    Vertex* in = malloc(size);
+    Vertex* whole = malloc(size);
+    Vertex* singles = malloc(size);
+    bool same = in != NULL && whole != NULL && singles != NULL;
+    if (same)
+    {
+        memcpy(in, &s_in[first], size);
+        maniSkinStream streams[4];
+        Streams(in, whole, streams);
+        streams[3].kind = maniStreamDirection;
+        maniSkinJob job = Job(first, count, streams, 4);
+        job.influences = influences;
+        same = method(&job) == mani_success;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            Streams(&in[i], &singles[i], streams);
+            streams[3].kind = maniStreamDirection;
+            maniSkinJob one = Job(first + i, 1, streams, 4);
+            one.influences = influences;
+            same = method(&one) == mani_success && same;
+        }
+        same = same && SameFloats(whole, singles, size);
+    }
+    free(in);
+    free(whole);
+    free(singles);
+    return same;
+}
+
+// SameAsSingles over every vertex, and over ranges that start anywhere
+// and leave none to three vertices past the last four.
+static bool RangesAsSingles(Method method, const maniInfluences* influences)
+{
+    uint32_t vertices = maniInfluences_GetVertexCount(influences);
+    bool same = SameAsSingles(method, influences, 0, vertices);
+    for (uint32_t i = 1; i <= 11; ++i)
+    {
+        same = SameAsSingles(method, influences, i, vertices - 3 * i) && same;
+        same = SameAsSingles(method, influences, 5 * i, i) && same;
+    }
+    return same;
+}
+
+// Random vertices, some with components of either zero, infinite, NaN or
+// so small or large that a squared length leaves binary32's range.
+static void EdgeVertices(void)
+{
+    static const float kEdges[8] = {0.0f,     -0.0f, 0x1p-80f, -0x1p-140f,
+                                    -0x1p70f, 1e38f, INFINITY, NAN};
+    RandomVertices();
+    for (uint32_t v = 0; v < kVertices; v += 1 + Next() % 9)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            float edge = kEdges[Next() % 8];
+            s_in[v].position[k] = Next() % 2 == 0 ? edge : s_in[v].position[k];
+            s_in[v].normal[k] = Next() % 2 == 0 ? edge : s_in[v].normal[k];
+            s_in[v].tangent[k] = edge;
+            s_in[v].extra[k] = -0.0f;
+        }
+        s_in[v].tangent[3] = -0.0f;
+    }
+}
+
+// Every method over ranges against the same vertices one at a time, so
+// the lanes give the scalar code's bits: at ordinary scales, at ones past
+// what a squared length holds, and with some palette matrices collapsed.
+static void TestLanesAgainstSingles(void)
+{
+    static const float kScales[5] = {1.0f, 0x1p-70f, 0x1p-40f, 0x1p40f, 0.0f};
+    static uint32_t offsets[kVertices + 1];
+    static uint32_t joints[kVertices * kJoints];
+    static float weights[kVertices * kJoints];
+    static float blend[kVertices];
+    static _Alignas(16) uint8_t file[65536];
+    uint32_t n = 0;
+    for (uint32_t v = 0; v < kVertices; ++v)
+    {
+        offsets[v] = n;
+        uint32_t count = v % 23 == 5 ? 0 : 1 + Next() % kJoints;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            joints[n] = (v + i) % kJoints;
+            weights[n++] = Uniform(0.01f, 1.0f);
+        }
+        // Runs of one method alone, then the three mixed.
+        uint32_t kind = v < 40 ? 0 : v < 80 ? 1 : v % 3;
+        blend[v] = kind == 0 ? 0.0f : kind == 1 ? 1.0f : Uniform(0.0f, 1.0f);
+    }
+    offsets[kVertices] = n;
+    maniInfluenceSource source = {&s_skin, offsets, joints, weights, blend, kVertices};
+    maniBuilder* builder = NewBuilder();
+    maniInfluences influences;
+    size_t size = 0;
+    CHECK(maniBuildInfluences(builder, &source).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, file, sizeof file, &size) == mani_success &&
+              maniOpenInfluences(file, size, &influences).result == mani_success,
+          "influences");
+    maniDestroyBuilder(builder);
+    for (int round = 0; round < 5; ++round)
+    {
+        RandomPalette();
+        EdgeVertices();
+        for (uint32_t j = 0; j < kJoints; j += round == 4 ? 2 : 1)
+        {
+            for (int k = 0; k < 9; ++k)
+            {
+                s_palette[j].m[k] *= kScales[round];
+            }
+        }
+        CHECK(RangesAsSingles(maniSkinLinear, &influences), "linear: one at a time's bits");
+        // A collapsed matrix has no dual quaternion: linear alone.
+        if (maniConvertPaletteToDualQuaternions(s_palette, kJoints, s_dual) != mani_success)
+        {
+            CHECK(round != 0, "an ordinary palette converts");
+            continue;
+        }
+        CHECK(RangesAsSingles(maniSkinDualQuaternion, &influences), "dual: one at a time's bits");
+        CHECK(RangesAsSingles(maniSkinBlended, &influences), "blended: one at a time's bits");
+        CHECK(RangesAsSingles(maniSkinCenters, &s_centered), "centers: one at a time's bits");
     }
 }
 

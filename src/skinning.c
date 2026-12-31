@@ -546,16 +546,20 @@ static inline void DualLanes(const Source* v, uint32_t vertex, maniSkinMatrix4* 
     {
         SumDuals(v, vertex + lane, sums[lane]);
     }
-    manif4 parts[5][4];
-    for (int k = 0; k < 5; ++k)
+    manif4 real[4] = {sums[0][0], sums[1][0], sums[2][0], sums[3][0]};
+    manif4 dual[4] = {sums[0][1], sums[1][1], sums[2][1], sums[3][1]};
+    manif4 scale[3][4];
+    maniSkinTranspose(real);
+    maniSkinTranspose(dual);
+    for (int row = 0; row < 3; ++row)
     {
         for (int lane = 0; lane < 4; ++lane)
         {
-            parts[k][lane] = sums[lane][k];
+            scale[row][lane] = sums[lane][2 + row];
         }
-        maniSkinTranspose(parts[k]);
+        maniSkinTranspose(scale[row]);
     }
-    maniSkinDualMatrix4(parts[0], parts[1], &parts[2], out);
+    maniSkinDualMatrix4(real, dual, scale, out);
 }
 
 // VertexMatrix for four vertices; false for four with one without

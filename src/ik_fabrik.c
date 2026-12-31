@@ -6,9 +6,10 @@
 // the one below it (backward), then from the root turns each bone by
 // the shortest arc from its direction onto the one toward its joint's
 // backward place, limits it and recomposes its frame and the next
-// joints', so each stands where the turned bones put it (forward). Twist is kept,
-// as each turn is a shortest arc; a pole turns the whole chain about the
-// root-to-goal line first. Stops once the end lies within the tolerance.
+// joints', so each stands where the turned bones put it (forward). Twist
+// is kept, as each turn is a shortest arc; a pole turns the whole chain
+// about the root-to-goal line first. Stops once the end lies within the
+// tolerance.
 
 #include "maul-anim/ik.h"
 

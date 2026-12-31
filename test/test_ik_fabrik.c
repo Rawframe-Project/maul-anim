@@ -3,8 +3,9 @@
 //
 // FABRIK chains on a tail of five bones of 0.3 under a root:
 // goals within reach reached with every length kept; a chain with a
-// scaled bone between its ends reaching its goal, by CCD too; the joints' places
-// after 1, 2 and 8 iterations those of a FABRIK in double precision
+// scaled bone between its ends reaching its goal, by CCD too; the
+// joints' places after 1, 2 and 8 iterations those of a FABRIK in
+// double precision
 // written here from Aristidou and Lasenby's pseudocode; a goal out of
 // reach straightening the chain; a pole turning the bend toward itself
 // either way, the pole's turn coming before the first pass, a pole

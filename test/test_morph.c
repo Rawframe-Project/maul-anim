@@ -8,8 +8,9 @@
 // ufbx does, against a piecewise linear reference; the job against a
 // binary64 reference, ranges, in place and sparse against dense giving
 // the same bits, as do a job past a block's vertices and a group's
-// targets and jobs of one vertex each; every refusal of the builder, the opener and the job;
-// bytes changed after the open read and written only within bounds; the
+// targets and jobs of one vertex each; every refusal of the builder, the
+// opener and the job; bytes changed after the open read and written only
+// within bounds; the
 // bytes pinned. Run as test_morph --seed <file> it writes the sample
 // file for the fuzz corpus.
 
