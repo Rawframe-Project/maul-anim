@@ -8,8 +8,10 @@
 #include "additive.h"
 
 #include "blend_groups.h"
+#include "blend_lanes.h"
 #include "fpenv.h"
 #include "pose_memory.h"
+#include "simd.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -178,22 +180,13 @@ maniResult maniPose_AddLayers(maniPose* pose, const maniSkeleton* skeleton,
     return result;
 }
 
-// The public call's worker as well as the graph's.
-MANI_NOINLINE maniResult maniAddPosesIn(const maniSkeleton* skeleton, maniPose* pose,
-                                        const maniBlendLayer* layers, uint32_t count,
-                                        const uint8_t* groups)
+// The layers added to a group's bones, from first on, in the layers' order.
+#if defined(MANI_SIMD_SCALAR)
+static void AddGroup(const maniBlendLayer* layers, uint32_t count, uint32_t first, uint32_t lanes,
+                     float* locals)
 {
-    if (!AdditiveValid(skeleton, pose, layers, count))
+    for (uint32_t bone = first; bone < first + lanes; ++bone)
     {
-        return mani_errorInvalid;
-    }
-    float* locals = maniPoseLocals(pose);
-    for (uint32_t bone = 0; bone < skeleton->boneCount; ++bone)
-    {
-        if (groups != NULL && groups[bone / MANI_POSE_GROUP_BONES] == 0)
-        {
-            continue;
-        }
         maniTransform t = Read(locals, bone);
         for (uint32_t i = 0; i < count; ++i)
         {
@@ -207,6 +200,53 @@ MANI_NOINLINE maniResult maniAddPosesIn(const maniSkeleton* skeleton, maniPose* 
             maniAddTransform(&t, &d, w);
         }
         Write(locals, bone, &t);
+    }
+}
+#else
+static void AddGroup(const maniBlendLayer* layers, uint32_t count, uint32_t first, uint32_t lanes,
+                     float* locals)
+{
+    size_t at = (size_t)first * MANI_POSE_COMPONENTS;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const maniBlendLayer* l = &layers[i];
+        if (l->weight == 0.0f)
+        {
+            continue;
+        }
+        const float* boneWeights = l->boneWeights != NULL ? l->boneWeights + first : NULL;
+        // A last group's padding at weight 0, which leaves it as it is.
+        float w[LANES] = {0.0f};
+        if (lanes == LANES)
+        {
+            maniBlendLanesWeights(l->weight, boneWeights, w);
+        }
+        for (uint32_t k = 0; lanes < LANES && k < lanes; ++k)
+        {
+            w[k] = boneWeights != NULL ? l->weight * boneWeights[k] : l->weight;
+        }
+        maniBlendLanesAddDifference(locals + at, maniPoseLocalsRead(l->pose) + at, w);
+    }
+}
+#endif
+
+// The public call's worker as well as the graph's.
+MANI_NOINLINE maniResult maniAddPosesIn(const maniSkeleton* skeleton, maniPose* pose,
+                                        const maniBlendLayer* layers, uint32_t count,
+                                        const uint8_t* groups)
+{
+    if (!AdditiveValid(skeleton, pose, layers, count))
+    {
+        return mani_errorInvalid;
+    }
+    float* locals = maniPoseLocals(pose);
+    uint32_t bones = skeleton->boneCount;
+    for (uint32_t first = 0; first < bones; first += LANES)
+    {
+        if (groups == NULL || groups[first / LANES] != 0)
+        {
+            AddGroup(layers, count, first, bones - first < LANES ? bones - first : LANES, locals);
+        }
     }
     maniPoseMarkStale(pose);
     return mani_success;

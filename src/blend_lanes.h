@@ -243,6 +243,64 @@ static inline void maniBlendLanesNormalize(float* group)
     maniF8Store(group + 6 * lanes, maniF8Select(ok, maniF8Mul(w, inverse), one));
 }
 
+// maniAddTransform on a group: the differences d at their weights onto o,
+// a lane of weight 0 left as it is.
+static inline void maniBlendLanesAddDifference(float* restrict o, const float* restrict d,
+                                               const float* restrict weights)
+{
+    const unsigned lanes = MANI_POSE_GROUP_BONES;
+    manif8 w = maniF8Load(weights);
+    manif8 still = maniF8EQ(w, maniF8Zero());
+    manif8 one = maniF8Set1(1.0f);
+    for (unsigned c = 0; c < 3; ++c)
+    {
+        manif8 t = maniF8Load(o + c * lanes);
+        manif8 moved = maniF8Add(t, maniF8Mul(maniF8Load(d + c * lanes), w));
+        maniF8Store(o + c * lanes, maniF8Select(still, t, moved));
+        manif8 s = maniF8Load(o + (7 + c) * lanes);
+        manif8 grown = maniF8Sub(maniF8Load(d + (7 + c) * lanes), one);
+        manif8 scaled = maniF8Mul(s, maniF8Add(one, maniF8Mul(w, grown)));
+        maniF8Store(o + (7 + c) * lanes, maniF8Select(still, s, scaled));
+    }
+    // The turn at its weight, normalized in a group of its own.
+    float turn[MANI_POSE_COMPONENTS * MANI_POSE_GROUP_BONES];
+    manif8 dw = maniF8Load(d + 6 * lanes);
+    manif8 sign = maniF8Select(maniF8LT(dw, maniF8Zero()), maniF8Set1(-1.0f), one);
+    for (unsigned c = 3; c < 6; ++c)
+    {
+        maniF8Store(turn + c * lanes, maniF8Mul(maniF8Mul(sign, maniF8Load(d + c * lanes)), w));
+    }
+    maniF8Store(turn + 6 * lanes,
+                maniF8Add(maniF8Mul(maniF8Sub(maniF8Mul(sign, dw), one), w), one));
+    maniBlendLanesNormalize(turn);
+    manif8 a[4];
+    manif8 b[4];
+    for (unsigned c = 0; c < 4; ++c)
+    {
+        a[c] = maniF8Load(o + (3 + c) * lanes);
+        b[c] = maniF8Load(turn + (3 + c) * lanes);
+    }
+    // maniQuatMul(a, b), each component's products in its order.
+    manif8 q[4] = {
+        maniF8Sub(maniF8Add(maniF8Add(maniF8Mul(a[3], b[0]), maniF8Mul(a[0], b[3])),
+                            maniF8Mul(a[1], b[2])),
+                  maniF8Mul(a[2], b[1])),
+        maniF8Add(maniF8Add(maniF8Sub(maniF8Mul(a[3], b[1]), maniF8Mul(a[0], b[2])),
+                            maniF8Mul(a[1], b[3])),
+                  maniF8Mul(a[2], b[0])),
+        maniF8Add(maniF8Sub(maniF8Add(maniF8Mul(a[3], b[2]), maniF8Mul(a[0], b[1])),
+                            maniF8Mul(a[1], b[0])),
+                  maniF8Mul(a[2], b[3])),
+        maniF8Sub(maniF8Sub(maniF8Sub(maniF8Mul(a[3], b[3]), maniF8Mul(a[0], b[0])),
+                            maniF8Mul(a[1], b[1])),
+                  maniF8Mul(a[2], b[2])),
+    };
+    for (unsigned c = 0; c < 4; ++c)
+    {
+        maniF8Store(o + (3 + c) * lanes, maniF8Select(still, a[c], q[c]));
+    }
+}
+
 #endif
 
 #endif // MAUL_ANIM_SRC_BLEND_LANES_H

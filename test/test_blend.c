@@ -3,8 +3,10 @@
 //
 // Blending and masks: random blends against a binary64
 // reference of the same rule, the rest's fill, kinds, refusals with the
-// output unchanged, masks from chains, and the bits pinned.
+// output unchanged, additive layers against the same sums a bone at a
+// time, masks from chains, and the bits pinned.
 
+#include "additive.h"
 #include "pose_memory.h"
 #include "test_harness.h"
 
@@ -925,6 +927,78 @@ static void TestPinned(void)
     }
 }
 
+// A component from the edges: zeros of both signs, numbers whose squares
+// leave binary32's range, infinities and NaN; or an ordinary one.
+static float Edge(float ordinary)
+{
+    static const float kEdges[8] = {0.0f, -0.0f, 1.0f, -1.0f, 0x1p-80f, 3e19f, INFINITY, NAN};
+    return Uniform(0.0f, 1.0f) < 0.2f ? kEdges[(int)Uniform(0.0f, 7.99f)] : ordinary;
+}
+
+static maniTransform EdgeTransform(void)
+{
+    float v[MANI_POSE_COMPONENTS];
+    maniTransform t = RandomTransform();
+    memcpy(v, &t, sizeof v);
+    for (uint32_t c = 0; c < MANI_POSE_COMPONENTS; ++c)
+    {
+        v[c] = Edge(v[c]);
+    }
+    memcpy(&t, v, sizeof t);
+    return t;
+}
+
+// Layers added to a pose against maniAddTransform, bone by bone: the same
+// bits (NaN for NaN), with weights of 0 leaving a bone as it was.
+static void TestAdditiveLanes(void)
+{
+    bool same = true;
+    for (int round = 0; round < 500; ++round)
+    {
+        float boneWeights[kBones];
+        maniTransform want[kBones];
+        for (uint32_t b = 0; b < kBones; ++b)
+        {
+            float w = Uniform(-0.3f, 1.3f);
+            boneWeights[b] = w < 0.0f ? 0.0f : (w > 1.0f ? 1.0f : w);
+            want[b] = EdgeTransform();
+            maniPose_SetLocal(s_out, b, want[b]);
+            maniPose_SetLocal(s_layer[0], b, EdgeTransform());
+            maniPose_SetLocal(s_layer[1], b, EdgeTransform());
+        }
+        maniPoseSetKind(s_out, false);
+        maniPoseSetKind(s_layer[0], true);
+        maniPoseSetKind(s_layer[1], true);
+        maniBlendLayer layers[3] = {{s_layer[0], Uniform(0.0f, 1.0f), NULL},
+                                    {s_layer[1], round % 5 == 0 ? 0.0f : 1.0f, NULL},
+                                    {s_layer[1], Uniform(0.0f, 1.0f), boneWeights}};
+        CHECK(maniPose_AddLayers(s_out, &s_skeleton, layers, 3) == mani_success, "adds");
+        for (uint32_t b = 0; b < kBones; ++b)
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                float w = i == 2 ? layers[i].weight * boneWeights[b] : layers[i].weight;
+                maniTransform d = maniPose_GetLocal(layers[i].pose, b);
+                if (w != 0.0f)
+                {
+                    maniAddTransform(&want[b], &d, w);
+                }
+            }
+            float a[MANI_POSE_COMPONENTS];
+            float g[MANI_POSE_COMPONENTS];
+            maniTransform got = maniPose_GetLocal(s_out, b);
+            memcpy(a, &want[b], sizeof a);
+            memcpy(g, &got, sizeof g);
+            for (uint32_t c = 0; c < MANI_POSE_COMPONENTS; ++c)
+            {
+                same = same &&
+                       (memcmp(&a[c], &g[c], sizeof a[c]) == 0 || (isnan(a[c]) && isnan(g[c])));
+            }
+        }
+    }
+    CHECK(same, "a group's lanes add as a bone does");
+}
+
 int main(void)
 {
     BuildSkeleton();
@@ -936,6 +1010,7 @@ int main(void)
     TestRefusals();
     TestMask();
     TestAdditive();
+    TestAdditiveLanes();
     TestRoundTrip();
     TestAdditiveHemisphere();
     TestAdditiveRefusals();
