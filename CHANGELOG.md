@@ -5,6 +5,34 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.13.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.12.0...v0.13.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **build:** a WebAssembly build now needs an engine with 128-bit vectors: Chrome 91, Firefox 89, Safari 16.4 or Node 16.4. An older engine refuses the whole module. Build with `-DMAUL_ANIM_SIMD=scalar` to run there. A full clip cursor, and with it a graph instance, takes more memory on the web than before, as on the other vector backends: ask `maniClip_GetCursorSize` again, or give a cursor `maniClip_GetCursorCompactSize` bytes to keep the old size.
+
+### Added
+
+* **build:** use WebAssembly's 128-bit vectors by default ([#368](https://github.com/Rawframe-Project/maul-anim/issues/368)) ([799e24f](https://github.com/Rawframe-Project/maul-anim/commit/799e24f2606ff2eef046bfc40b584a8416357216))
+
+
+### Fixed
+
+* **clip:** rebind a cursor where a clip's float tracks differ ([#369](https://github.com/Rawframe-Project/maul-anim/issues/369)) ([1a72341](https://github.com/Rawframe-Project/maul-anim/commit/1a723414f14e97d76c2f9c729004a73f3f36b26b))
+* **graph:** keep the scratch out of a subset's inertialization ([#372](https://github.com/Rawframe-Project/maul-anim/issues/372)) ([5c446b2](https://github.com/Rawframe-Project/maul-anim/commit/5c446b291869000d27da80051f03e1d2763884d4))
+
+
+### Changed
+
+* **blend:** add layers eight bones at a time ([#360](https://github.com/Rawframe-Project/maul-anim/issues/360)) ([a7a54d3](https://github.com/Rawframe-Project/maul-anim/commit/a7a54d3b47c34143b8fc7061698bf049716f4bc9))
+* **clip:** decode a cursor's samples straight into its groups ([#362](https://github.com/Rawframe-Project/maul-anim/issues/362)) ([5397d24](https://github.com/Rawframe-Project/maul-anim/commit/5397d24007949404612c21440def8dbffbe0dd68))
+* **clip:** hold a cursor's bones once ([#364](https://github.com/Rawframe-Project/maul-anim/issues/364)) ([7524128](https://github.com/Rawframe-Project/maul-anim/commit/7524128f57cb758bc2d0a8e18ad88089f710bd7b))
+* **clip:** write a cursor's rests and constants once a clip ([#359](https://github.com/Rawframe-Project/maul-anim/issues/359)) ([269b104](https://github.com/Rawframe-Project/maul-anim/commit/269b1049096057f64e0698063654829eb034435b))
+* **graph:** check a clip's and a skeleton's view once a call ([#375](https://github.com/Rawframe-Project/maul-anim/issues/375)) ([1fe5794](https://github.com/Rawframe-Project/maul-anim/commit/1fe5794826d1eb6b252898b2190450480421cd78))
+* skin, morph and solve chains faster, with the same bits ([#355](https://github.com/Rawframe-Project/maul-anim/issues/355)) ([94ccdbd](https://github.com/Rawframe-Project/maul-anim/commit/94ccdbdee3ab6717796ba5271c0e70925dc9bc4b))
+* **skin:** compose the palette on four lanes ([#357](https://github.com/Rawframe-Project/maul-anim/issues/357)) ([5aab2a2](https://github.com/Rawframe-Project/maul-anim/commit/5aab2a27e468b5bac90e7e4f14fe9e0074bbdfbd))
+
 ## [0.12.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.11.1...v0.12.0) (2026-12-27)
 
 ### Fixed
