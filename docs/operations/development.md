@@ -111,7 +111,7 @@ A disagreement is a defect in the library, or a deviation decided and listed wit
 
 ## Benchmarks
 
-`bench/` times the calls a host makes every frame on fixed scenes built at its start (`bench/scenes.c`): a rig of 64 bones; 16 clips of 10 s at 30 samples a second, full and compressed; a graph blending two clips; a motion database of their 4,800 frames; spring chains on the hair and a tail; the IK solvers; a skin of 20,000 vertices of four influences; and 32 morph targets over the same mesh. Beside those calls it counts a frame of the graph against the same samples and blend made by hand (`graph.frame`, `graph.byhand`), building a mask, and opening the skeleton, a clip, a compressed clip and the motion database. It needs `MAUL_ANIM_OFFLINE`, as the scenes are built by the builders.
+`bench/` times the calls a host makes every frame on fixed scenes built at its start (`bench/scenes.c`): a rig of 64 bones; 16 clips of 10 s at 30 samples a second, full and compressed; a graph blending two clips and one that is a state machine of eight states; a motion database of their 4,800 frames; spring chains on the hair and a tail; the IK solvers; a skin of 20,000 vertices of four influences; and 32 morph targets over the same mesh. Beside those calls it counts a frame of the graph against the same samples and blend made by hand (`graph.frame`, `graph.byhand`), building a mask, and opening the skeleton, a clip, a compressed clip and the motion database. It needs `MAUL_ANIM_OFFLINE`, as the scenes are built by the builders.
 
 ```sh
 cmake --preset linux-clang-20 && cmake --build --preset linux-clang-20 --target maul-anim_bench

@@ -190,7 +190,7 @@ static void TestBrokenOff(void)
         node.inertialize.duration = LITERAL(0.0f);
         maniGraphNodeSource nodes[5] = {
             node,
-            {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL}},
+            {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL, NULL}},
             ClipNode(4, 1.0f, maniGraphLoopRepeat),
             ClipNode(8, 1.0f, maniGraphLoopRepeat),
             ClipNode(3, 1.0f, maniGraphLoopRepeat)};
@@ -322,7 +322,7 @@ static void TestSeek(void)
         {maniGraphNodeSeek, 1, kSeek, .seek = {1, {MANI_NO_PARAMETER, 0.0f}}},
         {maniGraphNodeInertialize, 1, kNode,
          .inertialize = {MANI_NO_PARAMETER, 0, {2, 0.0f}, 0.0f, 0.0f, 0.0f}},
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 2.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
     maniGraph g;
@@ -473,7 +473,7 @@ static void TestScaled(void)
         {maniGraphNodeTimeScale, 1, kScaled, .timeScale = {LITERAL(2.0f)}},
         {maniGraphNodeInertialize, 1, kNode,
          .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.5f}, 0.0f, 0.0f, 0.0f}},
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(3, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
     maniGraph g;
@@ -508,7 +508,7 @@ static void TestChain(void)
     Parameters();
     maniGraphNodeSource nodes[5] = {
         Node(MANI_NO_PARAMETER, (maniGraphScalar){MANI_NO_PARAMETER, 0.0f}),
-        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 3, kStates, .machine = {t, 2, 0, 0, 0, NULL, NULL}},
         ClipNode(3, 2.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat),
         ClipNode(0, 1.0f, maniGraphLoopRepeat)};
@@ -587,7 +587,7 @@ static void TestRefusals(void)
     t[1].from = 1;
     t[1].to = 0;
     maniGraphNodeSource nodes[3] = {
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 2, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 2, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopClip),
         ClipNode(1, 1.0f, maniGraphLoopClip)};
     CHECK(Refused(Built(nodes, 3), maniBuildReasonTransition, 1), "no node above");
@@ -603,7 +603,7 @@ static void TestRefusals(void)
         {maniGraphNodeBlend, 2, kBoth, .blend = {kHalves, 0}},
         {maniGraphNodeInertialize, 1, kNode,
          .inertialize = {MANI_NO_PARAMETER, 0, {MANI_NO_PARAMETER, 0.2f}, 0.0f, 0.0f, 0.0f}},
-        {maniGraphNodeMachine, 2, kMachine, .machine = {t, 2, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kMachine, .machine = {t, 2, 0, 0, 0, NULL, NULL}},
         nodes[1],
         nodes[2]};
     maniBuildResult r = Built(around, 5);
@@ -613,7 +613,7 @@ static void TestRefusals(void)
 
     maniGraphNodeSource under[4] = {
         Node(MANI_NO_PARAMETER, (maniGraphScalar){MANI_NO_PARAMETER, 0.2f}),
-        {maniGraphNodeMachine, 2, kUnder, .machine = {t, 2, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kUnder, .machine = {t, 2, 0, 0, 0, NULL, NULL}},
         nodes[1],
         nodes[2]};
     CHECK(Built(under, 4).result == mani_success, "beneath the node");
@@ -723,7 +723,7 @@ static void TestJson(void)
     Parameters();
     maniGraphNodeSource nodes[4] = {
         {maniGraphNodeInertialize, 1, kNode, .inertialize = {1, 0, {2, 0.0f}, 0.0f, 0.0f, 0.0f}},
-        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL}},
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
         ClipNode(0, 1.0f, maniGraphLoopRepeat),
         ClipNode(1, 1.0f, maniGraphLoopRepeat)};
     maniGraphSource source = {&s_skeleton, s_parameters, kSlots, NULL, nodes, 3,    CLIPS, 0, 4, 0,

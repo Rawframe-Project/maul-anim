@@ -137,6 +137,19 @@ static void GraphUpdate(BenchScenes* s, uint32_t n)
     }
 }
 
+// An update of a state machine that stays where it is.
+static void GraphMachine(BenchScenes* s, uint32_t n)
+{
+    maniGraphEvent events[8];
+    uint32_t count = 0;
+    maniRootMove move;
+    for (uint32_t i = 0; i < n; ++i)
+    {
+        Must(maniGraphInstance_Update(s->machine, STEP, events, 8, &count, &move),
+             "a machine's update");
+    }
+}
+
 static void GraphEvaluate(BenchScenes* s, uint32_t n)
 {
     for (uint32_t i = 0; i < n; ++i)
@@ -375,6 +388,7 @@ static const Case kCases[] = {
     {"blend.additive", BlendAdditive, 8000},
     {"model", Model, 8000},
     {"graph.update", GraphUpdate, 8000},
+    {"graph.machine", GraphMachine, 8000},
     {"graph.evaluate", GraphEvaluate, 2000},
     {"graph.frame", GraphFrame, 2000},
     {"graph.byhand", GraphByHand, 2000},

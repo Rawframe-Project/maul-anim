@@ -117,12 +117,14 @@ maniBuildResult maniCheckGraphMachine(const maniGraphSource* source, const maniG
                                       uint32_t node)
 {
     const maniGraphMachineNodeSource* m = &n->machine;
-    if (m->transitionCount > MANI_MAX_GRAPH_TRANSITIONS || m->chainLimit > MANI_MAX_GRAPH_CHAIN)
+    if (m->transitionCount > MANI_MAX_GRAPH_TRANSITIONS || m->chainLimit > MANI_MAX_GRAPH_CHAIN ||
+        (m->target != NULL && n->inputCount > MANI_MAX_GRAPH_TARGET_STATES))
     {
         return PastLimit(maniBuildReasonNode, node, 0);
     }
     bool valid = !(m->transitions == NULL && m->transitionCount > 0) && m->entry < n->inputCount &&
-                 (m->finals != NULL || m->finalCount == 0);
+                 (m->finals != NULL || m->finalCount == 0) &&
+                 (m->target == NULL || ParameterIs(source, *m->target, maniGraphParameterInt));
     for (uint32_t k = 0; k < m->finalCount && valid; ++k)
     {
         valid = m->finals[k] < n->inputCount;
@@ -216,7 +218,8 @@ uint32_t maniGraphMachineSourceWords(const maniGraphNodeSource* n)
 {
     const maniGraphMachineNodeSource* m = &n->machine;
     uint32_t words = MANI_GRAPH_MACHINE_WORDS + MANI_GRAPH_TRANSITION_WORDS * m->transitionCount +
-                     MANI_GRAPH_STATE_WORDS * n->inputCount;
+                     MANI_GRAPH_STATE_WORDS * n->inputCount +
+                     (m->target != NULL ? MANI_GRAPH_WAY_WORDS(n->inputCount) : 0u);
     return words + MANI_GRAPH_CONDITION_WORDS * maniGraphMachineConditions(n);
 }
 
@@ -385,6 +388,51 @@ static uint32_t PutStates(uint8_t* data, uint32_t at, const maniGraphNodeSource*
     return lists + first;
 }
 
+// The fewest transitions from each state to goal: goal at 0, then each
+// round the states one transition away from the last round's.
+static void WaysTo(const maniGraphMachineNodeSource* m, uint32_t states, uint32_t goal,
+                   uint8_t* ways)
+{
+    memset(ways, (int)MANI_GRAPH_NO_WAY, states);
+    ways[goal] = 0;
+    bool found = true;
+    for (uint32_t far = 0; found; ++far)
+    {
+        found = false;
+        for (uint32_t t = 0; t < m->transitionCount; ++t)
+        {
+            const maniGraphTransitionSource* a = &m->transitions[t];
+            bool any = a->from == MANI_GRAPH_ANY_STATE;
+            uint32_t end = ways[a->to] != far ? 0u : (any ? states : a->from + 1u);
+            for (uint32_t s = any ? 0u : a->from; s < end; ++s)
+            {
+                bool nearer = ways[s] == MANI_GRAPH_NO_WAY;
+                ways[s] = nearer ? (uint8_t)(far + 1u) : ways[s];
+                found = found || nearer;
+            }
+        }
+    }
+}
+
+// The table of ways, by the state it leaves, then the state it reaches.
+static uint32_t PutWays(uint8_t* data, uint32_t at, const maniGraphNodeSource* n)
+{
+    uint32_t states = n->inputCount;
+    uint32_t words = MANI_GRAPH_WAY_WORDS(states);
+    uint8_t* table = data + 4 * (size_t)at;
+    memset(table, 0, 4 * (size_t)words);
+    for (uint32_t goal = 0; goal < states; ++goal)
+    {
+        uint8_t ways[MANI_MAX_GRAPH_TARGET_STATES];
+        WaysTo(&n->machine, states, goal, ways);
+        for (uint32_t s = 0; s < states; ++s)
+        {
+            table[(size_t)s * states + goal] = ways[s];
+        }
+    }
+    return at + words;
+}
+
 uint32_t maniPutGraphMachine(uint8_t* data, uint32_t at, const maniGraphNodeSource* n,
                              uint32_t block, maniGraphMachineWork* work)
 {
@@ -401,6 +449,8 @@ uint32_t maniPutGraphMachine(uint8_t* data, uint32_t at, const maniGraphNodeSour
     at = Put(data, at, block);
     at = Put(data, at, maniGraphMachineConditions(n));
     at = Put(data, at, maniGraphMachineListens(n) ? 1u : 0u);
+    at = Put(data, at, m->target != NULL ? *m->target : MANI_NO_PARAMETER);
     at = PutTransitions(data, at, n, work->order);
-    return PutStates(data, at, n, work);
+    at = PutStates(data, at, n, work);
+    return m->target != NULL ? PutWays(data, at, n) : at;
 }

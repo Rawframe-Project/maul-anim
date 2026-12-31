@@ -799,6 +799,7 @@ static const TestField kFieldsGraphNodeSource_machine[] = {
     TEST_FIELD(maniGraphNodeSource, machine.chainLimit),
     TEST_FIELD(maniGraphNodeSource, machine.finalCount),
     TEST_FIELD(maniGraphNodeSource, machine.finals),
+    TEST_FIELD(maniGraphNodeSource, machine.target),
 };
 
 static const TestField kFieldsGraphNodeSource_mask[] = {

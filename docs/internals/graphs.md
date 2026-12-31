@@ -85,6 +85,8 @@ A cross-fade keeps each state's weight where it started and moves the destinatio
 
 Priorities among one state's candidates must differ, and the file keeps transitions sorted, so even a crafted tie plays the same everywhere.
 
+A machine with a target goes to the state an int parameter names. The builder counts the fewest transitions between each pair of states and writes them as a table of bytes, so an update searches nothing: of the candidates it takes only those whose destination is nearer than the current state, and leaves out the conditions the target stands for. Counts rather than a first transition for each pair let any transition on a shortest way fire, so one that waits for its clip or cooldown does not hold up another as short. The opener does not search either. It checks that each count is 0 from a state to itself and elsewhere one more than the least among the states one transition away, which only the true counts satisfy everywhere. The instance keeps a word that says whether the machine has run, since only a machine that has not may begin in its target.
+
 A one-shot plays a shot over a base: fire starts the shot over and fades it in from the weight it has (firing again never pops), abort stops it, fade-out fades it, and a shot whose leading clip nears its end fades out by itself, as Unreal's montages blend out by position. Its weight blends as a mask node of those weights would, bit for bit.
 
 ## Inertialization and dead blending

@@ -54,6 +54,11 @@ uint32_t maniGraphMachineDataWords(const maniGraph* g, uint32_t data, uint32_t s
     {
         words += Word(g, at + MANI_GRAPH_STATE_WORDS * k + 3);
     }
+    if (Word(g, data + 6) != MANI_NO_PARAMETER)
+    {
+        // A target past the states' limit is none the builder writes.
+        words += states <= MANI_MAX_GRAPH_TARGET_STATES ? MANI_GRAPH_WAY_WORDS(states) : UINT32_MAX;
+    }
     return words <= available ? (uint32_t)words : UINT32_MAX;
 }
 
@@ -228,6 +233,61 @@ static uint32_t StateValid(const maniGraph* g, uint32_t p, uint32_t at, uint32_t
     return UINT32_MAX;
 }
 
+// The shortest way to goal that the table gives from a state one
+// transition on, for each state into next.
+static void NextWays(const maniGraph* g, uint32_t data, uint32_t states, const uint8_t* ways,
+                     uint32_t goal, uint8_t* next)
+{
+    uint8_t any = MANI_GRAPH_NO_WAY;
+    memset(next, (int)MANI_GRAPH_NO_WAY, states);
+    for (uint32_t t = 0; t < Word(g, data + 2); ++t)
+    {
+        uint32_t at = data + MANI_GRAPH_MACHINE_WORDS + MANI_GRAPH_TRANSITION_WORDS * t;
+        uint32_t from = Word(g, at);
+        uint8_t* least = from == MANI_GRAPH_ANY_STATE ? &any : &next[from];
+        uint8_t way = ways[(size_t)Word(g, at + 1) * states + goal];
+        *least = way < *least ? way : *least;
+    }
+    for (uint32_t s = 0; s < states; ++s)
+    {
+        next[s] = any < next[s] ? any : next[s];
+    }
+}
+
+// The table of ways: each way 0 to itself, else one more than the
+// shortest way from a state one transition on. Only the fewest
+// transitions fit that everywhere: a state one transition away has 1, one
+// that needs two has 2 by it, and so on, and states that never reach the
+// goal cannot hold a number, as each would need a smaller one.
+static uint32_t WaysValid(const maniGraph* g, uint32_t data, uint32_t states, uint32_t table)
+{
+    const uint8_t* ways = g->data + 4 * (size_t)table;
+    for (uint32_t goal = 0; goal < states; ++goal)
+    {
+        uint8_t next[MANI_MAX_GRAPH_TARGET_STATES];
+        NextWays(g, data, states, ways, goal, next);
+        for (uint32_t s = 0; s < states; ++s)
+        {
+            uint32_t way = next[s] == MANI_GRAPH_NO_WAY ? next[s] : next[s] + 1u;
+            size_t at = (size_t)s * states + goal;
+            if (ways[at] != (s == goal ? 0u : way))
+            {
+                return table + (uint32_t)(at / 4);
+            }
+        }
+    }
+    // Zeros fill the last word.
+    uint32_t words = MANI_GRAPH_WAY_WORDS(states);
+    for (size_t at = (size_t)states * states; at < 4 * (size_t)words; ++at)
+    {
+        if (ways[at] != 0)
+        {
+            return table + words - 1u;
+        }
+    }
+    return UINT32_MAX;
+}
+
 uint32_t maniGraphMachineValid(const maniGraph* g, uint32_t p, uint32_t data, uint32_t states,
                                uint32_t block)
 {
@@ -254,6 +314,11 @@ uint32_t maniGraphMachineValid(const maniGraph* g, uint32_t p, uint32_t data, ui
     {
         return data + 5;
     }
+    uint32_t target = Word(g, data + 6);
+    if (target != MANI_NO_PARAMETER && ParameterType(g, target) != maniGraphParameterInt)
+    {
+        return data + 6;
+    }
     uint32_t at = data + MANI_GRAPH_MACHINE_WORDS +
                   MANI_GRAPH_TRANSITION_WORDS * Word(g, data + 2) +
                   MANI_GRAPH_CONDITION_WORDS * Word(g, data + 4);
@@ -264,5 +329,7 @@ uint32_t maniGraphMachineValid(const maniGraph* g, uint32_t p, uint32_t data, ui
         wrong = StateValid(g, p, at + MANI_GRAPH_STATE_WORDS * k, lists, listens, first);
         first += Word(g, at + MANI_GRAPH_STATE_WORDS * k + 3);
     }
-    return wrong;
+    return wrong == UINT32_MAX && target != MANI_NO_PARAMETER
+               ? WaysValid(g, data, states, lists + first)
+               : wrong;
 }

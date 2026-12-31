@@ -4,7 +4,8 @@
 // A block's words: current state, running transition, elapsed fade
 // seconds (binary32), seconds in state, the leading clip's positions
 // before and after, its wraps and the loops since entry before the move
-// (binary64, low word first), the finished flag; then per state its weight and fade-start weight;
+// (binary64, low word first), the finished flag, whether it has run; then
+// per state its weight and fade-start weight;
 // then per transition its seconds since it fired (+inf before it has); then the conditions' heard
 // bits.
 
@@ -98,6 +99,22 @@ uint32_t maniGraphMachineClip(const maniGraphMachine* m, uint32_t k, uint32_t i)
     uint32_t lists = maniGraphMachineCondition(m, maniGraphMachineConditionCount(m)) +
                      MANI_GRAPH_STATE_WORDS * m->states;
     return maniGraphMachineWord(m, lists + maniGraphMachineState(m, k, 2) + i);
+}
+
+uint32_t maniGraphMachineTarget(const maniGraphMachine* m)
+{
+    return maniGraphMachineWord(m, 6);
+}
+
+uint32_t maniGraphMachineWay(const maniGraphMachine* m, uint32_t from, uint32_t to)
+{
+    // After the clip lists, whose end the last state's list gives.
+    uint32_t last = m->states - 1u;
+    uint32_t table = maniGraphMachineCondition(m, maniGraphMachineConditionCount(m)) +
+                     MANI_GRAPH_STATE_WORDS * m->states + maniGraphMachineState(m, last, 2) +
+                     maniGraphMachineState(m, last, 3);
+    uint32_t at = from * m->states + to;
+    return maniGraphMachineWord(m, table + at / 4) >> (8 * (at % 4)) & 0xFFu;
 }
 
 uint32_t maniGraphMachineBlockAt(const maniGraphMachine* m)
@@ -208,20 +225,25 @@ void maniGraphClearRecord(const maniGraphMachine* m, uint32_t* block)
     }
 }
 
+void maniGraphStartMachineIn(const maniGraphMachine* m, uint32_t* block, uint32_t state)
+{
+    block[maniGraphBlockCurrent] = state;
+    for (uint32_t k = 0; k < m->states; ++k)
+    {
+        maniGraphSetMachineWeight(block, k, k == state ? 1.0f : 0.0f);
+    }
+    maniGraphKeepStartWeights(m, block);
+}
+
 void maniGraphResetMachine(const maniGraphMachine* m, uint32_t* block)
 {
-    uint32_t entry = maniGraphMachineWord(m, 0);
-    block[maniGraphBlockCurrent] = entry;
+    maniGraphStartMachineIn(m, block, maniGraphMachineWord(m, 0));
+    block[maniGraphBlockStarted] = 0;
     block[maniGraphBlockRunning] = MANI_GRAPH_NO_TRANSITION;
     maniGraphSetBlockFloat(block, maniGraphBlockElapsed, 0.0f);
     maniGraphSetBlockDouble(block, maniGraphBlockTime, 0.0);
     maniGraphSetBlockDouble(block, maniGraphBlockPosition, 0.0);
     maniGraphClearRecord(m, block);
-    for (uint32_t k = 0; k < m->states; ++k)
-    {
-        maniGraphSetMachineWeight(block, k, k == entry ? 1.0f : 0.0f);
-    }
-    maniGraphKeepStartWeights(m, block);
     for (uint32_t t = 0; t < maniGraphMachineCount(m); ++t)
     {
         maniGraphSetMachineSince(m, block, t, HUGE_VALF);
@@ -245,7 +267,7 @@ MANI_NODISCARD static bool Unit(double value)
 }
 
 // The saved record: positions in [0, 1], whole wraps, loops not
-// negative, a finished flag.
+// negative, a finished flag; then the flag of a machine that has run.
 static uint32_t RecordValid(const uint8_t* bytes)
 {
     double wraps = SavedDouble(bytes, maniGraphBlockWraps);
@@ -266,12 +288,17 @@ static uint32_t RecordValid(const uint8_t* bytes)
     {
         return maniGraphBlockLoops;
     }
-    return maniLoadU32(bytes + 4 * maniGraphBlockFinished) <= 1u ? UINT32_MAX
-                                                                 : (uint32_t)maniGraphBlockFinished;
+    if (maniLoadU32(bytes + 4 * maniGraphBlockFinished) > 1u)
+    {
+        return maniGraphBlockFinished;
+    }
+    return maniLoadU32(bytes + 4 * maniGraphBlockStarted) <= 1u ? UINT32_MAX
+                                                                : (uint32_t)maniGraphBlockStarted;
 }
 
 // The saved header's words: a state, a running transition into it or
-// none, a clock and a time not negative, then the record.
+// none, a clock and a time not negative, then the record; a machine that
+// has not run in its entry and without a transition.
 static uint32_t HeaderValid(const maniGraphMachine* m, const uint8_t* bytes)
 {
     uint32_t current = maniLoadU32(bytes);
@@ -296,7 +323,13 @@ static uint32_t HeaderValid(const maniGraphMachine* m, const uint8_t* bytes)
     {
         return maniGraphBlockTime;
     }
-    return RecordValid(bytes);
+    uint32_t wrong = RecordValid(bytes);
+    // One that has not run is where a reset leaves it: in its entry, going
+    // nowhere.
+    bool fresh = current == maniGraphMachineWord(m, 0) && running == MANI_GRAPH_NO_TRANSITION;
+    return wrong == UINT32_MAX && !fresh && maniLoadU32(bytes + 4 * maniGraphBlockStarted) == 0
+               ? (uint32_t)maniGraphBlockStarted
+               : wrong;
 }
 
 uint32_t maniGraphSavedBlockValid(const maniGraphMachine* m, const uint8_t* bytes)
