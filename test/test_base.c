@@ -53,6 +53,8 @@ static void TestSimdBackend(void)
     CHECK(strcmp(name, "scalar") == 0, "a scalar build names scalar");
 #elif defined(__aarch64__) || defined(_M_ARM64)
     CHECK(strcmp(name, "neon") == 0, "an arm64 build names neon");
+#elif defined(MAUL_ANIM_BUILT_FOR_SIMD128) || defined(__wasm_simd128__)
+    CHECK(strcmp(name, "simd128") == 0, "a WebAssembly build with vectors names simd128");
 #else
     CHECK(strcmp(name, "scalar") == 0, "another target names scalar");
 #endif

@@ -36,7 +36,7 @@ Some of the library's code follows other projects' code. A program that ships wi
 |---|---|---|
 | `MAUL_ANIM_BUILD_SHARED` | `OFF` | A shared library instead of a static one. |
 | `MAUL_ANIM_OFFLINE` | `ON` | The offline side: builders, compression, the JSON forms, training, the glTF and FBX importers. A game that ships prebuilt files turns it off. |
-| `MAUL_ANIM_SIMD` | `auto` | `auto` builds x86-64 for AVX2 and FMA and arm64 for NEON; `scalar` builds portable code that runs on any CPU. Both give the same results. |
+| `MAUL_ANIM_SIMD` | `auto` | `auto` builds x86-64 for AVX2 and FMA, arm64 for NEON and WebAssembly for its 128-bit vectors; `scalar` builds portable code that runs on any CPU and in any browser. All give the same results. |
 
 ## The CPU check
 
@@ -51,6 +51,8 @@ bool runs = maniCheckCpu(&backend);   // before any other call
 ```
 
 Configure prints the backend, and the installed package names it (`maul-anim_SIMD_BACKEND` in CMake, the description in pkg-config), so a package meant for older machines is built with `-DMAUL_ANIM_SIMD=scalar`.
+
+A WebAssembly module with vectors loads from Chrome 91, Firefox 89, Safari 16.4 and Node 16.4 on. An older engine refuses the whole module before any of it runs, so `maniCheckCpu` cannot tell: a page that must also run there ships a second module built with `-DMAUL_ANIM_SIMD=scalar` and chooses before it loads one. Never add `-mrelaxed-simd` to the build: those instructions' results differ between machines.
 
 ## The model
 

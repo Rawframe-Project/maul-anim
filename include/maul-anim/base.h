@@ -226,7 +226,8 @@ extern "C"
     /// Returns the backend the library's vector code was built for, set by
     /// the MAUL_ANIM_SIMD build option.
     ///
-    /// @return "avx2", "neon" or "scalar"; a static string.
+    /// @return "avx2", "neon", "simd128" (WebAssembly) or "scalar"; a static
+    /// string.
     /// @par Thread safety
     /// Safe from any thread.
     MANI_API const char* maniGetSimdBackend(void);

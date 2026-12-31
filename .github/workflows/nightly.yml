@@ -18,9 +18,9 @@ name: nightly
 
 on:
   schedule:
-    # Fifteen minutes after ci.yml's nightly slot (the organization's
+    # Eight minutes after ci.yml's nightly slot (the organization's
     # docs/ci-schedule.md).
-    - cron: "22 6 * * *"
+    - cron: "45 18 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -31,6 +31,10 @@ defaults:
 
 env:
   PREFIX: MAUL_ANIM
+  # A fetch that goes silent ends after 30 seconds, and the checkout tries
+  # again.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 jobs:
   fbx-ufbx:
@@ -247,6 +251,6 @@ jobs:
   prune-caches:
     needs: [fuzz]
     if: always() && github.ref == 'refs/heads/main'
-    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
     permissions:
       actions: write

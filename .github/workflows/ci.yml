@@ -12,7 +12,7 @@ on:
   pull_request:
   # The repository's nightly slot (the organization's docs/ci-schedule.md).
   schedule:
-    - cron: "7 6 * * *"
+    - cron: "37 18 * * *"
   workflow_dispatch:
 
 # A new push to a pull request cancels its running CI. On main a running
@@ -31,13 +31,17 @@ defaults:
 
 env:
   PREFIX: MAUL_ANIM
+  # A fetch that goes silent ends after 30 seconds, and the checkout tries
+  # again.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 jobs:
   # Whether the change needs the builds: they skip when only documentation
   # changed, and on a release pull request that changes nothing but the
   # notes and its version lines, whose code main's own run has tested.
   changes:
-    uses: Rawframe-Project/.github/.github/workflows/changes.yml@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+    uses: Rawframe-Project/.github/.github/workflows/changes.yml@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
     permissions:
       pull-requests: read
 
@@ -53,12 +57,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Rawframe-Project/.github/.github/actions/docs-check@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+      - uses: Rawframe-Project/.github/.github/actions/docs-check@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
         with:
           exclude: test/data
 
   zizmor:
-    uses: Rawframe-Project/.github/.github/workflows/zizmor.yml@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+    uses: Rawframe-Project/.github/.github/workflows/zizmor.yml@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
     permissions:
       contents: read
 
@@ -150,7 +154,7 @@ jobs:
           - { preset: linux-shared }
           - { preset: macos-clang, runner: macos-15 }
           - { preset: windows-clang-cl, runner: windows-2025 }
-    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
     permissions:
       contents: read
     with:
@@ -262,9 +266,10 @@ jobs:
             --target fbx_differential gltf_differential acl_differential ozz_differential ik_differential \
                      mesh_codec_differential retarget_godot chain_godot
 
-  # The library and its tests under Emscripten and Node, and the static
-  # library's size, reported. The CI image has no Emscripten, so this job
-  # uses the runner and the emsdk action.
+  # The library and its tests under Emscripten and Node, with WebAssembly's
+  # vectors and on the scalar backend, and the static library's size,
+  # reported. The CI image has no Emscripten, so this job uses the runner
+  # and the emsdk action.
   web:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -272,6 +277,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [web-emscripten, web-emscripten-scalar]
+    env:
+      PRESET: ${{ matrix.preset }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -280,23 +291,23 @@ jobs:
         with:
           version: 7.0.1
       - name: Configure
-        run: cmake --preset web-emscripten
+        run: cmake --preset "$PRESET"
       - name: Build
-        run: cmake --build --preset web-emscripten -j 4
+        run: cmake --build --preset "$PRESET" -j 4
       - name: Test
         run: |
-          ctest --preset web-emscripten | tee "$RUNNER_TEMP/ctest.log"
+          ctest --preset "$PRESET" | tee "$RUNNER_TEMP/ctest.log"
           if grep -E '\*\*\*(Skipped|Not Run)' "$RUNNER_TEMP/ctest.log"; then
             echo "::error::a test did not run"; exit 1
           fi
       - name: Size
-        run: stat -c '%s bytes' out/web-emscripten/libmaul-anim.a
+        run: stat -c '%s bytes' "out/$PRESET/libmaul-anim.a"
       - name: Test logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-web-emscripten
-          path: out/web-emscripten/Testing/Temporary/
+          name: logs-${{ matrix.preset }}
+          path: out/${{ matrix.preset }}/Testing/Temporary/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -380,7 +391,7 @@ jobs:
   prune-caches:
     needs: [build, fuzz]
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@735b4dad1865e974d3ed3807ae1c50d9e284f895 # v0.0.77
+    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@9f96a7afc26e95ce801a7c206e96a32248cb703c # v0.0.82
     permissions:
       actions: write
 

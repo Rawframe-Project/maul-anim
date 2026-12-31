@@ -101,7 +101,7 @@ target_link_libraries(game PRIVATE maul-anim::maul-anim)
 
 `pkg-config maul-anim` works too.
 
-**Platforms:** Linux on x86-64 and arm64, macOS, Windows, and the web through Emscripten. x86-64 builds use AVX2 and FMA: a program calls `maniCheckCpu` first, and `-DMAUL_ANIM_SIMD=scalar` builds for older processors, with the same results.
+**Platforms:** Linux on x86-64 and arm64, macOS, Windows, and the web through Emscripten. x86-64 builds use AVX2 and FMA: a program calls `maniCheckCpu` first, and `-DMAUL_ANIM_SIMD=scalar` builds for older processors, with the same results. Web builds use WebAssembly's 128-bit vectors, which every major browser has; the same option builds without them.
 
 ## What to know first
 
