@@ -919,6 +919,72 @@ static void TestCursor(void)
 
 // A random subset of a random clip's bones, its groups filled in part:
 // the listed bones as random access samples them, the others left.
+// Two clips of the same bones and the same decoded floats a sample, split
+// otherwise between bones and float tracks, at one address with one
+// identity, as a crafted file may have: the cursor must not take the one
+// laid out for the other.
+static void TestCursorOfAnotherSplit(void)
+{
+    static uint8_t files[2][65536];
+    maniClip clips[2];
+    float waves[3][KEYS];
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        for (uint32_t k = 0; k < KEYS; ++k)
+        {
+            waves[i][k] = sinf((float)k * 0.7f + (float)i);
+        }
+    }
+    for (uint32_t c = 0; c < 2; ++c)
+    {
+        maniClipSource source = Source(0.0f);
+        maniFloatTrackSource floats[7];
+        memcpy(floats, s_floats, 4 * sizeof floats[0]);
+        // The hand's translation is keyed in the first clip, three more
+        // float tracks in the second.
+        uint32_t keys = c == 1 ? KEYS : 1;
+        floats[4] = (maniFloatTrackSource){"more0", 5, Linear(waves[0], keys)};
+        floats[5] = (maniFloatTrackSource){"more1", 5, Linear(waves[1], keys)};
+        floats[6] = (maniFloatTrackSource){"more2", 5, Linear(waves[2], keys)};
+        if (c == 1)
+        {
+            s_tracks[4].translation = Linear(kChestT, 1);
+        }
+        source.floatTracks = floats;
+        source.floatTrackCount = 7;
+        BuildFullFrom(&source);
+        maniCompressOptions options = maniDefaultCompressOptions();
+        CHECK(Compress(&options, NULL) == mani_success, "compresses");
+        memcpy(files[c], s_file, s_size);
+        CHECK(maniOpenClip(files[c], s_size, &clips[c]).result == mani_success, "opens");
+    }
+    CHECK(clips[1].animatedFloats == clips[0].animatedFloats + 3 &&
+              clips[1].animatedChannels + 1 == clips[0].animatedChannels &&
+              maniClip_GetCursorCompactSize(&clips[0]) == maniClip_GetCursorCompactSize(&clips[1]),
+          "the same floats, split otherwise");
+    size_t size = maniClip_GetCursorSize(&clips[1]);
+    CHECK(size >= maniClip_GetCursorSize(&clips[0]) && size <= sizeof s_cursorMemory, "the larger");
+    clips[1].identity = clips[0].identity;
+    maniPose* played = NULL;
+    maniPose* fresh = NULL;
+    CHECK(maniInitPose(&s_skeleton, s_poseA, sizeof s_poseA, &played) == mani_success, "pose");
+    CHECK(maniInitPose(&s_skeleton, s_poseB, sizeof s_poseB, &fresh) == mani_success, "pose");
+    for (uint32_t from = 0; from < 2; ++from)
+    {
+        maniClipCursor* cursor = NULL;
+        memset(s_cursorMemory, 0xA5, sizeof s_cursorMemory);
+        CHECK(maniInitClipCursor(s_cursorMemory, size, &cursor) == mani_success, "cursor");
+        maniClip view = clips[from];
+        CHECK(maniClipCursor_Sample(cursor, &view, &s_skeleton, 0.37f, played) == mani_success,
+              "the first");
+        view = clips[1 - from];
+        CHECK(maniClipCursor_Sample(cursor, &view, &s_skeleton, 0.37f, played) == mani_success &&
+                  maniClip_Sample(&view, &s_skeleton, 0.37f, fresh) == mani_success,
+              "the second");
+        CHECK(SameLocals(played, fresh), "rebound where the split differs");
+    }
+}
+
 static void RandomSubset(const maniClip* clip, uint32_t bones)
 {
     maniPose* a = NULL;
@@ -2048,6 +2114,7 @@ int main(int argc, char** argv)
     TestBonePrecisions();
     TestAdditiveCompressed();
     TestCursor();
+    TestCursorOfAnotherSplit();
     TestCursorRandom();
     TestCursorConstantRotations();
     TestBatchTails();
