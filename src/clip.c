@@ -376,6 +376,39 @@ static uint64_t Extent(uint64_t count, uint64_t stride)
     return ckd_mul(&bytes, count, stride) ? UINT64_MAX : bytes;
 }
 
+// Whether a section holds less than count records of a size.
+MANI_NODISCARD static bool Short(const maniClip* clip, uint32_t tag, uint32_t count, uint32_t size)
+{
+    return maniClipSectionSize(clip, tag) < (uint64_t)count * size;
+}
+
+// Whether a full-precision clip's samples hold what its counts say.
+MANI_NODISCARD static bool SamplesFit(const maniClip* clip)
+{
+    return Extent(clip->sampleCount, 4 * (uint64_t)clip->floatsPerSample) <=
+               maniClipSectionSize(clip, maniClipTagSamples) &&
+           Extent(clip->sampleCount, 4 * (uint64_t)clip->floatTrackCount) <=
+               maniClipSectionSize(clip, maniClipTagFloatSamples);
+}
+
+// Whether a compressed clip's forms to segment data hold what its counts,
+// already matched with one another, say.
+MANI_NODISCARD static bool CompressedFits(const maniClip* clip)
+{
+    uint32_t rotations = clip->animatedKinds[maniClipKindRotation];
+    uint64_t channels = (uint64_t)clip->constantChannels + clip->animatedChannels;
+    uint64_t ranges = 24 * (uint64_t)clip->animatedChannels + 8 * (uint64_t)clip->animatedFloats;
+    bool wrong = maniClipSectionSize(clip, maniClipTagForms) <
+                 maniClipFormsSize(clip->trackCount, clip->floatTrackCount, channels, rotations);
+    wrong |=
+        maniClipSectionSize(clip, maniClipTagConstants) < maniCompressedConstantChannelBytes(clip);
+    wrong |= maniClipSectionSize(clip, maniClipTagRanges) < ranges;
+    wrong |= Short(clip, maniClipTagSegments, clip->segmentCount, MANI_CLIP_SEGMENT_SIZE);
+    wrong |=
+        maniClipSectionSize(clip, maniClipTagSegmentData) < maniCompressedSegmentHead(clip) + 8;
+    return !wrong;
+}
+
 MANI_NOINLINE bool maniClipValid(const maniClip* clip)
 {
     if (clip == NULL || clip->cookie != MANI_VIEW_COOKIE(maniKindClip) || clip->base == NULL ||
@@ -386,52 +419,42 @@ MANI_NOINLINE bool maniClipValid(const maniClip* clip)
     {
         return false;
     }
-    // The least bytes each section holds for the counts; a full-precision
-    // clip's samples, a compressed clip's forms to segments.
-    bool packed = clip->compressed != 0;
+    // Every call checks its clip, so the checks below are gathered without
+    // a branch each: wrong is set by any that fails.
+    bool wrong = false;
+    for (uint32_t i = 0; i < MANI_CLIP_VIEW_SECTIONS; ++i)
+    {
+        // As maniViewFits: a size past the file's makes the difference
+        // wrap, and is wrong by itself.
+        wrong |= clip->sizes[i] > clip->size;
+        wrong |= clip->offsets[i] > clip->size - clip->sizes[i];
+    }
     // A track holds a kind's channel in at most one form, so each kind's
     // channels are at most the tracks: a walk of the forms then gives a
     // track the tracks and forms sections hold.
     uint64_t animated = 0;
     uint64_t constant = 0;
-    bool kinds = true;
     for (uint32_t kind = 0; kind < maniClipKinds; ++kind)
     {
         animated += clip->animatedKinds[kind];
         constant += clip->constantKinds[kind];
-        kinds = kinds &&
-                (uint64_t)clip->animatedKinds[kind] + clip->constantKinds[kind] <= clip->trackCount;
+        wrong |= (uint64_t)clip->animatedKinds[kind] + clip->constantKinds[kind] > clip->trackCount;
     }
-    const uint64_t need[MANI_CLIP_VIEW_SECTIONS - 1] = {
-        Extent(clip->trackCount, MANI_CLIP_TRACK_SIZE),
-        packed ? 0 : Extent(clip->sampleCount, 4 * (uint64_t)clip->floatsPerSample),
-        Extent(clip->floatTrackCount, MANI_CLIP_NAMED_TRACK_SIZE),
-        packed ? 0 : Extent(clip->sampleCount, 4 * (uint64_t)clip->floatTrackCount),
-        Extent(clip->discreteTrackCount, MANI_CLIP_NAMED_TRACK_SIZE),
-        0,
-        Extent(clip->eventCount, MANI_CLIP_EVENT_SIZE),
-        Extent(clip->markerCount, MANI_CLIP_EVENT_SIZE),
-        0,
-        packed ? maniClipFormsSize(clip->trackCount, clip->floatTrackCount, constant + animated,
-                                   clip->animatedKinds[maniClipKindRotation])
-               : 0,
-        packed ? maniClipConstantChannelBytes(clip->constantKinds[maniClipKindRotation], constant)
-               : 0,
-        packed ? 24 * (uint64_t)clip->animatedChannels + 8 * (uint64_t)clip->animatedFloats : 0,
-        packed ? Extent(clip->segmentCount, MANI_CLIP_SEGMENT_SIZE) : 0,
-        packed ? maniCompressedSegmentHead(clip) + 8 : 0,
-    };
+    // The least bytes each section holds for the counts, which a count of
+    // 32 bits times a record's size gives in 64.
+    wrong |= Short(clip, maniClipTagTracks, clip->trackCount, MANI_CLIP_TRACK_SIZE);
+    wrong |= Short(clip, maniClipTagFloatTracks, clip->floatTrackCount, MANI_CLIP_NAMED_TRACK_SIZE);
+    wrong |= Short(clip, maniClipTagDiscreteTracks, clip->discreteTrackCount,
+                   MANI_CLIP_NAMED_TRACK_SIZE);
+    wrong |= Short(clip, maniClipTagEvents, clip->eventCount, MANI_CLIP_EVENT_SIZE);
+    wrong |= Short(clip, maniClipTagMarkers, clip->markerCount, MANI_CLIP_EVENT_SIZE);
     uint64_t root = maniClipSectionSize(clip, maniClipTagRootMotion);
-    bool fits = kinds && packed == (clip->segmentCount != 0) &&
-                clip->segmentCount <= clip->sampleCount && animated == clip->animatedChannels &&
-                constant == clip->constantChannels &&
-                (root == 0 || root >= maniRootMotionSize(clip->sampleCount));
-    for (uint32_t i = 0; i < MANI_CLIP_VIEW_SECTIONS; ++i)
-    {
-        fits = fits && maniViewFits(clip->offsets[i], clip->sizes[i], clip->size) &&
-               (i == MANI_CLIP_VIEW_SECTIONS - 1 || need[i] <= clip->sizes[i]);
-    }
-    return fits;
+    wrong |= root != 0 && root < maniRootMotionSize(clip->sampleCount);
+    wrong |= animated != clip->animatedChannels;
+    wrong |= constant != clip->constantChannels;
+    wrong |= clip->segmentCount > clip->sampleCount;
+    wrong |= (clip->compressed != 0) != (clip->segmentCount != 0);
+    return !wrong && (clip->compressed != 0 ? CompressedFits(clip) : SamplesFit(clip));
 }
 
 maniFileResult maniOpenClip(const void* bytes, size_t size, maniClip* clipOut)

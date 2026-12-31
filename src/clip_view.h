@@ -329,6 +329,12 @@ void maniLayCompressedClip(const maniClip* clip, const maniSkeleton* skeleton, f
 // (fpenv.h), without entering it again.
 void maniClipEventRangeEntered(const maniClip* clip, float from, float to, uint32_t* firstOut,
                                uint32_t* countOut);
+
+// The same range in a clip whose view the caller has checked.
+void maniClipEventRangeIn(const maniClip* clip, float from, float to, uint32_t* firstOut,
+                          uint32_t* countOut);
+
+// The others, as above.
 maniResult maniSampleClipCursorEntered(maniClipCursor* cursor, const maniClip* clip,
                                        const maniSkeleton* skeleton, float time, maniPose* pose);
 maniResult maniSampleClipBonesEntered(const maniClip* clip, const maniSkeleton* skeleton,

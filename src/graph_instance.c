@@ -460,7 +460,7 @@ void maniGraphPoseInput(const maniGraphInstance* instance, uint32_t parameter, m
     if (locals == NULL)
     {
         // A pose node whose parameter the bytes no longer give.
-        (void)maniPose_SetRest(out, instance->binding->skeleton);
+        (void)maniPoseSetRestLocals(out, instance->binding->skeleton);
         return;
     }
     maniPoseSetKind(out, false);

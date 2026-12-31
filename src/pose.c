@@ -96,11 +96,12 @@ static maniTransform LoadLocal(const float* locals, uint32_t bone)
 
 size_t maniSkeleton_GetPoseSize(const maniSkeleton* skeleton)
 {
-    if (!maniSkeletonValid(skeleton))
-    {
-        return 0;
-    }
-    size_t bones = skeleton->boneCount;
+    return maniSkeletonValid(skeleton) ? maniPoseSizeOf(skeleton->boneCount) : 0;
+}
+
+size_t maniPoseSizeOf(uint32_t boneCount)
+{
+    size_t bones = boneCount;
     size_t groups = (bones + kGroupBones - 1) / kGroupBones;
     size_t size =
         kHeaderSize + groups * kGroupFloats * sizeof(float) + bones * kModelFloats * sizeof(float);
@@ -121,12 +122,12 @@ bool maniPoseMatches(const maniPose* pose, const maniSkeleton* skeleton)
 maniPose* maniPoseMakeHeader(const maniSkeleton* skeleton, void* memory)
 {
     maniPose* pose = memory;
-    uint32_t bones = maniSkeleton_GetBoneCount(skeleton);
+    uint32_t bones = skeleton->boneCount;
     *pose = (maniPose){
         .tag = kPoseTag,
         .boneCount = bones,
         .groups = (bones + kGroupBones - 1) / kGroupBones,
-        .identity = maniSkeleton_GetIdentity(skeleton),
+        .identity = skeleton->identity,
     };
     // The padding bones of the last group.
     for (uint32_t bone = bones; bone < pose->groups * kGroupBones; ++bone)

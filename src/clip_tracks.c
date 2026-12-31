@@ -440,15 +440,15 @@ static uint32_t CountBefore(const maniClip* clip, float t, bool inclusive)
     return low;
 }
 
-MANI_NOINLINE void maniClipEventRangeEntered(const maniClip* clip, float from, float to,
-                                             uint32_t* firstOut, uint32_t* countOut)
+void maniClipEventRangeIn(const maniClip* clip, float from, float to, uint32_t* firstOut,
+                          uint32_t* countOut)
 {
     uint32_t first = 0;
     uint32_t end = 0;
     // Played backward, the range is (to, from], counted inclusively; a
     // range of no length, NaN included, holds none.
     bool backward = to < from;
-    if (maniClipValid(clip) && (from < to || backward))
+    if (from < to || backward)
     {
         first = CountBefore(clip, backward ? to : from, backward);
         end = CountBefore(clip, backward ? from : to, backward);
@@ -456,6 +456,17 @@ MANI_NOINLINE void maniClipEventRangeEntered(const maniClip* clip, float from, f
     // Times in bytes changed since the open may be out of order.
     *firstOut = first;
     *countOut = end > first ? end - first : 0;
+}
+
+MANI_NOINLINE void maniClipEventRangeEntered(const maniClip* clip, float from, float to,
+                                             uint32_t* firstOut, uint32_t* countOut)
+{
+    *firstOut = 0;
+    *countOut = 0;
+    if (maniClipValid(clip))
+    {
+        maniClipEventRangeIn(clip, from, to, firstOut, countOut);
+    }
 }
 
 void maniClip_GetEventRange(const maniClip* clip, float from, float to, uint32_t* firstOut,

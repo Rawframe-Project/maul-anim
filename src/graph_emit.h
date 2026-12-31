@@ -64,7 +64,7 @@ static inline float maniGraphUpdateScalar(const maniGraphUpdate* u, uint32_t at)
 
 // The events of one stretch of a clip node's (or motion matching node's)
 // clip slot, from one clip time to another, listed while the buffer
-// lasts and counted.
+// lasts and counted. The caller has checked the clip's view.
 void maniGraphEmit(maniGraphUpdate* u, uint32_t node, uint32_t slot, const maniClip* clip,
                    double from, double to);
 

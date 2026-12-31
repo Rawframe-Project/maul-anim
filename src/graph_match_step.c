@@ -31,6 +31,7 @@
 #include "graph_match_step.h"
 
 #include "bytes.h"
+#include "clip_view.h"
 #include "graph_emit.h"
 #include "graph_file.h"
 #include "graph_instance.h"
@@ -169,7 +170,10 @@ MANI_NODISCARD static bool Play(const Match* m, double step)
     if (s->weight > MANI_GRAPH_EVENT_THRESHOLD)
     {
         s->flags |= MANI_GRAPH_LISTED;
-        Events(m, slot, &clip, &e, &at);
+        if (maniClipValid(&clip))
+        {
+            Events(m, slot, &clip, &e, &at);
+        }
     }
     if (s->rootWeight > 0.0f)
     {

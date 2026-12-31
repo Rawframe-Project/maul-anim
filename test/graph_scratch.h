@@ -6,6 +6,8 @@
 // instances take the same steps over scratches filled with different
 // bytes, evaluated for a bone at a time and between them whole, so a node
 // that keeps an output over bones it did not compute meets them later.
+// A whole evaluation leaves the pose's model matrices as they were last
+// composed (maniPose_GetModel), whatever node writes the output.
 // Every pose and every saved state has to be the same, and each state has
 // to restore.
 
@@ -52,6 +54,19 @@ typedef struct ScratchRun
     maniResult evaluated;
 } ScratchRun;
 
+// Every model matrix of a pose into matrices: whether they were those.
+static inline bool ScratchModels(const maniPose* pose, maniAffine* matrices)
+{
+    bool same = true;
+    for (uint32_t b = 0; b < maniPose_GetBoneCount(pose); ++b)
+    {
+        maniAffine m = maniPose_GetModel(pose, b);
+        same = memcmp(&m, &matrices[b], sizeof m) == 0 && same;
+        matrices[b] = m;
+    }
+    return same;
+}
+
 static inline void TestScratchApart(const maniGraph* g, const maniGraphBinding* binding,
                                     const maniSkeleton* skeleton)
 {
@@ -67,6 +82,8 @@ static inline void TestScratchApart(const maniGraph* g, const maniGraphBinding* 
     size_t poseSize = maniSkeleton_GetPoseSize(skeleton);
     uint32_t bones = maniSkeleton_GetBoneCount(skeleton);
     ScratchRun runs[2];
+    void* matricesFree = NULL;
+    maniAffine* matrices = ScratchBlock(bones * sizeof(maniAffine), &matricesFree);
     bool ok = true;
     for (int r = 0; r < 2; ++r)
     {
@@ -103,10 +120,26 @@ static inline void TestScratchApart(const maniGraph* g, const maniGraphBinding* 
             maniGraphSubset* plan = NULL;
             ok = whole ||
                  maniPlanGraphSubset(binding, &bone, 1, run->plan, planSize, &plan) == mani_success;
+            // The caller's pose stands for the output's slot, so before a
+            // whole evaluation every bone holds a mark of its run, as the
+            // scratch does, and its matrices are composed from those.
+            static const maniTransform kMarks[2] = {
+                {{7.0f, -5.0f, 3.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.0f, 2.0f, 2.0f}},
+                {{-9.0f, 4.0f, 6.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {0.5f, 0.5f, 0.5f}}};
+            ok = ok && (!whole || maniPose_SetRest(run->pose, skeleton) == mani_success);
+            for (uint32_t b = 0; whole && b < bones; ++b)
+            {
+                maniPose_SetLocal(run->pose, b, kMarks[r]);
+            }
+            ok = ok && (!whole || maniPose_ComputeModel(run->pose, skeleton) == mani_success);
+            (void)ScratchModels(run->pose, matrices);
             run->evaluated = whole ? maniGraphInstance_Evaluate(run->instance, run->scratch,
                                                                 scratchSize, run->pose)
                                    : maniGraphInstance_EvaluateSubset(
                                          run->instance, plan, run->scratch, scratchSize, run->pose);
+            CHECK(!whole ||
+                      (ScratchModels(run->pose, matrices) && !maniPose_IsModelCurrent(run->pose)),
+                  "the model matrices as last composed, and not current");
             ok = ok && (run->updated == mani_success || run->updated == mani_errorFormat) &&
                  (run->evaluated == mani_success || run->evaluated == mani_errorFormat);
             ok = ok &&
@@ -130,6 +163,7 @@ static inline void TestScratchApart(const maniGraph* g, const maniGraphBinding* 
         }
         CHECK(!ok || same, "a pose holds nothing of the scratch");
     }
+    free(matricesFree);
     for (int r = 0; r < 2; ++r)
     {
         for (int i = 0; i < 5; ++i)

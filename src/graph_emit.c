@@ -31,7 +31,7 @@ void maniGraphEmit(maniGraphUpdate* u, uint32_t node, uint32_t slot, const maniC
 {
     uint32_t first = 0;
     uint32_t count = 0;
-    maniClipEventRangeEntered(clip, (float)from, (float)to, &first, &count);
+    maniClipEventRangeIn(clip, (float)from, (float)to, &first, &count);
     const maniGraphNodeState* s = maniGraphUpdateNode(u, node);
     for (uint32_t k = 0; k < count; ++k)
     {
@@ -58,7 +58,7 @@ void maniGraphEmitLoops(maniGraphUpdate* u, uint32_t node, uint32_t slot, const 
 {
     uint32_t first = 0;
     uint32_t perLoop = 0;
-    maniClipEventRangeEntered(clip, (float)from, (float)to, &first, &perLoop);
+    maniClipEventRangeIn(clip, (float)from, (float)to, &first, &perLoop);
     uint64_t n = (uint64_t)(loops < MAX_WRAPS ? loops : MAX_WRAPS);
     for (uint64_t k = 0; k < n; ++k)
     {

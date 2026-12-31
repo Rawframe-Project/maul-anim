@@ -48,14 +48,14 @@ static size_t Round(size_t size)
            MANI_GRAPH_SCRATCH_ALIGNMENT;
 }
 
-static maniGraphEvalParts PartsOf(const maniGraphBinding* binding)
+static maniGraphEvalParts PartsOf(const maniGraphBinding* binding, size_t poseSize)
 {
     maniGraphEvalParts parts;
     parts.layersAt = 0;
     parts.weightsAt = parts.layersAt + Round((size_t)binding->maxInputs * sizeof(maniBlendLayer));
     parts.posesAt =
         parts.weightsAt + Round(2 * (size_t)binding->graph.skeletonBoneCount * sizeof(float));
-    parts.poseSize = maniSkeleton_GetPoseSize(binding->skeleton);
+    parts.poseSize = poseSize;
     parts.size = parts.posesAt + (size_t)binding->graph.slotCount * parts.poseSize;
     parts.retargetAt = parts.size;
     if (binding->sourcePoseSize > 0)
@@ -72,7 +72,35 @@ size_t maniGraphBinding_GetScratchSize(const maniGraphBinding* binding)
     {
         return 0;
     }
-    return PartsOf(binding).size;
+    return PartsOf(binding, maniSkeleton_GetPoseSize(binding->skeleton)).size;
+}
+
+static maniPose* ScratchSlot(const maniGraphEvaluation* e, uint32_t slot)
+{
+    void* memory = e->scratch + e->parts.posesAt + (size_t)slot * e->parts.poseSize;
+    return memory;
+}
+
+// Where a node that composes model matrices works on its output out: out
+// itself, or for the caller's pose the slot the scratch still has for it,
+// whose locals the node then copies to out.
+static maniPose* Composed(const maniGraphEvaluation* e, maniPose* out)
+{
+    return out != e->output
+               ? out
+               : maniPoseMakeHeader(e->binding->skeleton, ScratchSlot(e, e->outputSlot));
+}
+
+// Out of line: inlined at each of its uses it weighs more than the calls
+// of a frame take.
+MANI_NOINLINE maniPose* maniGraphEvalSlot(const maniGraphEvaluation* e, uint32_t slot)
+{
+    slot = maniGraphBoundSlot(slot, e->graph->slotCount);
+    if (e->output != NULL && slot == e->outputSlot)
+    {
+        return e->output;
+    }
+    return ScratchSlot(e, slot);
 }
 
 // The slots' poses' headers, made on every evaluation: the scratch is
@@ -305,10 +333,16 @@ static void Additive(const maniGraphEvaluation* e, const uint8_t* record, maniPo
 // carried; an additive clip's difference added to the source's rest,
 // carried, and taken from the source's rest carried. The room's poses'
 // headers are made on every call, as the slots' are; each pose's bones
-// are written before they are read.
+// are written before they are read. A source whose view no longer checks
+// gives the rest.
 static void SampleMapped(const maniGraphEvaluation* e, const maniGraphBoundMapPair* pair,
                          maniClipCursor* c, const maniClip* clip, float time, maniPose* out)
 {
+    if (!maniSkeletonValid(pair->source))
+    {
+        maniGraphEvalNeutral(e, out, false);
+        return;
+    }
     uint8_t* at = e->scratch + e->parts.retargetAt;
     size_t sourceSize = e->binding->sourcePoseSize;
     const maniSkeleton* skeleton = e->binding->skeleton;
@@ -462,7 +496,6 @@ static void Spring(const maniGraphEvaluation* e, uint32_t p, const uint8_t* reco
         maniGraphEvalNeutral(e, out, false);
         return;
     }
-    maniPoseCopy(out, input);
     uint32_t data = maniLoadU32(record + 12);
     uint32_t* block = maniGraphNodeBlock(e->instance, p);
     const maniSpringSet* set =
@@ -470,6 +503,7 @@ static void Spring(const maniGraphEvaluation* e, uint32_t p, const uint8_t* reco
     if (block == NULL || set == NULL || !maniGraphSpringFits(e->graph, data, set) ||
         maniGraphSpringWorkWords(set) > e->binding->room / 4)
     {
+        maniPoseCopy(out, input);
         return;
     }
     maniTransform placement = Placement(e, data);
@@ -482,7 +516,13 @@ static void Spring(const maniGraphEvaluation* e, uint32_t p, const uint8_t* reco
         push = (maniVec3){f[0], f[1], f[2]};
     }
     uint32_t* work = (uint32_t*)((uint8_t*)e->instance + e->instance->roomAt);
-    maniGraphSpringPose(set, e->binding->skeleton, block, work, &placement, push, out);
+    maniPose* own = Composed(e, out);
+    maniPoseCopy(own, input);
+    maniGraphSpringPose(set, e->binding->skeleton, block, work, &placement, push, own);
+    if (own != out)
+    {
+        maniPoseCopy(out, own);
+    }
 }
 
 // A turn limit node: its input with each bone turned from the rotation
@@ -713,13 +753,15 @@ static maniResult Run(maniGraphInstance* instance, const maniGraphSubset* plan, 
                              binding,
                              &binding->graph,
                              scratch,
-                             PartsOf(binding),
+                             PartsOf(binding, maniPoseSizeOf(binding->skeleton->boneCount)),
                              NULL,
                              NULL,
                              NULL,
                              plan,
                              plan != NULL ? maniGraphSubsetGroups(plan) : NULL,
-                             &failed};
+                             &failed,
+                             NULL,
+                             0};
     if (size < e.parts.size)
     {
         return mani_errorCapacity;
@@ -741,6 +783,10 @@ static maniResult Run(maniGraphInstance* instance, const maniGraphSubset* plan, 
         }
         return maniPose_SetRest(pose, binding->skeleton);
     }
+    uint32_t outputSlot =
+        maniGraphBoundSlot(maniLoadU32(maniGraphEvalRecord(&e, last) + 20), e.graph->slotCount);
+    e.output = plan == NULL ? pose : NULL;
+    e.outputSlot = outputSlot;
     Prepare(&e);
     uint32_t cursor = 0;
     for (uint32_t p = 0; p <= last; ++p)
@@ -761,14 +807,14 @@ static maniResult Run(maniGraphInstance* instance, const maniGraphSubset* plan, 
         }
         cursor += clip ? 1u : 0u;
     }
-    const maniPose* output = maniGraphEvalSlot(&e, maniLoadU32(maniGraphEvalRecord(&e, last) + 20));
     if (plan != NULL)
     {
-        WritePlanned(plan, output, pose);
+        WritePlanned(plan, maniGraphEvalSlot(&e, outputSlot), pose);
     }
     else
     {
-        maniPoseCopy(pose, output);
+        // The locals are new, the model matrices those of an earlier pose.
+        maniPoseMarkStale(pose);
     }
     return failed != 0 ? mani_errorFormat : mani_success;
 }

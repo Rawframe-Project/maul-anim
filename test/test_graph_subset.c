@@ -876,6 +876,17 @@ static void TestInertialize(void)
     }
 }
 
+// An output of no weighed input: the rest.
+static void TestNeutral(void)
+{
+    CHECK(Open(HEAD "\"nodes\": [{\"kind\": \"blend\", \"inputs\": [1], \"weights\": [0]}, "
+                    "{\"kind\": \"clip\", \"clip\": \"walk\"}], \"output\": 0}"),
+          "a blend of nothing");
+    CHECK(Step(Plan(NULL, 0), 0.1f) &&
+              Same(maniPose_GetLocal(s_pose[0], 3), maniSkeleton_GetRest(&s_skeleton, 3)),
+          "the rest");
+}
+
 int main(void)
 {
     Rig();
@@ -886,6 +897,7 @@ int main(void)
     TestBody();
     TestFixedPoint();
     TestInertialize();
+    TestNeutral();
     TestRefusals();
     return s_failures == 0 ? 0 : 1;
 }
