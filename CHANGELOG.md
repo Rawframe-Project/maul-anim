@@ -5,6 +5,71 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.16.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.15.0...v0.16.0) (2027-01-01)
+
+### Added
+
+- A glTF clip takes its sample rate from its keys. With a rate of 0 it
+  gets the rate every key lies on, such as 24 for an animation made at 24,
+  and for keys that lie on none the first of 30, 60, 120 and 240 at which
+  no bone strays by more than 1 mm. Before, it was always 30, and a jog
+  keyed at 24 had a foot 52 mm off
+  ([#412](https://github.com/Rawframe-Project/maul-anim/pull/412)).
+- `maniGltfClipReport` tells what an imported clip has become: its
+  channels, its rate, and how far its bones stray from the document's
+  curves, in meters as the scene shows them, with the time and the bone
+  ([#412](https://github.com/Rawframe-Project/maul-anim/pull/412)).
+
+### Changed
+
+- **Breaking, changes results:** a glTF clip imported with a sample rate
+  of 0 has the rate of its keys, so its samples, its size and its identity
+  change unless every key lies on a 30th of a second. A program that wants
+  30 asks for it
+  ([#412](https://github.com/Rawframe-Project/maul-anim/pull/412)).
+- **Breaking:** `maniBuildGltfClip` takes a `maniGltfClipReport*` as its
+  last argument, where it took a `uint32_t*` for the number of channels.
+  That number is the report's `channelCount`
+  ([#412](https://github.com/Rawframe-Project/maul-anim/pull/412)).
+- **Breaking, changes the format:** spring set files have format version 5
+  and are built again from their sources
+  ([#415](https://github.com/Rawframe-Project/maul-anim/pull/415)).
+- No other file format changed: what 0.15.0 built opens as before. States
+  saved by 0.15.0 are refused, as every release refuses those of another.
+
+### Fixed
+
+- **Breaking, changes results:** a spring set that steps at another rate
+  than the one its values were tuned at swings as it does at that rate.
+  Before, hair with VRM's usual values swung 22 % less at 30 steps a second
+  than at 60, and 24 % more at 240. Now the swing lies within 3 % of that
+  at 60 from 45 to 240 steps, and within 5 % at 30. A step at another rate
+  takes 19 % more instructions than in 0.15.0, and one at the reference
+  rate 2 %. A set that steps at its reference rate, which is the default,
+  gives the same bits
+  ([#415](https://github.com/Rawframe-Project/maul-anim/pull/415),
+  [#420](https://github.com/Rawframe-Project/maul-anim/pull/420)).
+- **Breaking, changes results:** where a state machine, a motion matching
+  node or a learned node is read by several parents, the inertialize node
+  that gives it the most weight eases its jumps, and none does where it
+  has no weight. Before, it was the first one's in the file's order, also
+  at weight 0, and the jump was seen
+  ([#410](https://github.com/Rawframe-Project/maul-anim/pull/410)).
+- **Breaking, changes results:** `maniBuilder_MeasureClip` gives the whole
+  angle of a rotation error, where it gave half, and looks three times
+  between two samples, where it may find larger errors than before
+  ([#412](https://github.com/Rawframe-Project/maul-anim/pull/412)).
+- **Breaking:** a glTF clip with its placement folded is refused, with
+  `maniBuildReasonTiming`, when the nodes from the outermost that moves to
+  the root, times the samples, pass 16,777,216. Such a file of a few
+  hundred kilobytes could keep the importer busy for hours. The nodes
+  above the root are now read once: a chain of 302 over 100 s takes 0.5 s
+  where it took 3.9
+  ([#417](https://github.com/Rawframe-Project/maul-anim/pull/417)).
+- An instance's clip cursors are aligned to 8 on 32-bit x86, where they
+  were refused and the graph did not play. No supported platform was
+  touched ([#416](https://github.com/Rawframe-Project/maul-anim/pull/416)).
+
 ## [0.15.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.14.0...v0.15.0) (2027-01-01)
 
 ### Changed
