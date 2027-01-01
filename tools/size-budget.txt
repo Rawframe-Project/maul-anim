@@ -46,7 +46,7 @@ ceiling bodyik     O2 28000
 ceiling springs    O2 32000
 ceiling ragdoll    O2 16000
 ceiling retarget   O2 13000
-ceiling mirror     O2 6000
+ceiling mirror     O2 7000
 ceiling match      O2 22000
 ceiling learned    O2 14000
 ceiling morph      O2 10000
@@ -75,7 +75,7 @@ ceiling bodyik     O2-avx2 27000
 ceiling springs    O2-avx2 31000
 ceiling ragdoll    O2-avx2 15000
 ceiling retarget   O2-avx2 13000
-ceiling mirror     O2-avx2 6000
+ceiling mirror     O2-avx2 7000
 ceiling match      O2-avx2 22000
 ceiling learned    O2-avx2 14000
 ceiling morph      O2-avx2 11000

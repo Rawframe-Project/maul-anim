@@ -5,7 +5,8 @@
 // arms have unmirrored axes: a walk under a mirror node evaluated as its
 // pose mirrored, its root motion reflected and its events renamed; two
 // mirrors cancelling; a mirrored follower synced to its unmirrored leader
-// by its markers renamed (half a loop on); the map's identity read back;
+// by its markers renamed (half a loop on); a goal and a rotation taken by
+// the arm that is drawn; the map's identity read back;
 // the builder's refusals (no map, a map of another rig, a node reached
 // both mirrored and not, differences, a subgraph's other map); the
 // binder's and the opener's; the JSON form and subgraphs keeping the
@@ -405,6 +406,84 @@ static void TestSync(void)
     CHECK(half, "the mirrored follower half a loop on");
 }
 
+// How far a bone's model axes lie from those of a rotation, at most.
+static double AxesApart(maniAffine m, maniQuat q)
+{
+    const double x = (double)q.x;
+    const double y = (double)q.y;
+    const double z = (double)q.z;
+    const double w = (double)q.w;
+    const double want[9] = {
+        1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w),       2.0 * (x * z - y * w),
+        2.0 * (x * y - z * w),       1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w),
+        2.0 * (x * z + y * w),       2.0 * (y * z - x * w),       1.0 - 2.0 * (x * x + y * y)};
+    double most = 0.0;
+    for (int k = 0; k < 9; ++k)
+    {
+        most = fmax(most, fabs((double)m.m[k] - want[k]));
+    }
+    return most;
+}
+
+// A chain node for the left arm beneath a mirror: the right arm, which is
+// then drawn in its place, comes to the goal and to the rotation given,
+// though its axes at rest are no mirror image of the left's.
+static void TestGoals(bool fabrik)
+{
+    maniGraphParameterSource parameters[2] = {
+        {.name = "goal", .nameLength = 4, .type = maniGraphParameterVec3},
+        {.name = "turn", .nameLength = 4, .type = maniGraphParameterQuat}};
+    parameters[1].defaultValue.f[3] = 1.0f;
+    maniGraphSource source = Graph(2, &s_map);
+    source.parameters = parameters;
+    source.parameterCount = 2;
+    const maniGraphChainNodeSource chain = {.root = kChest,
+                                            .end = kArmL,
+                                            .goal = 0,
+                                            .pole = MANI_NO_PARAMETER,
+                                            .rotation = 1,
+                                            .iterations = 64,
+                                            .tolerance = 1e-5f,
+                                            .step = fabrik ? 0.0f : 3.0f,
+                                            .rotationWeight = {MANI_NO_PARAMETER, 1.0f},
+                                            .weight = {MANI_NO_PARAMETER, 1.0f}};
+    s_nodes[1] = (maniGraphNodeSource){fabrik ? maniGraphNodeFabrik : maniGraphNodeCcd, 1, kFirst,
+                                       .chain = chain};
+    maniGraph g;
+    maniGraphInstance* instance = NULL;
+    CHECK(BuildGraph(&source).result == mani_success &&
+              maniOpenGraph(s_graphFile, s_graphSize, &g).result == mani_success &&
+              Bound(&g, &instance),
+          "a chain beneath a mirror");
+    CHECK(maniClip_Sample(&s_walk, &s_skeleton, 0.1f, s_in) == mani_success &&
+              maniMirrorMap_MirrorPose(&s_map, &s_skeleton, s_in, s_expected) == mani_success &&
+              maniPose_ComputeModel(s_expected, &s_skeleton) == mani_success,
+          "the walk as it is drawn");
+    maniAffine hand = maniPose_GetModel(s_expected, kArmR);
+    const maniVec3 goal = {hand.m[9] + 0.02f, hand.m[10] - 0.05f, hand.m[11] + 0.04f};
+    const maniQuat turn = {0.48f, 0.6f, 0.0f, 0.64f};
+    CHECK(maniGraphInstance_SetParameter(instance, 0, maniGraphParameterVec3,
+                                         (maniGraphValue){{goal.x, goal.y, goal.z, 0.0f}}) ==
+                  mani_success &&
+              maniGraphInstance_SetParameter(instance, 1, maniGraphParameterQuat,
+                                             (maniGraphValue){{turn.x, turn.y, turn.z, turn.w}}) ==
+                  mani_success &&
+              maniGraphInstance_Update(instance, 0.1f, NULL, 0, NULL, NULL) == mani_success &&
+              maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_out) ==
+                  mani_success &&
+              maniPose_ComputeModel(s_out, &s_skeleton) == mani_success,
+          "evaluated");
+    hand = maniPose_GetModel(s_out, kArmR);
+    double away = Gap((maniVec3){hand.m[9], hand.m[10], hand.m[11]}, goal);
+    double apart = AxesApart(hand, turn);
+    CHECK(away < 1e-3, "the arm drawn at the goal");
+    CHECK(apart < 1e-5, "and turned as asked");
+    if (away >= 1e-3 || apart >= 1e-5)
+    {
+        printf("  %g away, %g apart\n", away, apart);
+    }
+}
+
 static bool Refused(const maniGraphSource* source, maniBuildReason reason, uint32_t item,
                     uint32_t other)
 {
@@ -680,6 +759,8 @@ int main(void)
     Play(1);
     Play(2);
     TestSync();
+    TestGoals(false);
+    TestGoals(true);
     TestBuildRefusals();
     TestBindRefusals();
     TestOpen();
