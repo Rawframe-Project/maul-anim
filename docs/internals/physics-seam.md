@@ -8,7 +8,7 @@ A spring set (kind 11) is built for a skeleton from `VRMC_springBone-1.0` source
 
 ### Fixed steps, the same motion at any frame rate
 
-VRM's reference integrates once a rendered frame: inertia carries the last frame's displacement whole while stiffness and gravity scale with the frame's time, so the motion changes with the frame rate, and content is tuned at whatever rate its author previewed. Here a set has a reference rate (60 Hz by default; the rate the content was tuned at) and a step rate, and the builder converts each joint's per-frame drag, stiffness and gravity to a step of h seconds: drag `1 - (1 - d)^(h f0)`, stiffness and gravity times `h (dh / d)`. That conversion is the exact solution, over each reference frame, of the equation the reference integrates, so the free motion is the same at any step rate and the reference's own at the default. A tail held at its bone's length is not free. Setting it back takes some of its speed in every step, less the shorter the step, as in the reference. So where a tail comes to rest does not depend on the step rate, but how far it swings in motion does: the tip of a chain of two joints under a galloping character swings through 11 degrees at 30 steps a second, 15 at 60 and 22 at 480 with a drag of 0.1, and through 8.3, 8.6 and 9.3 with one of 0.01 that grows by 0.05. A set is tuned at the rate it steps at.
+VRM's reference integrates once a rendered frame: inertia carries the last frame's displacement whole while stiffness and gravity scale with the frame's time, so the motion changes with the frame rate, and content is tuned at whatever rate its author previewed. Here a set has a reference rate (60 Hz by default; the rate the content was tuned at) and a step rate, and swings at any step rate as it does at the reference rate ([below](#other-step-rates)).
 
 `maniSpringState_Step` ([`src/spring_step.c`](../../src/spring_step.c)) runs the steps due at the step rate, at most `MANI_SPRING_MAX_STEPS` a call (a longer delta loses the rest, as fixed-step physics does). Each step's inputs (heads, colliders' bones, centers, the placement, an external force, the air's velocity) are interpolated between the last call's and this one's at the step's time, so the motion does not depend on how the host splits time. Within a step, per chain from the root: inertia, drag against the air, stiffness toward the pose's direction, gravity and force, then the bone's length, the limit, and each collider's push followed by the length and limit again, in VRM's order.
 
@@ -24,7 +24,35 @@ Constant drag cannot make one tail heavy in a breeze, streaming in a gallop and 
 
 `next = now + w h + ((now - before - w h)(1 - d) + F) / (1 + G |now - before - w h|)`
 
-with `G = g (dh / d) / h`, which is what the builder stores. The forces are divided as the speed is. So a tail without stiffness hangs in steady air at the angle from straight down whose tangent is `(d + g v) v` over its gravity power times the head's scale, at any step rate and any speed; `test_spring_force` holds it from 30 to 144 steps a second and up to 40 lengths a second. Two other forms were tried on a chain of four joints in a gallop. Adding `g v` to the drag and holding the sum at 1 gives the same lift until it meets that bound, where the tail stops dead in a step. Dividing the speed alone never overshoots, but lifts the tail by up to 10 degrees less at 30 steps a second than at 960. With g at 0 the step is the one above, bit for bit.
+with h the step of the reference rate and `G = g / h`, which is what the builder stores. The forces are divided as the speed is. So a tail without stiffness hangs in steady air at the angle from straight down whose tangent is `(d + g v) v` over its gravity power times the head's scale, at any step rate and any speed; `test_spring_force` holds it from 30 to 144 steps a second and up to 40 lengths a second. Two other forms were tried on a chain of four joints in a gallop. Adding `g v` to the drag and holding the sum at 1 gives the same lift until it meets that bound, where the tail stops dead in a step. Dividing the speed alone never overshoots, but lifts the tail by up to 10 degrees less at 30 steps a second than at 960. With g at 0 the step is the one above, bit for bit.
+
+### Other step rates
+
+A set may step at another rate than the one its values were tuned at. It should then swing as it did, and the reference's step makes that harder than it looks. Setting a tail back to its bone's length shortens its way across the bone by as much as the forces had stretched it along the bone, so a stiff joint loses more of its swing in each step than its drag says. That loss is part of what was tuned by eye, and it shrinks with the step. With drag and forces converted alone, as the library did before, hair with VRM's usual values swung 22 % less at 30 steps a second than at 60, and 24 % more at 240.
+
+Near where it hangs, a tail's step at the reference rate is a linear recurrence. Let r be the share of its way a tail keeps, p the forces' push along the bone over the bone's length, both in a step of the reference rate, and X the point it is pulled to, one bone's length from the head in the direction the forces have a still tail hang:
+
+`(1 + p) y' = y + r (y - y") + p X'`
+
+The step of x reference steps ([`src/spring_rate.c`](../../src/spring_rate.c)) is of the same form with two terms more, a share of X's way and one of what that way grew by, and its four shares follow from four conditions:
+
+- Its two roots are the reference's raised to x. So a tail let go swings as often and dies as fast.
+- It lags as far behind an X that moves evenly, which also keeps a free tail's speed in wind.
+- It lags as far behind an X that speeds up.
+
+Where a tail hangs at rest does not depend on the shares. X moves with the head, with the joints above and with the wind, so a chain is held joint by joint; the state keeps X at the last two steps. At x = 1 the shares are the reference's own, and a set at its reference rate takes the reference's step itself, bit for bit.
+
+`test_spring_rates` holds the result. A small swing is within 1 % of the recurrence worked out in binary64, from 45 to 240 steps a second, and within 2 % at 30. Wide swings, with a mane's and a tail's values in wind, are within 3 % of those at 60 in width and time together, and within 5 % at 30. What is left comes from the head, which is known once a step, and from wide angles and a drag that grows, which no linear step has.
+
+How others step:
+
+| | A step | At another picture rate |
+|---|---|---|
+| UniVRM | once a picture; stiffness and gravity times the picture's time, drag whole | hangs and swings otherwise |
+| Godot's `SpringBoneSimulator3D` | the same | the same |
+| Here | at the set's own rate, whatever the picture's | the same motion |
+
+### Wind elsewhere
 
 `VRMC_springBone` has no wind. Godot's simulator takes an external force and no velocity of the air.
 
@@ -43,7 +71,7 @@ A graph blends physics over animation without a ragdoll node: a pose parameter (
 
 ## Traps
 
-- The spring conversion is exact only for the free motion; colliders and limits act once a step on the tails a state holds, and again on the pose each apply writes.
+- At another step rate than its reference rate a spring swings as at that rate only near where it hangs, and as closely as `test_spring_rates` holds; colliders and limits act once a step on the tails a state holds, and again on the pose each apply writes.
 - Spring tails keep in the center bone's space or in model space as the last step placed them, carried into each step's placement, so moving the character sways them; a teleport wants the spring node's reset trigger.
 - An angular velocity from two body rotations is the shorter turn, at most half a turn a step; a bone turning faster reads as turning the other way.
 - A ragdoll profile is tied to its skeleton's identity and rest pose; a skeleton with another rest pose needs its profile rebuilt.

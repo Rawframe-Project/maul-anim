@@ -151,7 +151,7 @@ typedef struct LawWorld
     _Alignas(16) uint8_t mapFile[4096];
     _Alignas(16) uint8_t clipFiles[kLawClips][16384];
     _Alignas(16) uint8_t databaseFile[1 << 15];
-    _Alignas(16) uint8_t setFile[4096];
+    _Alignas(16) uint8_t setFiles[2][4096];
     _Alignas(16) uint8_t modelFile[1 << 14];
     _Alignas(MANI_GRAPH_SCRATCH_ALIGNMENT) uint8_t scratch[1 << 17];
     _Alignas(MANI_POSE_ALIGNMENT) uint8_t poseMemory[2048];
@@ -160,7 +160,8 @@ typedef struct LawWorld
     maniMirrorMap map;
     maniClip clips[kLawClips];
     maniMotionDatabase database;
-    maniSpringSet set;
+    // The tail's springs at the rate they were tuned at, and at another.
+    maniSpringSet sets[2];
     maniLearnedModel model;
     // The plain graph's pose mirrored.
     maniPose* expected;
@@ -370,12 +371,12 @@ static inline bool LawModel(void)
 
 // The tail on a spring. Its gravity lies in the mirror's plane, since a set
 // is an asset and is not mirrored with the world.
-static inline bool LawSet(void)
+static inline bool LawSet(uint32_t k, float stepRate)
 {
     maniSpringJointSource joints[2];
-    for (uint32_t k = 0; k < 2; ++k)
+    for (uint32_t j = 0; j < 2; ++j)
     {
-        joints[k] = (maniSpringJointSource){.bone = kLawTail + k,
+        joints[j] = (maniSpringJointSource){.bone = kLawTail + j,
                                             .hitRadius = 0.02f,
                                             .stiffness = 0.4f,
                                             .gravityPower = 0.5f,
@@ -386,21 +387,22 @@ static inline bool LawSet(void)
     }
     const maniSpringSource spring = {"tail", 4, 2, joints, NULL, 0, MANI_NO_BONE};
     const maniSpringSetSource source = {
-        .skeleton = &s_law.skeleton, .springs = &spring, .springCount = 1};
+        .skeleton = &s_law.skeleton, .springs = &spring, .springCount = 1, .stepRate = stepRate};
     size_t size = 0;
-    return LawCopy(s_law.setFile, sizeof s_law.setFile, maniBuildSpringSet(s_law.builder, &source),
-                   &size) &&
-           maniOpenSpringSet(s_law.setFile, size, &s_law.set).result == mani_success;
+    return LawCopy(s_law.setFiles[k], sizeof s_law.setFiles[k],
+                   maniBuildSpringSet(s_law.builder, &source), &size) &&
+           maniOpenSpringSet(s_law.setFiles[k], size, &s_law.sets[k]).result == mani_success;
 }
 
 // Makes what the graphs play. False when a part of it fails.
 static inline bool LawSetup(void)
 {
     maniBuilderDef def = maniDefaultBuilderDef();
-    bool ok = maniCreateBuilder(&def, &s_law.builder) == mani_success && LawSkeleton() &&
-              LawMap() && LawClips() && LawDatabase() && LawModel() && LawSet() &&
-              maniInitPose(&s_law.skeleton, s_law.poseMemory, sizeof s_law.poseMemory,
-                           &s_law.expected) == mani_success;
+    bool ok =
+        maniCreateBuilder(&def, &s_law.builder) == mani_success && LawSkeleton() && LawMap() &&
+        LawClips() && LawDatabase() && LawModel() && LawSet(0, 0.0f) && LawSet(1, 45.0f) &&
+        maniInitPose(&s_law.skeleton, s_law.poseMemory, sizeof s_law.poseMemory, &s_law.expected) ==
+            mani_success;
     for (uint32_t k = 0; k < kLawPlays && ok; ++k)
     {
         LawPlay* play = &s_law.plays[k];
@@ -822,7 +824,8 @@ static inline void LawOverOne(LawGraph* g, uint32_t kind, uint32_t b, uint32_t o
     }
     case 3:
     {
-        const maniGraphSpringNodeSource spring = {.position = kLawPlace,
+        const maniGraphSpringNodeSource spring = {.springSet = b / 2 % 2,
+                                                  .position = kLawPlace,
                                                   .rotation = kLawFacing,
                                                   .reset = kLawJump,
                                                   .force = b % 2 == 0 ? (uint32_t)kLawPush
@@ -967,7 +970,8 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
     static const maniGraphSyncGroupSource kGroups[3] = {
         {"feet", 4, 0}, {"all", 3, maniGraphSyncAllEvents}, {"any", 3, 0}};
     const maniGraphDatabaseSource database = {&s_law.database, "database", 8};
-    const maniGraphSpringSetSource set = {&s_law.set, "set", 3};
+    const maniGraphSpringSetSource set[2] = {{&s_law.sets[0], "set", 3},
+                                             {&s_law.sets[1], "other", 5}};
     const maniGraphModelSource model = {&s_law.model, "model", 5};
     const maniGraphSource source = {.skeleton = &s_law.skeleton,
                                     .parameters = parameters,
@@ -982,12 +986,12 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
                                     .databaseCount = 1,
                                     .databases = &database,
                                     .modelCount = 1,
-                                    .springSetCount = 1,
+                                    .springSetCount = 2,
                                     .models = &model,
-                                    .springSets = &set,
+                                    .springSets = set,
                                     .mirrorMap = &s_law.map};
     const maniMotionDatabase* databases[1] = {&s_law.database};
-    const maniSpringSet* sets[1] = {&s_law.set};
+    const maniSpringSet* sets[2] = {&s_law.sets[0], &s_law.sets[1]};
     const maniLearnedModel* models[1] = {&s_law.model};
     const maniGraphAssets assets = {.skeleton = &s_law.skeleton,
                                     .clips = clips,
@@ -997,7 +1001,7 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
                                     .clipCount = kLawClips,
                                     .databaseCount = 1,
                                     .modelCount = 1,
-                                    .springSetCount = 1,
+                                    .springSetCount = 2,
                                     .mirrorMap = &s_law.map};
     size_t size = 0;
     bool ok =
