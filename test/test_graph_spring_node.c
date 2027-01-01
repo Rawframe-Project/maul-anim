@@ -5,7 +5,8 @@
 // spring from the spine to the arm gives, frame by frame, the same bits
 // as the walk alone stepped by a standalone spring state at the same
 // placement and wind; its reset trigger and the seek above it drop the
-// motion as maniSpringState_Reset does; over a blend and under a time scale,
+// motion as maniSpringState_Reset does; beneath a mirror it draws the
+// pose it draws above one, in the same world; over a blend and under a time scale,
 // with two updates to an evaluation and backward ones, it steps by the
 // scaled times summed and made positive; a rotation restored off unit
 // length is normalized; a saved state restores to the same motion and its
@@ -35,6 +36,8 @@
 #include "maul-anim/build.h"
 #include "maul-anim/graph.h"
 #include "maul-anim/graphbuild.h"
+#include "maul-anim/mirror.h"
+#include "maul-anim/mirrorbuild.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/spring.h"
 
@@ -43,6 +46,11 @@
 #include <string.h>
 
 static _Alignas(16) uint8_t s_setFiles[2][2048];
+static _Alignas(16) uint8_t s_mapFile[4096];
+// The mirror map graphs are built and bound with, or NULL.
+static const maniMirrorMap* s_mirror = NULL;
+// The joints' gravity.
+static maniVec3 s_gravity = {0.0f, -1.0f, 0.0f};
 static maniSpringSet s_set;
 // The same spring with a collider: another identity, a larger state.
 static maniSpringSet s_other;
@@ -74,7 +82,7 @@ static void MakeSet(uint8_t* file, size_t capacity, uint32_t colliderCount, mani
         joints[j] = (maniSpringJointSource){.bone = (uint32_t)j + 1,
                                             .stiffness = 0.5f,
                                             .gravityPower = 1.0f,
-                                            .gravityDirection = {0.0f, -1.0f, 0.0f},
+                                            .gravityDirection = s_gravity,
                                             .drag = 0.3f,
                                             .limitRotation = {0.0f, 0.0f, 0.0f, 1.0f}};
     }
@@ -163,7 +171,8 @@ static bool Instanced(const maniGraphSource* source, Made* m)
                               .clips = clips,
                               .springSets = sets,
                               .clipCount = CLIPS,
-                              .springSetCount = 1};
+                              .springSetCount = 1,
+                              .mirrorMap = s_mirror};
     bool ok = Build(source, m, &size).result == mani_success &&
               maniOpenGraph(m->file, size, &m->graph).result == mani_success &&
               maniBindGraph(&m->graph, &assets, m->binding, sizeof m->binding, &m->bound, NULL) ==
@@ -398,6 +407,68 @@ static void TestSame(void)
         moved = moved || memcmp(&raw, &turned, sizeof raw) != 0;
     }
     CHECK(same && moved, "the node's pose is the standalone state's, reset and seek alike");
+}
+
+// The walk mirrored and then sprung, and the walk sprung and then mirrored:
+// the same graph but for the order. The bones are their own partners and
+// lie in the mirror's plane at rest, so the two draw the same character, in
+// the same world: it moves and turns across the plane, in a wind and a
+// force across it, and its joints' gravity has a part across it.
+static void TestMirrored(void)
+{
+    maniBuilder* builder = NewBuilder();
+    const maniMirrorMapSource mapSource = {.skeleton = &s_skeleton, .axis = maniMirrorAxisZ};
+    maniMirrorMap map;
+    size_t size = 0;
+    CHECK(maniBuildMirrorMap(builder, &mapSource).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, s_mapFile, sizeof s_mapFile, &size) == mani_success &&
+              maniOpenMirrorMap(s_mapFile, size, &map).result == mani_success,
+          "a map");
+    maniDestroyBuilder(builder);
+    s_mirror = &map;
+    s_gravity = (maniVec3){0.0f, -0.8f, 0.6f};
+    MakeSet(s_setFiles[0], sizeof s_setFiles[0], 0, &s_set);
+    for (int k = 0; k < 2; ++k)
+    {
+        maniGraphSource source = SpringGraph(kSpring);
+        source.mirrorMap = &map;
+        s_nodes[2] = (maniGraphNodeSource){maniGraphNodeMirror, 1, kSecond, .clip = {0}};
+        if (k == 0)
+        {
+            s_nodes[2] = s_nodes[1];
+            s_nodes[2].inputs = kSecond;
+            s_nodes[1] = (maniGraphNodeSource){maniGraphNodeMirror, 1, kFirst, .clip = {0}};
+        }
+        CHECK(Instanced(&source, &s_made[k]), "a graph with a mirror");
+    }
+    maniPose* above = PoseAt(0);
+    maniPose* beneath = PoseAt(1);
+    float most = 0.0f;
+    float swing = 0.0f;
+    for (uint32_t i = 1; i <= 120; ++i)
+    {
+        for (int k = 0; k < 2; ++k)
+        {
+            maniTransform place = Place(&s_made[k], i);
+            maniGraphValue across = {
+                {place.translation.x, 0.0f, 1.5f * sinf(0.15f * (float)i), 0.0f}};
+            CHECK(maniGraphInstance_SetParameter(s_made[k].live, 0, maniGraphParameterVec3,
+                                                 across) == mani_success,
+                  "moved across the plane");
+            (void)Wind(&s_made[k], i);
+            (void)Air(&s_made[k], i);
+            CHECK(Evaluated(&s_made[k], 1.0f / 60.0f, k == 0 ? above : beneath), "a frame");
+        }
+        maniQuat a = maniPose_GetLocal(above, 1).rotation;
+        maniQuat b = maniPose_GetLocal(beneath, 1).rotation;
+        float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        most = fmaxf(most, 1.0f - fabsf(dot));
+        swing = fmaxf(swing, fabsf(a.x));
+    }
+    CHECK(swing > 0.1f && most < 1e-5f, "beneath a mirror as above it");
+    s_mirror = NULL;
+    s_gravity = (maniVec3){0.0f, -1.0f, 0.0f};
+    OpenSet();
 }
 
 // Over a blend of the walk and the run, under a time scale of a half:
@@ -997,6 +1068,7 @@ int main(int argc, char** argv)
         return Seed(argv[2], argv[3]) && s_failures == 0 ? 0 : 1;
     }
     TestSame();
+    TestMirrored();
     TestTimes();
     TestRestoredTurn();
     TestSaved();

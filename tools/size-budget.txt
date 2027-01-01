@@ -53,7 +53,7 @@ ceiling morph      O2 10000
 ceiling elementary O2 7000
 ceiling core       O3 94750
 ceiling skinning   O3 17000
-ceiling graph      O3 197000
+ceiling graph      O3 198000
 ceiling ik         O3 59000
 ceiling ikbatch    O3 61000
 ceiling bodyik     O3 34000
@@ -68,7 +68,7 @@ ceiling elementary O3 8000
 
 ceiling core       O2-avx2 76500
 ceiling skinning   O2-avx2 18000
-ceiling graph      O2-avx2 167000
+ceiling graph      O2-avx2 168000
 ceiling ik         O2-avx2 54000
 ceiling ikbatch    O2-avx2 31000
 ceiling bodyik     O2-avx2 27000
@@ -86,7 +86,7 @@ ceiling graph      O3-avx2 204000
 ceiling ik         O3-avx2 57000
 ceiling ikbatch    O3-avx2 53000
 ceiling bodyik     O3-avx2 36000
-ceiling springs    O3-avx2 32000
+ceiling springs    O3-avx2 33000
 ceiling ragdoll    O3-avx2 16000
 ceiling retarget   O3-avx2 14000
 ceiling mirror     O3-avx2 7000

@@ -492,6 +492,8 @@ extern "C"
     // evaluation places every tail where the input puts it. Its force (a
     // vec3 parameter, MANI_NO_PARAMETER for none) is the external force
     // maniSpringState_Step takes, and its air (likewise) the air's velocity.
+    // Beneath a mirror node its place, force, air and the joints' gravity
+    // are mirrored back, so the tails move as the character is drawn.
     // The set's state takes at most 2^24 words.
     typedef struct maniGraphSpringNodeSource
     {
@@ -752,7 +754,8 @@ extern "C"
     // parameter, below 0 read as 0), and a foot planted again while
     // fading is held where the fade had it. The reset trigger
     // (MANI_NO_PARAMETER for none), a seek above the node and an update
-    // that does not reach it drop every hold.
+    // that does not reach it drop every hold. Beneath a mirror node the
+    // placement is mirrored back, so the feet hold as they are drawn.
     typedef struct maniGraphFootLockNodeSource
     {
         const maniGraphLockedFootSource* feet;

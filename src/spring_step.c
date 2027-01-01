@@ -118,7 +118,7 @@ static maniTransform LerpTransform(maniTransform a, maniTransform b, float f)
 // area (this call's, and the colliders' shapes at the step), the
 // fraction of the way between them, the placements, the external force
 // in the world, and the way the air goes in the step, in model space, if
-// it moves.
+// it moves, and the gravity's mirror.
 typedef struct Step
 {
     const maniSpringSet* set;
@@ -130,6 +130,7 @@ typedef struct Step
     maniVec3 force;
     maniVec3 air;
     bool blows;
+    maniVec3 mirror;
 } Step;
 
 static maniVec3 PosePosition(const maniPose* pose, uint32_t bone)
@@ -251,9 +252,10 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
         length};
     // Gravity and the external force, both in the world, the force at
     // the joint's share of a step.
+    maniVec3 fall = maniSpringFileVec(e + maniSpringJointGravity);
+    fall = maniVec3Make(fall.x * s->mirror.x, fall.y * s->mirror.y, fall.z * s->mirror.z);
     maniVec3 world =
-        maniVec3Add(maniSpringFileVec(e + maniSpringJointGravity),
-                    maniVec3Scale(s->force, maniSpringFileFloat(e + maniSpringJointForcing)));
+        maniVec3Add(fall, maniVec3Scale(s->force, maniSpringFileFloat(e + maniSpringJointForcing)));
     maniVec3 gravity = maniQuatRotate(maniQuatConjugate(s->place.rotation), world);
     float drag = maniSpringFileFloat(e + maniSpringJointDrag);
     float stiffness = maniSpringFileFloat(e + maniSpringJointStiffness);
@@ -428,7 +430,8 @@ void maniSpringStepBlock(const maniSpringSet* set, uint32_t* block, uint32_t* wo
                   LoadPlace(block, maniSpringStepPlacement),
                   Lerp(maniSpringVec(block, maniSpringForce), wind.force, f),
                   Lerp(maniSpringVec(block, maniSpringAir), wind.air, f),
-                  false};
+                  false,
+                  wind.gravity};
         s.air = maniQuatRotate(maniQuatConjugate(s.place.rotation),
                                maniVec3Scale(s.air, (float)seconds));
         s.blows = s.air.x != 0.0f || s.air.y != 0.0f || s.air.z != 0.0f;
