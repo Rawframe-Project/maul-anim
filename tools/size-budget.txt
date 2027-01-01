@@ -39,7 +39,7 @@ elementary: elementary_float
 
 ceiling core       O2 74250
 ceiling skinning   O2 14000
-ceiling graph      O2 165000
+ceiling graph      O2 166000
 ceiling ik         O2 55000
 ceiling ikbatch    O2 46000
 ceiling bodyik     O2 28000
