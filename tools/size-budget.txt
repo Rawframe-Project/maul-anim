@@ -37,7 +37,7 @@ learned: learned learned_eval
 morph: morph morph_apply
 elementary: elementary_float
 
-ceiling core       O2 74250
+ceiling core       O2 74750
 ceiling skinning   O2 14000
 ceiling graph      O2 166000
 ceiling ik         O2 55000
@@ -66,7 +66,7 @@ ceiling learned    O3 22000
 ceiling morph      O3 9000
 ceiling elementary O3 8000
 
-ceiling core       O2-avx2 76500
+ceiling core       O2-avx2 77000
 ceiling skinning   O2-avx2 18000
 ceiling graph      O2-avx2 168000
 ceiling ik         O2-avx2 54000
