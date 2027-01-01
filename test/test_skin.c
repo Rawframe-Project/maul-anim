@@ -179,10 +179,13 @@ static bool Refused(const maniSkin* skin)
           "pose");
     maniAffine palette[kJoints];
     maniAffine bind = maniSkin_GetInverseBind(skin, 0);
+    float rows[12 * kJoints];
     return maniSkin_GetJointCount(skin) == 0 && maniSkin_GetIdentity(skin) == 0 &&
            maniSkin_GetSkeletonIdentity(skin) == 0 && maniSkin_GetJoint(skin, 0) == MANI_NO_BONE &&
            bind.m[0] == 1.0f && bind.m[9] == 0.0f &&
            maniPose_ComputePalette(pose, &s_skeleton, skin, palette, kJoints, NULL) ==
+               mani_errorInvalid &&
+           maniPose_ComputePaletteRows(pose, &s_skeleton, skin, rows, kJoints, NULL) ==
                mani_errorInvalid;
 }
 
@@ -321,6 +324,57 @@ static void TestPaletteIsModelTimesInverseBind(void)
     CHECK(maniPose_ComputePalette(second, &other, &skin, palette, kJoints, NULL) ==
               mani_errorInvalid,
           "the skin's skeleton is not this one");
+}
+
+// The rows are the scalar product's entries, row by row, in an array of
+// exactly their length; the refusals are the palette's.
+static void TestPaletteRows(void)
+{
+    BuildSample();
+    maniSkin skin;
+    CHECK(maniOpenSkin(s_file, s_size, &skin).result == mani_success, "opens");
+    maniPose* pose = NULL;
+    CHECK(maniInitPose(&s_skeleton, s_poseMemory, sizeof s_poseMemory, &pose) == mani_success,
+          "pose");
+    maniPose_SetLocal(
+        pose, 1,
+        (maniTransform){{0.1f, 0.6f, -0.2f}, {0.0f, 0.0f, 0.6f, 0.8f}, {1.2f, 0.8f, 1.0f}});
+    uint8_t* block = NULL;
+    float* rows = (float*)(void*)TestExactCopy(12 * sizeof(float) * kJoints, &block);
+    CHECK(rows != NULL, "a block of the rows' length");
+    CHECK(maniPose_ComputePaletteRows(pose, &s_skeleton, &skin, rows, kJoints, NULL) ==
+              mani_errorInvalid,
+          "stale model");
+    CHECK(maniPose_ComputeModel(pose, &s_skeleton) == mani_success, "composes");
+    uint32_t count = 0;
+    rows[0] = 77.0f;
+    CHECK(maniPose_ComputePaletteRows(pose, &s_skeleton, &skin, rows, kJoints - 1, &count) ==
+                  mani_errorCapacity &&
+              count == kJoints && rows[0] == 77.0f,
+          "one short, nothing written");
+    CHECK(maniPose_ComputePaletteRows(pose, &s_skeleton, &skin, NULL, 0, &count) ==
+              mani_errorCapacity,
+          "count only");
+    CHECK(maniPose_ComputePaletteRows(pose, &s_skeleton, &skin, NULL, kJoints, NULL) ==
+              mani_errorInvalid,
+          "no array");
+    CHECK(maniPose_ComputePaletteRows(pose, &s_skeleton, &skin, rows, kJoints, &count) ==
+                  mani_success &&
+              count == kJoints,
+          "rows");
+    bool right = true;
+    for (uint32_t j = 0; j < kJoints; ++j)
+    {
+        maniAffine model = maniPose_GetModel(pose, kJointBones[j]);
+        maniAffine inverseBind = maniSkin_GetInverseBind(&skin, j);
+        maniAffine product = maniAffineMul(&model, &inverseBind);
+        for (uint32_t k = 0; k < 12; ++k)
+        {
+            right = right && memcmp(&rows[12 * j + k], &product.m[3 * (k % 4) + k / 4], 4) == 0;
+        }
+    }
+    CHECK(right, "row-major 3x4, translation last");
+    free(block);
 }
 
 static maniBuildResult BuildWith(const uint32_t* joints, const maniAffine* binds, uint32_t count)
@@ -515,6 +569,7 @@ int main(int argc, char** argv)
     TestIdentityCoversTheBinds();
     TestPaletteAtBindIsIdentity();
     TestPaletteIsModelTimesInverseBind();
+    TestPaletteRows();
     TestBuildRefusals();
     TestOpenRefusals();
     TestTableRefusals();

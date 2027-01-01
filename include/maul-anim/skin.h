@@ -133,6 +133,25 @@ extern "C"
         const maniPose* pose, const maniSkeleton* skeleton, const maniSkin* skin,
         maniAffine* paletteOut, uint32_t capacity, uint32_t* countOut);
 
+    /// Computes a skin's palette as rows for a shader: each joint's matrix as
+    /// three rows of four floats (row-major 3x4), the translation last in each
+    /// row. The bits of maniPose_ComputePalette followed by
+    /// maniConvertPaletteToRows, in one pass.
+    ///
+    /// @param pose      A pose of the skeleton with its model composed.
+    /// @param skeleton  The skeleton the skin is bound to.
+    /// @param skin      The skin.
+    /// @param rowsOut   Receives 12 floats a joint; may be NULL when capacity
+    ///                  is 0.
+    /// @param capacity  The joints the array has room for, 12 floats each.
+    /// @param countOut  Receives the joint count. May be NULL.
+    /// @return As maniPose_ComputePalette.
+    /// @par Thread safety
+    /// Safe from any thread; the pose is used by one thread at a time.
+    MANI_NODISCARD MANI_API maniResult maniPose_ComputePaletteRows(
+        const maniPose* pose, const maniSkeleton* skeleton, const maniSkin* skin, float* rowsOut,
+        uint32_t capacity, uint32_t* countOut);
+
 #ifdef __cplusplus
 }
 #endif
