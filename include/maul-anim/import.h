@@ -857,7 +857,13 @@ extern "C"
     /// Builds a skeleton of the document into the builder:
     /// its skins' linked models and limb chains, the models between and
     /// their common root, named by their bone names, with helper bones
-    /// (`name#unscaled`) where FBX's scale inheritance needs them.
+    /// (`name#unscaled`) where FBX's scale inheritance needs them. Every
+    /// clip of the document is looked at for that, at its own rate, in
+    /// at most 67,108,864 steps over all clips and one for each byte of
+    /// the document. A step is a model or a channel at a sample, or a
+    /// key, a property or a connection read. Past that, each model that
+    /// ignores its parent's scale gets its helper unseen, which plays the
+    /// same.
     ///
     /// @param builder   The builder.
     /// @param fbx       The document.
@@ -1101,8 +1107,12 @@ extern "C"
     /// for an animated integer input out of range; Matrix with the model
     /// for a local that does not decompose at a sample; Name with the
     /// model for a repeated float track name; Build with the build reason
-    /// as item for a timing, basis or root motion the builder refuses);
-    /// `mani_errorCapacity` when the allocator fails.
+    /// as item for a timing, basis or root motion the builder refuses, and
+    /// for a clip that takes more steps, as maniBuildFbxSkeleton counts
+    /// them, than it may: as many as a skeleton's look, and 16 for each
+    /// bone and each float track at each sample
+    /// (`maniBuildReasonTiming`)); `mani_errorCapacity` when the allocator
+    /// fails.
     /// @par Thread safety
     /// Safe from any thread; the builder is used by one thread at a time.
     MANI_NODISCARD MANI_API maniImportResult

@@ -234,29 +234,30 @@ sort:
 names: allocator container sort
 hierarchy: allocator
 fbx: allocator builder fbx_anim fbx_ascii fbx_binary fbx_document fbx_legacy fbx_model fbx_object fbx_units fpenv host_code
-fbx_model: allocator fbx_document fbx_object fbx_value hierarchy names
+fbx_model: allocator fbx_document fbx_object fbx_value fbx_work hierarchy names
 fbx_object: allocator container fbx_ascii fbx_document fbx_value fpenv sort
 fbx_transform: fbx_document fbx_object fbx_value scalar
 fbx_world: allocator fbx_document fbx_model fbx_object fbx_transform
 fbx_units: allocator fbx_document fbx_model fbx_object hierarchy
-fbx_curve: allocator fbx_document fbx_value
-fbx_keys: allocator fbx_curve fbx_document fbx_value
+fbx_curve: allocator fbx_document fbx_value fbx_work
+fbx_keys: allocator fbx_curve fbx_document fbx_value fbx_work
 fbx_legacy: allocator fbx_document fbx_object fbx_take fbx_value
-fbx_blend: allocator fbx_document fbx_model fbx_object fbx_value sort
-fbx_anim: allocator fbx_curve fbx_document fbx_object fbx_transform fbx_value quat64 scalar sort
+fbx_blend: allocator fbx_document fbx_model fbx_object fbx_value fbx_work sort
+fbx_anim: allocator fbx_curve fbx_document fbx_object fbx_transform fbx_value fbx_work quat64 scalar sort
 fbx_options: basis builder fbx_document
 fbx_sample: allocator fbx_anim fbx_document fbx_model fbx_object fbx_transform fbx_world
 fbx_clip: arena basis builder clip_build clip_file decompose fbx_anim fbx_clip_state fbx_document fbx_model fbx_object fbx_options fbx_sample fbx_take fbx_tracks fbx_transform fbx_value fbx_world fpenv skeleton_view
-fbx_clip_state: arena basis fbx_anim fbx_document fbx_sample fbx_world
+fbx_clip_state: arena basis fbx_anim fbx_document fbx_sample fbx_work fbx_world
 fbx_skeleton: allocator basis builder decompose fbx_document fbx_helpers fbx_model fbx_options fbx_transform fbx_units fbx_world fpenv
-fbx_take: allocator fbx_anim fbx_document fbx_keys fbx_object fbx_value
+fbx_take: allocator fbx_anim fbx_document fbx_keys fbx_object fbx_value fbx_work
 fbx_tracks: arena fbx_anim fbx_blend fbx_clip_state fbx_document fbx_model fbx_object fbx_skin fbx_transform fbx_value
 fbx_influences: arena builder fbx_document fbx_object fbx_skin fbx_value fpenv
 fbx_morph: arena basis builder fbx_blend fbx_document fbx_model fbx_object fbx_options fbx_value fpenv sort
-fbx_skin: allocator basis builder fbx_document fbx_model fbx_object fbx_options fbx_transform fbx_value fbx_world fpenv skeleton_view
+fbx_skin: allocator basis builder fbx_document fbx_model fbx_object fbx_options fbx_transform fbx_value fbx_work fbx_world fpenv skeleton_view
 fbx_ascii: allocator decimal fbx_document
 fbx_binary: allocator bytes fbx_document
 fbx_document: hierarchy names
+fbx_work: fbx_document fbx_value
 fbx_value: allocator bytes fbx_ascii fbx_binary fbx_document inflate
 gltf_spring: arena fpenv gltf_basis gltf_document gltf_names gltf_property host_code json skeleton_view spring_frame vecmath
 gltf_ragdoll: arena decompose fpenv gltf_basis gltf_document gltf_names gltf_property gltf_rest host_code json skeleton_view vecmath
@@ -273,4 +274,4 @@ gltf_draco_transform: gltf_draco_read
 gltf_draco_predict: arena gltf_draco_corner gltf_draco_read gltf_draco_traverse
 gltf_draco: arena bytes gltf_draco_edgebreaker gltf_draco_predict gltf_draco_read gltf_draco_transform gltf_draco_traverse invariant sort
 
-fbx_helpers: allocator clip_file decompose fbx_anim fbx_clip_state fbx_curve fbx_document fbx_sample fbx_take fbx_transform fbx_world
+fbx_helpers: allocator clip_file decompose fbx_anim fbx_clip_state fbx_curve fbx_document fbx_sample fbx_take fbx_transform fbx_work fbx_world

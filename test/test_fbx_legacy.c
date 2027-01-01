@@ -362,7 +362,7 @@ static void TestShapeNames(void)
     maniFbxAnimation a;
     memset(&a, 0, sizeof a);
     bool read = maniOpenFbx(builder, kText, strlen(kText), &fbx).result == mani_success &&
-                maniFbxReadStack(fbx, 0, &a).result == mani_success && a.channelCount == 3;
+                maniFbxReadStack(fbx, 0, NULL, &a).result == mani_success && a.channelCount == 3;
     bool smile = false;
     bool suffix = false;
     bool frown = false;
@@ -593,7 +593,7 @@ static void TestSixKeepsSuffix(void)
     memset(&a, 0, sizeof a);
     bool read = maniOpenFbx(builder, kText, strlen(kText), &fbx).result == mani_success &&
                 maniFbx_GetClipCount(fbx) == 1 &&
-                maniFbxReadStack(fbx, 0, &a).result == mani_success && a.channelCount == 1;
+                maniFbxReadStack(fbx, 0, NULL, &a).result == mani_success && a.channelCount == 1;
     CHECK(read && maniFbxChannelNameIs(fbx, &a.channels[0], "Smile (Shape)", 13),
           "the suffix kept from 6.0 on, one stack");
     if (fbx != NULL)

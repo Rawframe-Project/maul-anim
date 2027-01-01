@@ -190,7 +190,7 @@ static bool At(const maniFbx* fbx, const maniFbxAnimation* a, const char* name, 
 static maniFbxAnimation Stack(const maniFbx* fbx, uint32_t k)
 {
     maniFbxAnimation a;
-    maniImportResult r = maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, k), &a);
+    maniImportResult r = maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, k), NULL, &a);
     CHECK(r.result == mani_success, "a stack read");
     return a;
 }
@@ -218,8 +218,9 @@ static bool RangeIs(const char* text, uint32_t k, int64_t start, int64_t stop)
     maniBuilder* builder = NewBuilder();
     maniFbx* fbx = NULL;
     maniFbxAnimation a;
-    bool right = maniOpenFbx(builder, text, strlen(text), &fbx).result == mani_success &&
-                 maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, k), &a).result == mani_success;
+    bool right =
+        maniOpenFbx(builder, text, strlen(text), &fbx).result == mani_success &&
+        maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, k), NULL, &a).result == mani_success;
     if (right)
     {
         right = a.start == start && a.stop == stop;
@@ -360,8 +361,9 @@ static void ExpectRefusal(int64_t node, const char* what)
     maniFbx* fbx = NULL;
     CHECK(maniOpenFbx(builder, s_text, strlen(s_text), &fbx).result == mani_success, "opens");
     maniFbxAnimation a;
-    maniImportResult r = fbx != NULL ? maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, 0), &a)
-                                     : (maniImportResult){mani_errorInvalid, 0, 0, 0};
+    maniImportResult r = fbx != NULL
+                             ? maniFbxReadAnimation(fbx, maniFbxStackSource(fbx, 0), NULL, &a)
+                             : (maniImportResult){mani_errorInvalid, 0, 0, 0};
     char at[32];
     snprintf(at, sizeof at, "AnimationCurveNode: %lld", (long long)node);
     CHECK(r.result == mani_errorFormat && r.reason == maniImportReasonProperty &&
