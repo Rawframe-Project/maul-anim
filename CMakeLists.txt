@@ -167,6 +167,7 @@ add_library(maul-anim ${MAUL_LIBRARY_KIND}
     src/ragdoll_getup.c
     src/spring.c
     src/spring_state.c
+    src/spring_rate.c
     src/spring_step.c
     src/spring_apply.c
     src/spring_shape.c
@@ -318,6 +319,7 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(graph_learned_file WHITEBOX)
         maul_add_test(spring WHITEBOX)
         maul_add_test(spring_motion WHITEBOX)
+        maul_add_test(spring_rates WHITEBOX)
         maul_add_test(spring_state WHITEBOX)
         maul_add_test(spring_force WHITEBOX)
         maul_add_test(ragdoll WHITEBOX)

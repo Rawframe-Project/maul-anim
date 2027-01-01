@@ -31,7 +31,9 @@
 
 // The pinned runs' poses. They change only with a deliberate change of
 // results, which the pull request names.
-#define PINNED_RUN_HASH 0xb5e6bac972f8efbcull
+// At the reference rate, and at another.
+#define PINNED_RUN_HASH   0x66ab2ad41cb07324ull
+#define PINNED_OTHER_HASH 0xc4b5c613f49a918aull
 
 static const Config kStill = {
     0.5f, 0.0f, 0.2f, maniSpringLimitNone, 0.0f, MANI_NO_BONE, 0, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
@@ -406,18 +408,21 @@ static uint64_t HashRun(uint64_t hash, const Config* c)
     return hash;
 }
 
-static void TestPinned(void)
+static void CheckPinned(uint64_t hash, uint64_t pinned)
 {
-    // In still air under a limit and beside the ball, at the default rate.
-    Still();
+    CHECK(hash == pinned, "the same bits on every platform and backend");
+    if (hash != pinned)
+    {
+        printf("pinned 0x%016llx\n", (unsigned long long)hash);
+    }
+}
+
+// In a wind and under a force, with a drag that grows; then the same about
+// a center.
+static uint64_t HashWind(uint64_t hash, float rate)
+{
     Config c = kSwing;
-    c.limit = maniSpringLimitCone;
-    c.angle = 1.2f;
-    c.collider = 1;
-    uint64_t hash = HashRun(MANI_HASH_INIT, &c);
-    // In a wind and under a force, with a drag that grows, at another rate.
-    c = kSwing;
-    c.rate = 90.0f;
+    c.rate = rate;
     c.drag = 0.05f;
     s_growth = 0.05f;
     s_airy = true;
@@ -425,16 +430,27 @@ static void TestPinned(void)
     s_forced = true;
     s_force = (maniVec3){0.25f, 0.0f, 0.5f};
     hash = HashRun(hash, &c);
-    // The same about a center.
     c.center = s_root;
     hash = HashRun(hash, &c);
     s_growth = 0.0f;
     Still();
-    CHECK(hash == PINNED_RUN_HASH, "the same bits on every platform and backend");
-    if (hash != PINNED_RUN_HASH)
-    {
-        printf("pinned 0x%016llx\n", (unsigned long long)hash);
-    }
+    return hash;
+}
+
+static void TestPinned(void)
+{
+    // In still air under a limit and beside the ball.
+    Still();
+    Config c = kSwing;
+    c.limit = maniSpringLimitCone;
+    c.angle = 1.2f;
+    c.collider = 1;
+    uint64_t hash = HashRun(MANI_HASH_INIT, &c);
+    CheckPinned(HashWind(hash, 0.0f), PINNED_RUN_HASH);
+    Still();
+    c.rate = 90.0f;
+    hash = HashRun(MANI_HASH_INIT, &c);
+    CheckPinned(HashWind(hash, 90.0f), PINNED_OTHER_HASH);
 }
 
 int main(void)

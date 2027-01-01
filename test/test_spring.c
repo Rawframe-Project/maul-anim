@@ -218,23 +218,18 @@ static void TestBuild(void)
           "a plane's normal, an inside sphere");
 }
 
-// The step's drag and forcing (and, from that, the drag's growth) as docs/internals/physics-seam.md
-// gives them, in binary64.
-static void Expected(double drag, double h, double f0, double* dh, double* forcing)
-{
-    *dh = drag >= 1.0 ? 1.0 : 1.0 - pow(1.0 - drag, h * f0);
-    *forcing = h * (drag > 0.0 ? *dh / drag : h * f0);
-}
-
 static bool Near(float got, double want)
 {
-    return fabs((double)got - want) <= 1e-6 * fabs(want) + 1e-12;
+    return fabs((double)got - want) <= 1e-7 * fabs(want);
 }
 
+// The values a file keeps are a step's of the reference rate, whatever the
+// set steps at: the drag as it is, a force over the rate, the drag's growth
+// times it.
 static void TestConversion(void)
 {
-    const float rates[3][2] = {{60.0f, 120.0f}, {50.0f, 30.0f}, {60.0f, 0.0f}};
-    for (int r = 0; r < 3; ++r)
+    const float rates[4][2] = {{60.0f, 120.0f}, {50.0f, 30.0f}, {60.0f, 0.0f}, {0.0f, 90.0f}};
+    for (int r = 0; r < 4; ++r)
     {
         maniSpringSetSource source = Source();
         source.referenceRate = rates[r][0];
@@ -242,37 +237,28 @@ static void TestConversion(void)
         s_tailJoints[0].dragGrowth = 0.05f;
         s_tailJoints[1].dragGrowth = 0.25f;
         maniSpringSet set;
+        float reference = 0.0f;
         CHECK(Build(&source).result == mani_success &&
                   maniOpenSpringSet(s_file, s_size, &set).result == mani_success,
               "built at other rates");
-        double f0 = (double)rates[r][0];
-        double h = 1.0 / (rates[r][1] == 0.0f ? f0 : (double)rates[r][1]);
+        double rate = rates[r][0] == 0.0f ? 60.0 : (double)rates[r][0];
+        CHECK(maniSpringSet_GetStepRate(&set, &reference) ==
+                      (rates[r][1] == 0.0f ? (float)rate : rates[r][1]) &&
+                  reference == (float)rate,
+              "its rates");
         // The tail's joints: drags 0 and 0.5 (the last, 1, only a tail).
         for (uint32_t k = 0; k < 2; ++k)
         {
-            double dh = 0.0;
-            double forcing = 0.0;
-            Expected(0.5 * k, h, f0, &dh, &forcing);
             const uint8_t* j = JointRecord(&set, 2 + k);
-            CHECK(Near(LoadFloat(j + maniSpringJointDrag), dh) &&
-                      Near(LoadFloat(j + maniSpringJointStiffness), forcing) &&
-                      Near(LoadFloat(j + maniSpringJointGravity + 4), -0.5 * forcing) &&
-                      Near(LoadFloat(j + maniSpringJointForcing), forcing) &&
+            CHECK(LoadFloat(j + maniSpringJointDrag) == 0.5f * (float)k &&
+                      Near(LoadFloat(j + maniSpringJointStiffness), 1.0 / rate) &&
+                      Near(LoadFloat(j + maniSpringJointGravity + 4), -0.5 / rate) &&
+                      Near(LoadFloat(j + maniSpringJointForcing), 1.0 / rate) &&
                       Near(LoadFloat(j + maniSpringJointGrowth),
-                           (double)(k == 0 ? 0.05f : 0.25f) * forcing / (h * h)),
+                           (double)(k == 0 ? 0.05f : 0.25f) * rate),
                   "the drag, its growth, stiffness, gravity and forcing factor a step");
         }
     }
-    maniSpringSetSource source = Source();
-    source.stepRate = 120.0f;
-    s_tailJoints[1].drag = 1.0f;
-    maniSpringSet set;
-    CHECK(Build(&source).result == mani_success &&
-              maniOpenSpringSet(s_file, s_size, &set).result == mani_success &&
-              LoadFloat(JointRecord(&set, 3) + maniSpringJointDrag) == 1.0f &&
-              Near(LoadFloat(JointRecord(&set, 3) + maniSpringJointStiffness), 1.0 / 120.0) &&
-              Near(LoadFloat(JointRecord(&set, 3) + maniSpringJointForcing), 1.0 / 120.0),
-          "a drag of 1: nothing carried over, the forcing a step's");
 }
 
 static void TestLimits(void)

@@ -28,7 +28,7 @@ graph: carry_blend graph graph_bind graph_body graph_chain graph_clip_step graph
 ik: ik ik_aim ik_ccd ik_chain ik_fabrik ik_feet ik_frame ik_limit modify
 ikbatch: ik_aim_batch ik_batch ik_soa
 bodyik: body_ik body_sdls body_xpbd jacobi_svd
-springs: spring spring_apply spring_shape spring_state spring_step
+springs: spring spring_apply spring_rate spring_shape spring_state spring_step
 ragdoll: ragdoll ragdoll_getup ragdoll_pose
 retarget: retarget retarget_motion retarget_pose
 mirror: mirror mirror_pose
@@ -43,7 +43,7 @@ ceiling graph      O2 166000
 ceiling ik         O2 55000
 ceiling ikbatch    O2 46000
 ceiling bodyik     O2 28000
-ceiling springs    O2 32000
+ceiling springs    O2 36000
 ceiling ragdoll    O2 16000
 ceiling retarget   O2 13000
 ceiling mirror     O2 7000
@@ -57,7 +57,7 @@ ceiling graph      O3 198000
 ceiling ik         O3 59000
 ceiling ikbatch    O3 61000
 ceiling bodyik     O3 34000
-ceiling springs    O3 34000
+ceiling springs    O3 38000
 ceiling ragdoll    O3 17000
 ceiling retarget   O3 14000
 ceiling mirror     O3 7000
@@ -72,7 +72,7 @@ ceiling graph      O2-avx2 168000
 ceiling ik         O2-avx2 54000
 ceiling ikbatch    O2-avx2 31000
 ceiling bodyik     O2-avx2 27000
-ceiling springs    O2-avx2 31000
+ceiling springs    O2-avx2 35000
 ceiling ragdoll    O2-avx2 15000
 ceiling retarget   O2-avx2 13000
 ceiling mirror     O2-avx2 7000
@@ -86,7 +86,7 @@ ceiling graph      O3-avx2 204000
 ceiling ik         O3-avx2 57000
 ceiling ikbatch    O3-avx2 53000
 ceiling bodyik     O3-avx2 36000
-ceiling springs    O3-avx2 33000
+ceiling springs    O3-avx2 37000
 ceiling ragdoll    O3-avx2 16000
 ceiling retarget   O3-avx2 14000
 ceiling mirror     O3-avx2 7000

@@ -879,7 +879,10 @@ extern "C"
     // A skeleton's spring bones: colliders, collider groups, springs;
     // the rate its joints' values are per frame of (0 for 60 Hz) and the
     // rate it steps at (0 for the reference rate), both up to
-    // MANI_MAX_SPRING_RATE.
+    // MANI_MAX_SPRING_RATE. At another step rate the springs swing as at
+    // the reference rate: as wide, as often and as long, and they hang
+    // alike. A step then costs more, as each joint's share of its motion is
+    // worked out anew, and a state holds six words more a joint.
     typedef struct maniSpringSetSource
     {
         const maniSkeleton* skeleton;

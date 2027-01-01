@@ -65,7 +65,8 @@ spring_view: bytes spring_file view
 spring: bytes container fpenv spring_file spring_view text view
 spring_shape: bytes scalar spring_file spring_state vecmath
 spring_state: bytes fpenv pose_memory skeleton_view spring_file spring_view state_prefix vecmath
-spring_step: bytes pose_memory spring_file spring_shape spring_state spring_view vecmath
+spring_rate: scalar
+spring_step: bytes fpenv pose_memory spring_file spring_rate spring_shape spring_state spring_view vecmath
 spring_apply: bytes pose_memory spring_file spring_shape spring_state spring_view vecmath
 learned: bytes container fpenv invariant learned_file learned_view match_file match_view text view
 learned_eval: bytes fpenv learned_file learned_view vecmath
