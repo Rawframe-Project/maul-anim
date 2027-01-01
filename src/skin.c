@@ -15,6 +15,7 @@
 #include "pose_memory.h"
 #include "simd.h"
 #include "skin_file.h"
+#include "skin_lanes.h"
 #include "skin_view.h"
 
 #include "maul-anim/base.h"
@@ -174,13 +175,22 @@ maniAffine maniSkin_GetInverseBind(const maniSkin* skin, uint32_t joint)
     return m;
 }
 
-static MANI_NOINLINE maniResult ComputePaletteWork(const maniPose* pose,
-                                                   const maniSkeleton* skeleton,
-                                                   const maniSkin* skin, maniAffine* palette,
-                                                   uint32_t capacity, uint32_t* countOut)
+// What a palette reads of its pose and its skin.
+typedef struct Joints
 {
-    if (!maniSkinValid(skin) || (palette == NULL && capacity > 0) ||
-        !maniPoseMatches(pose, skeleton) || skin->skeletonIdentity != skeleton->identity ||
+    const float* models;
+    const uint8_t* bones;
+    const uint8_t* binds;
+    uint32_t boneCount;
+} Joints;
+
+// Checks a palette's arguments, writes the joint count and finds the joints.
+static maniResult PaletteJoints(const maniPose* pose, const maniSkeleton* skeleton,
+                                const maniSkin* skin, const void* out, uint32_t capacity,
+                                uint32_t* countOut, Joints* joints)
+{
+    if (!maniSkinValid(skin) || (out == NULL && capacity > 0) || !maniPoseMatches(pose, skeleton) ||
+        skin->skeletonIdentity != skeleton->identity ||
         skin->skeletonBoneCount != skeleton->boneCount || !maniPose_IsModelCurrent(pose) ||
         maniPose_IsDifference(pose))
     {
@@ -194,23 +204,67 @@ static MANI_NOINLINE maniResult ComputePaletteWork(const maniPose* pose,
     {
         return mani_errorCapacity;
     }
-    const float* models = maniPoseModelData(pose);
-    const uint8_t* joints = maniSkinSection(skin, maniSkinJoints);
-    const uint8_t* binds = maniSkinSection(skin, maniSkinInverseBinds);
-    uint32_t bones = skin->skeletonBoneCount;
-    for (uint32_t j = 0; j < skin->jointCount; ++j)
+    *joints = (Joints){maniPoseModelData(pose), maniSkinSection(skin, maniSkinJoints),
+                       maniSkinSection(skin, maniSkinInverseBinds), skin->skeletonBoneCount};
+    return mani_success;
+}
+
+// Joint j's bone's model times its inverse bind, by columns.
+static inline void Entry(const Joints* joints, uint32_t j, manif4 product[4])
+{
+    // A bone in bytes changed since the open past the skeleton reads
+    // as the root: the model read stays in the pose.
+    uint32_t bone = maniLoadU16(joints->bones + 2 * (size_t)j);
+    bone = bone < joints->boneCount ? bone : 0;
+    float inverseBind[12];
+    memcpy(inverseBind, joints->binds + MANI_SKIN_MATRIX_SIZE * (size_t)j, sizeof inverseBind);
+    manif4 model[4];
+    maniAffineLanesLoad(joints->models + 12 * (size_t)bone, model);
+    maniAffineLanesMul(model, inverseBind, 1, product);
+}
+
+static MANI_NOINLINE maniResult ComputePaletteWork(const maniPose* pose,
+                                                   const maniSkeleton* skeleton,
+                                                   const maniSkin* skin, maniAffine* palette,
+                                                   uint32_t capacity, uint32_t* countOut)
+{
+    Joints joints;
+    maniResult result = PaletteJoints(pose, skeleton, skin, palette, capacity, countOut, &joints);
+    if (result != mani_success)
     {
-        // A bone in bytes changed since the open past the skeleton reads
-        // as the root: the model read stays in the pose.
-        uint32_t bone = maniLoadU16(joints + 2 * (size_t)j);
-        bone = bone < bones ? bone : 0;
-        float inverseBind[12];
-        memcpy(inverseBind, binds + MANI_SKIN_MATRIX_SIZE * (size_t)j, sizeof inverseBind);
-        manif4 model[4];
+        return result;
+    }
+    uint32_t count = skin->jointCount;
+    for (uint32_t j = 0; j < count; ++j)
+    {
         manif4 product[4];
-        maniAffineLanesLoad(models + 12 * (size_t)bone, model);
-        maniAffineLanesMul(model, inverseBind, 1, product);
-        maniAffineLanesStore(product, palette[j].m, j + 1 == skin->jointCount);
+        Entry(&joints, j, product);
+        maniAffineLanesStore(product, palette[j].m, j + 1 == count);
+    }
+    return mani_success;
+}
+
+static MANI_NOINLINE maniResult ComputePaletteRowsWork(const maniPose* pose,
+                                                       const maniSkeleton* skeleton,
+                                                       const maniSkin* skin, float* rows,
+                                                       uint32_t capacity, uint32_t* countOut)
+{
+    Joints joints;
+    maniResult result = PaletteJoints(pose, skeleton, skin, rows, capacity, countOut, &joints);
+    if (result != mani_success)
+    {
+        return result;
+    }
+    uint32_t count = skin->jointCount;
+    for (uint32_t j = 0; j < count; ++j)
+    {
+        manif4 product[4];
+        Entry(&joints, j, product);
+        maniSkinTranspose(product);
+        float* row = rows + 12 * (size_t)j;
+        maniF4Store(row, product[0]);
+        maniF4Store(row + 4, product[1]);
+        maniF4Store(row + 8, product[2]);
     }
     return mani_success;
 }
@@ -221,6 +275,16 @@ maniResult maniPose_ComputePalette(const maniPose* pose, const maniSkeleton* ske
 {
     uint64_t env = maniFloatEnvEnter();
     maniResult result = ComputePaletteWork(pose, skeleton, skin, paletteOut, capacity, countOut);
+    maniFloatEnvLeave(env);
+    return result;
+}
+
+maniResult maniPose_ComputePaletteRows(const maniPose* pose, const maniSkeleton* skeleton,
+                                       const maniSkin* skin, float* rowsOut, uint32_t capacity,
+                                       uint32_t* countOut)
+{
+    uint64_t env = maniFloatEnvEnter();
+    maniResult result = ComputePaletteRowsWork(pose, skeleton, skin, rowsOut, capacity, countOut);
     maniFloatEnvLeave(env);
     return result;
 }

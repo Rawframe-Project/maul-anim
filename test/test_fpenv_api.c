@@ -450,18 +450,21 @@ static void Meshes(void)
     maniResult (*const jobs[3])(const maniSkinJob*) = {maniSkinLinear, maniSkinDualQuaternion,
                                                        maniSkinBlended};
     Host();
-    maniResult r[3] = {
+    float straight[BONES * 12];
+    maniResult r[4] = {
         maniPose_ComputePalette(s_pose[4], &s_skeleton, &opened, palette, BONES, NULL),
         maniConvertPaletteToDualQuaternions(palette, BONES, dual),
-        maniConvertPaletteToRows(palette, BONES, rows)};
+        maniConvertPaletteToRows(palette, BONES, rows),
+        maniPose_ComputePaletteRows(s_pose[4], &s_skeleton, &opened, straight, BONES, NULL)};
     Back();
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < 4; ++k)
     {
         RecordResult(r[k]);
     }
     Record(palette, sizeof palette);
     Record(dual, sizeof dual);
     Record(rows, sizeof rows);
+    Record(straight, sizeof straight);
     for (int k = 0; k < 3; ++k)
     {
         Host();

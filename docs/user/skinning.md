@@ -56,7 +56,7 @@ Methods share the one influence format, so a program switches per mesh without r
 - `maniSkinBlended`: a per-vertex blend of the two, as FBX skins carry it.
 - Centers of rotation (`maniBuildCenters`), computed offline per vertex.
 
-For GPU skinning, the palette (row-major 3x4) or the dual quaternion palette goes to the shader as it is.
+For GPU skinning, `maniPose_ComputePaletteRows` writes the palette as three rows of four floats a joint (row-major 3x4, the translation last in each row), straight from the pose. `maniConvertPaletteToRows` makes the same rows from a palette a program already has. The rows, or the dual quaternion palette, go to the shader as they are. The palette itself holds each matrix by columns of three.
 
 ## Morph targets
 

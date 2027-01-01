@@ -34,7 +34,7 @@ blend_lanes: pose_memory simd
 blend: blend_groups blend_lanes fpenv invariant pose_memory skeleton_view
 mask: fpenv skeleton_view
 skin_file:
-skin: affine_lanes bytes container fpenv pose_memory simd skin_file skin_view
+skin: affine_lanes bytes container fpenv pose_memory simd skin_file skin_lanes skin_view
 skin_view: bytes view
 skin_build: allocator builder bytes container fpenv skeleton_view skin_file
 influence_file:
