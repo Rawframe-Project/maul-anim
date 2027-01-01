@@ -20,6 +20,10 @@ static const double kLeastStretch = 1e-5;
 static const double kLowestStretch = -0.5;
 // The most of the way to where it hangs a tail goes in a step.
 static const double kMostPull = 0.98;
+// The most a swing grows by in a step, for forces that push a tail back
+// into its head: far past where more would change a share, and its products
+// stay within binary64.
+static const double kMostGrowth = 1e100;
 
 // x to the power e, 0 for 0.
 static double Power(double x, double e)
@@ -51,6 +55,7 @@ maniSpringShares maniSpringSharesAt(double kept, double stretch, double ratio)
         double root = sqrt(inside);
         double slow = Power(half + root, ratio);
         double fast = Power(product / (half + root), ratio);
+        slow = slow < kMostGrowth ? slow : kMostGrowth;
         held = slow * fast;
         pull = (1.0 - slow) * (1.0 - fast);
     }
