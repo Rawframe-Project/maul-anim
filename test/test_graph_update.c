@@ -7,13 +7,13 @@
 // capped; mask shares from the bones' largest weights and the root
 // motion bone's; a select clamped to its inputs; time scales multiplied;
 // loops overridden, clamped and wrapped both ways; a sync group's first
-// equal member leading, a declared leader kept; an unreached follower in
-// step, an unreached clip in no group not moved; events and root motion by
-// their own weights; marker sync's edges (a marker at the step's end,
-// the nearest match, names walked to); evaluated blends normalized,
-// capped when direct, a layer of no weight choosing nothing; evaluation
-// after a restore that left nodes unweighed; a select's choice
-// evaluated; a bounded float clamped up.
+// equal member leading, a declared leader kept, another leading while no
+// parent reaches it; an unreached follower in step, an unreached clip in
+// no group not moved; events and root motion by their own weights; marker
+// sync's edges (a marker at the step's end, the nearest match, names
+// walked to); evaluated blends normalized, capped when direct, a layer of
+// no weight choosing nothing; evaluation after a restore that left nodes
+// unweighed; a select's choice evaluated; a bounded float clamped up.
 
 #include "graph_fixture.h"
 
@@ -330,6 +330,45 @@ static void TestUnreachedFollower(void)
                     &g);
     Update(instance, 0.25f);
     CHECK(State(instance, &g, 1)->time == 0.0, "unreached in no group: not moved");
+}
+
+// A walk, the declared leader, and a clip of twice its length, one chosen at
+// a time, and a third choice in no group. The one chosen leads; the walk
+// keeps step while it is away and takes the lead back where it stands.
+static void TestLeaderAway(void)
+{
+    static const uint32_t kInputs[3] = {1, 2, 3};
+    static const maniGraphSyncGroupSource kGroup = {"feet", 4, 0};
+    maniGraphParameterSource n = Parameter("n", maniGraphParameterInt, Int(0));
+    maniGraphNodeSource nodes[4] = {
+        {maniGraphNodeSelect, 3, kInputs, .select = {0}},
+        {maniGraphNodeClip, 0, NULL,
+         .clip = {0, 0, LITERAL(1.0f), maniGraphLoopRepeat, maniGraphClipLeader}},
+        {maniGraphNodeClip, 0, NULL, .clip = {4, 0, LITERAL(1.0f), maniGraphLoopRepeat, 0}},
+        ClipNode(1, 1.0f, maniGraphLoopRepeat)};
+    maniGraph g;
+    // The walk 0, the long clip 1, the clip in no group 2, the select 3.
+    maniGraphInstance* instance = Make((maniGraphSource){.parameters = &n,
+                                                         .syncGroups = &kGroup,
+                                                         .nodes = nodes,
+                                                         .parameterCount = 1,
+                                                         .syncGroupCount = 1,
+                                                         .nodeCount = 4},
+                                       &g);
+    static const struct
+    {
+        int32_t chosen;
+        double walk;
+        double other;
+    } kSteps[4] = {{0, 0.25, 0.5}, {1, 0.375, 0.75}, {2, 0.375, 0.75}, {0, 0.625, 1.25}};
+    for (int k = 0; k < 4; ++k)
+    {
+        Set(instance, 0, maniGraphParameterInt, Int(kSteps[k].chosen));
+        Update(instance, 0.25f);
+        CHECK(Near(State(instance, &g, 0)->time, kSteps[k].walk) &&
+                  Near(State(instance, &g, 1)->time, kSteps[k].other),
+              "led by the one that plays, in step, standing when none does");
+    }
 }
 
 // A walk of no weight lists no events; root motion follows the root
@@ -687,6 +726,7 @@ int main(void)
     TestLeaderTie();
     TestDeclaredKept();
     TestUnreachedFollower();
+    TestLeaderAway();
     TestOwnWeights();
     TestMarkerStepEnd();
     TestLeaderSeek();
