@@ -471,15 +471,17 @@ void Timings(Run& run, std::vector<Clip>& clips, long reps, int only)
 size_t Payload(const Bytes& file)
 {
     const auto* bytes = static_cast<const uint8_t*>(file.data());
+    uint32_t header = 0;
     uint32_t count = 0;
+    std::memcpy(&header, bytes + 8, sizeof header);
     std::memcpy(&count, bytes + 12, sizeof count);
     size_t total = 0;
     for (uint32_t i = 0; i < count; ++i)
     {
         uint32_t tag = 0;
         uint64_t size = 0;
-        std::memcpy(&tag, bytes + 64 + 24 * i, sizeof tag);
-        std::memcpy(&size, bytes + 64 + 24 * i + 16, sizeof size);
+        std::memcpy(&tag, bytes + header + 24 * i, sizeof tag);
+        std::memcpy(&size, bytes + header + 24 * i + 16, sizeof size);
         total += tag >= 11 ? static_cast<size_t>(size) : 0;
     }
     return total;

@@ -37,7 +37,7 @@ Where the targets stand, measured on main by the programs named, on an AMD Ryzen
 | Target | Reference | Maul Anim | Reference's | Status | Program |
 |---|---|---|---|---|---|
 | Compressed size | ACL at its default settings, 0.1 mm | 291,072 bytes, largest error 0.0999 mm | 265,493 bytes, 0.3061 mm | met: 1.096 of ACL's bytes at a third of its largest error | `acl_differential` |
-| Compression time | ACL | 0.15 s | 1.00 s | met: 0.15 of ACL's time | `acl_differential` |
+| Compression time | ACL | 0.06 s | 0.96 s | met: 0.06 of ACL's time, on a Ryzen 9 9950X | `acl_differential` |
 | Random access sampling | ACL's decompression | 8,483 (617 ns) a pose; 7,801 without the view checks ACL does not make | 7,779 (521 ns) | not met: 1.09 times ACL's instructions with the checks, 1.003 without them ([#39](https://github.com/Rawframe-Project/maul-anim/issues/39)) | `acl_differential`, loops 2 and 0 |
 | Forward playback | ACL's forward decompression | 2,743 (183 ns) a pose with the group cursor; 6,654 (429 ns) at full precision | 7,691 (541 ns) | met: 0.36 times ACL's instructions with the cursor, 0.87 at full precision | `acl_differential`, loops 3, 4 and 1 |
 | Two-pose blend | ozz-animation's `BlendingJob` | 1,850 (83 ns, 77 to 107) | 2,054 (102 ns, 94 to 118) | met: 0.90 of ozz's instructions ([#40](https://github.com/Rawframe-Project/maul-anim/issues/40)) | `ozz_differential`, sides 1 and 0 |
