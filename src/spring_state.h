@@ -247,11 +247,14 @@ static inline double maniSpringClockOf(const uint32_t* block)
 uint64_t maniSpringBlockValid(const maniSpringSet* set, const uint8_t* bytes);
 
 // What surrounds a set's joints, in the world: a force on each, and the
-// velocity of the air their drag slows them against.
+// velocity of the air their drag slows them against. A set simulated in a
+// mirrored world is given these and its placement mirrored; gravity is
+// what the joints' own gravity is multiplied by there, each part 1 or -1.
 typedef struct maniSpringWind
 {
     maniVec3 force;
     maniVec3 air;
+    maniVec3 gravity;
 } maniSpringWind;
 
 // Moves a block on by step seconds (at most MANI_SPRING_MAX_STEPS

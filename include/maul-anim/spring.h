@@ -235,8 +235,8 @@ extern "C"
                                                              maniPose* pose);
 
     /// Drops a state's motion: the next step places every tail where the
-    /// pose puts it (a teleport) and takes its placement and force as the
-    /// last call's.
+    /// pose puts it (a teleport) and takes its placement, force and
+    /// air as the last call's.
     ///
     /// @param state  A state; NULL or memory no init made does nothing.
     /// @par Thread safety

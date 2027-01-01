@@ -4,7 +4,8 @@
 // The foot lock node, over a pose input node holding a leg: a planted
 // foot's ankle kept where it was planted in the world as the
 // character's placement moves and turns, carried back into the model
-// (references in binary64 from the placement); a lifted foot fading
+// (references in binary64 from the placement), beneath a
+// mirror as it is drawn; a lifted foot fading
 // over the release to its input, and planted again mid-fade held where
 // the fade had it; the reset trigger dropping the hold; a saved state
 // restored stepping as the saved one, its holds checked; a subset of
@@ -34,6 +35,8 @@
 #include "maul-anim/graph.h"
 #include "maul-anim/graphbuild.h"
 #include "maul-anim/ik.h"
+#include "maul-anim/mirror.h"
+#include "maul-anim/mirrorbuild.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
@@ -84,6 +87,8 @@ static maniPose* s_other;
 static maniGraphParameterSource s_parameters[kParameters];
 static maniGraphLockedFootSource s_feet[MANI_MAX_FEET + 1];
 static maniGraphBinding* s_binding;
+// The mirror map a graph is bound with, or NULL.
+static const maniMirrorMap* s_mirror = NULL;
 
 static const uint32_t kFirst[1] = {0};
 
@@ -208,7 +213,7 @@ static maniGraphInstance* Another(int k)
 // The file in s_file opened, bound and instanced.
 static maniGraphInstance* Instance(size_t size, maniGraph* g)
 {
-    maniGraphAssets assets = {.skeleton = &s_skeleton};
+    maniGraphAssets assets = {.skeleton = &s_skeleton, .mirrorMap = s_mirror};
     CHECK(maniOpenGraph(s_file, size, g).result == mani_success &&
               maniBindGraph(g, &assets, s_bindingMemory, sizeof s_bindingMemory, &s_binding,
                             NULL) == mani_success,
@@ -346,6 +351,46 @@ static void TestHold(void)
     maniTransform before = maniPose_GetLocal(s_input, kOther);
     maniTransform after = maniPose_GetLocal(s_out, kOther);
     CHECK(memcmp(&before, &after, sizeof before) == 0, "a bone off the leg kept");
+}
+
+// Beneath a mirror the foot that is drawn stays where it was planted, as
+// the character moves across the mirror's plane.
+static void TestMirrored(void)
+{
+    static _Alignas(16) uint8_t s_mapFile[4096];
+    static const uint32_t kLocked[1] = {1};
+    maniBuilder* builder = NewBuilder();
+    const maniMirrorMapSource mapSource = {.skeleton = &s_skeleton, .axis = maniMirrorAxisX};
+    maniMirrorMap map;
+    size_t size = 0;
+    CHECK(maniBuildMirrorMap(builder, &mapSource).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, s_mapFile, sizeof s_mapFile, &size) == mani_success &&
+              maniOpenMirrorMap(s_mapFile, size, &map).result == mani_success,
+          "a map");
+    maniDestroyBuilder(builder);
+    maniGraphNodeSource nodes[3];
+    maniGraphSource source = Source(nodes, Lock());
+    nodes[2] = (maniGraphNodeSource){maniGraphNodeMirror, 1, kLocked, .clip = {0}};
+    source.nodeCount = 3;
+    source.output = 2;
+    source.mirrorMap = &map;
+    size = BuildFile(&source);
+    CHECK(size > 0, "built with a mirror");
+    s_mirror = &map;
+    maniGraph g;
+    maniGraphInstance* instance = Instance(size, &g);
+    Step(instance, 0.1f, s_out);
+    maniVec3 planted = Model(s_out, kAnkle).translation;
+    for (int k = 1; k <= 4; ++k)
+    {
+        float x = 0.03f * (float)k;
+        Set(instance, kPosition, maniGraphParameterVec3, (maniGraphValue){.f = {x, 0.0f, 0.0f}});
+        Step(instance, 0.1f, s_out);
+        const double want[3] = {(double)planted.x - (double)x, (double)planted.y,
+                                (double)planted.z};
+        CHECK(Near(Model(s_out, kAnkle).translation, want, 1e-4), "held in the world as drawn");
+    }
+    s_mirror = NULL;
 }
 
 // Lifted, the hold fades over the release: half way after a quarter
@@ -724,6 +769,7 @@ int main(int argc, char** argv)
         return Seed(argv[2], argv[3]) && s_failures == 0 ? 0 : 1;
     }
     TestHold();
+    TestMirrored();
     TestRelease();
     TestReset();
     TestSaved();

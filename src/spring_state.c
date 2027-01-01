@@ -117,7 +117,7 @@ static MANI_NOINLINE maniResult StepSpringsWork(maniSpringState* state, maniPose
                                                 float delta)
 {
     maniTransform place = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
-    maniSpringWind wind = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    maniSpringWind wind = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}};
     if (placement != NULL)
     {
         place = *placement;
