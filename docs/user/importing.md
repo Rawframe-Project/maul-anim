@@ -96,7 +96,7 @@ maniBuilder* careful = NULL;
 maniResult created = maniCreateBuilder(&guarded, &careful);
 ```
 
-The budget is a limit on time too. An FBX clip may name any length and rate, and what it stores at each sample is the host's memory, so the importer lets a clip that stores more take longer. Beyond a few seconds that comes to some 17 seconds for each gigabyte, on a Ryzen 9 9950X. A file of 870 KB made to be slow took two minutes and 7 GB for one clip without a budget; with the one above, the same clip is refused in 4 ms. Work that stores nothing has a bound of its own, and a clip past it is refused with `maniImportReasonBuild` and `maniBuildReasonTiming`. A lower `sampleRate` in the clip options may take such a clip.
+The budget is a limit on time too. An FBX clip may name any length and rate, and what it stores at each sample is the host's memory, so the importer lets a clip that stores more take longer. Beyond a few seconds that comes to about 17 seconds for each gigabyte, on a Ryzen 9 9950X, and a clip of float tracks alone may take more. A file of 870 KB made to be slow took two minutes and 7 GB for one clip without a budget; with the one above, the same clip is refused in 4 ms. Work that stores nothing has a bound of its own, and a clip past it is refused with `maniImportReasonBuild` and `maniBuildReasonTiming`. A lower `sampleRate` in the clip options may take such a clip.
 
 The allocator's functions must not call the builder they serve; such a call is refused and counted (`maniBuilder_GetMisuse`).
 
