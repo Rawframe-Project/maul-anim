@@ -11,10 +11,14 @@
 //    0  "MANI"
 //    4  kind (u16)                 6  format version (u16)
 //    8  header size, 48 (u32)     12  section count (u32)
-//   16  writer's library version: major, minor, patch (u16 each), 0 (u16)
+//   16  three u16 and a zero u16: 0 in an asset, in state the library
+//       version of its writer (major, minor, patch)
 //   24  file size (u64)           32  payload hash (u64): maniHash64 from
 //                                     MANI_HASH_INIT over bytes 48 to the end
 //   40  identity (u64)
+// An asset names no version, so one source gives the same bytes in every
+// release whose builders work alike; a reader of assets takes any value
+// there, as files of 0.17 and before hold their writer's version.
 // The zero u16 at 22 aligns the file size: five u16 fields after the
 // magic and two u32 leave the u64 fields two bytes short whatever their
 // order. The table, from byte 48, holds per section: tag (u32), zero
@@ -117,7 +121,8 @@ MANI_NODISCARD bool maniContainerSize(const maniSectionSource* sections, uint32_
                                       uint64_t* sizeOut);
 
 // Writes the container into out, which holds at least maniContainerSize's
-// bytes and is zeroed by the call; the payload hash is computed here.
+// bytes and is zeroed by the call; the payload hash is computed here. The
+// bytes from 16 are left 0: a writer of state puts its version there.
 void maniWriteContainer(uint8_t* out, uint16_t kind, uint16_t formatVersion, uint64_t identity,
                         const maniSectionSource* sections, uint32_t count);
 

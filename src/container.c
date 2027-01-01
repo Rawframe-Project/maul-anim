@@ -296,9 +296,6 @@ void maniWriteContainer(uint8_t* out, uint16_t kind, uint16_t formatVersion, uin
     maniStoreU16(out + 6, formatVersion);
     maniStoreU32(out + 8, MANI_CONTAINER_HEADER_SIZE);
     maniStoreU32(out + 12, count);
-    maniStoreU16(out + 16, MANI_VERSION_MAJOR);
-    maniStoreU16(out + 18, MANI_VERSION_MINOR);
-    maniStoreU16(out + 20, MANI_VERSION_PATCH);
     maniStoreU64(out + 24, fileSize);
     maniStoreU64(out + 40, identity);
     uint64_t offset =

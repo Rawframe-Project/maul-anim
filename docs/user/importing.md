@@ -2,6 +2,8 @@
 
 The offline side (built with `MAUL_ANIM_OFFLINE`, on by default) imports glTF 2.0 and FBX files into the library's files: skeletons, skins, influences, morph targets, clips, spring sets and ragdoll profiles. A program usually imports in its asset pipeline, compresses the clips, and ships the files.
 
+A built file does not name the version of the library that wrote it, so a program may store and deliver files by the digest of their bytes: the same source gives the same bytes until a release changes what the builders or the compressor write, which its notes say. `maniGetVersion` names the version a program is linked with.
+
 ## Contents
 
 - [glTF](#gltf)

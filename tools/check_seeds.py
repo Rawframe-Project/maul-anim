@@ -10,9 +10,9 @@
 # fails its pull request instead of feeding the fuzzers files that no
 # longer open. A container's writer version (bytes 16 to 21 of a file
 # that starts with "MANI") is left out of the comparison: a release
-# changes it in every file the suites write. Only a checkpoint's restore
-# reads it, and fuzz_checkpoint writes the current version into the
-# inputs it mends.
+# changes it in every checkpoint, and the seeds of assets written by 0.17
+# and before still hold theirs. Only a checkpoint's restore reads it, and
+# fuzz_checkpoint writes the current version into the inputs it mends.
 #
 # usage: check_seeds.py BUILD            (compare)
 #        check_seeds.py BUILD --write    (write the seeds that differ)

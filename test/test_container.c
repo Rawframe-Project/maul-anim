@@ -68,10 +68,7 @@ static void TestRoundTrip(void)
     CHECK(container.identity == 0x1122334455667788ull, "identity");
     CHECK(container.formatVersion == 1 && container.kind == kKind, "kind and version");
     CHECK(container.sectionCount == 2 && container.size == s_size, "count and size");
-    CHECK(maniLoadU16(s_file + 16) == MANI_VERSION_MAJOR &&
-              maniLoadU16(s_file + 18) == MANI_VERSION_MINOR &&
-              maniLoadU16(s_file + 20) == MANI_VERSION_PATCH,
-          "writer's version");
+    CHECK(maniLoadU64(s_file + 16) == 0, "no version of the writer's");
 
     const uint8_t* data = NULL;
     uint64_t size = 0;
@@ -85,6 +82,11 @@ static void TestRoundTrip(void)
     // A reader of a later version refuses an earlier file.
     r = maniOpenContainer(s_file, (size_t)s_size, kKind, 2, kLastTag, &container);
     CHECK(r.result == mani_errorVersion && r.offset == 6, "a later reader");
+    // Files of 0.17 and before name their writer's version: any opens.
+    memset(s_file + 16, 0xFF, 6);
+    CHECK(maniOpenContainer(s_file, (size_t)s_size, kKind, 1, kLastTag, &container).result ==
+              mani_success,
+          "any version of the writer's");
     // Trailing bytes past the file's size are the caller's, not the file's.
     CHECK(maniOpenContainer(s_file, (size_t)s_size + 7, kKind, 1, kLastTag, &container).result ==
               mani_success,

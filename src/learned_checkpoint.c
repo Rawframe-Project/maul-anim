@@ -181,6 +181,10 @@ static maniResult SaveCheckpoint(const maniLearnedTrainer* trainer, void* bytes,
     }
     maniWriteContainer(bytes, maniKindLearnedCheckpoint, MANI_CHECKPOINT_FORMAT_VERSION,
                        trainer->signature, sections, count);
+    // State names the release that wrote it, the only one that reads it.
+    maniStoreU16((uint8_t*)bytes + 16, MANI_VERSION_MAJOR);
+    maniStoreU16((uint8_t*)bytes + 18, MANI_VERSION_MINOR);
+    maniStoreU16((uint8_t*)bytes + 20, MANI_VERSION_PATCH);
     return mani_success;
 }
 

@@ -11,14 +11,14 @@ Every asset the runtime reads is a file in one container. Files cross machines a
 | 0 | `MANI` |
 | 4 | kind (u16), format version (u16) |
 | 8 | header size, 48 (u32); section count (u32) |
-| 16 | the writer's library version (three u16) and a zero u16 |
+| 16 | three u16, 0 in an asset and the writer's library version in state, and a zero u16 |
 | 24 | file size (u64) |
 | 32 | hash of every byte after the header (`maniHash64` from `MANI_HASH_INIT`) |
 | 40 | the file's identity (u64) |
 
 The table that follows holds a tag (u32), a zero u32, an offset and a size (u64 each) per section, tags strictly increasing from 1. Each section is a field: it starts where the previous one ends (the first where the table ends), rounded up to 16, the bytes in between are zero, and the file ends where its last section ends. A reader refuses any other placement, a nonzero pad byte or a byte past the last section with `mani_errorFormat`, so a file has one layout and one source writes the same bytes everywhere. A kind defines its tags, from 1 to its last, and what each holds; an empty section is left out of the table.
 
-No layout keeps reserved bytes. The only zeros inside a header or a record align the field after them, where no order of the fields avoids it: the container's u16 at 22 and each table entry's u32 after the tag align the u64 fields that follow. Each kind's layout comment in `src/` names any such zero of its own.
+Apart from an asset's bytes 16 to 21 ([versions](#versions)), no layout keeps reserved bytes. The only zeros inside a header or a record align the field after them, where no order of the fields avoids it: the container's u16 at 22 and each table entry's u32 after the tag align the u64 fields that follow. Each kind's layout comment in `src/` names any such zero of its own.
 
 No pointer is stored anywhere: every reference is an index or an offset, so a file means the same at any address and may be mapped. A big-endian target is refused at compile time ([`src/bytes.h`](../../src/bytes.h)) rather than misreading files.
 
@@ -82,7 +82,7 @@ The other kinds' identities cover every section, so the identity is a fingerprin
 
 A kind's format version changes whenever its bytes change. Before 1.0.0 a reader reads its own format version alone and refuses every other one, earlier or later, with `mani_errorVersion` at offset 6; files are rebuilt from their sources, which is why every asset has a source form (structs, JSON for graphs and maps, glTF or FBX through the importers). From 1.0.0 a kind's format version no longer changes: a later release adds a field as a section with a new tag, which an earlier reader refuses with `mani_errorVersion`, and a writer leaves out a field that holds its default, so a file that uses no later field opens in an earlier release too.
 
-The library version a file was written by (bytes 16 to 23) is informational: readers decide by the format version alone.
+An asset does not name the library version that wrote it. Programs store and deliver files by the digest of their bytes, and a version in the header would change every file with every release, though nothing else in it changed. So bytes 16 to 21 of an asset are 0 and stay reserved. A reader of assets accepts any value there, since files written by 0.17 and before hold their writer's version. Readers decide by the format version alone. A learned checkpoint, which is state, does name its writer there, and only that release reads it.
 
 ## Traps
 
