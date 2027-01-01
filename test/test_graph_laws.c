@@ -15,7 +15,7 @@
 
 enum
 {
-    kCases = 4000,
+    kCases = 8000,
     kLongest = 160
 };
 
@@ -69,7 +69,9 @@ int main(int argc, char** argv)
             maniGraphNodeSeek,     maniGraphNodeBlendSpace1D, maniGraphNodeMachine,
             maniGraphNodeOneShot,  maniGraphNodeInertialize,  maniGraphNodeMatch,
             maniGraphNodeSpring,   maniGraphNodeMirror,       maniGraphNodeTurnLimit,
-            maniGraphNodeFootLock};
+            maniGraphNodeFootLock, maniGraphNodeTwoBone,      maniGraphNodeAim,
+            maniGraphNodeCcd,      maniGraphNodeFabrik,       maniGraphNodeBodyXpbd,
+            maniGraphNodeBodySdls, maniGraphNodeFeet};
         for (uint32_t k = 0; k < sizeof kKinds / sizeof kKinds[0]; ++k)
         {
             CHECK(s_law.kinds[kKinds[k]] >= 300, "every kind plays");

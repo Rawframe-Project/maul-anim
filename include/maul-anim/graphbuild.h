@@ -550,6 +550,13 @@ extern "C"
     // (finite), soften and weight (in [0, 1]) numbers or float parameters,
     // a parameter's soften and weight clamped to [0, 1]. A weight of 0
     // passes the input.
+    //
+    // Beneath a mirror node this and every other IK, full-body and foot
+    // placement node takes its goals, grounds, normals and poles in the
+    // model space of the pose that is drawn, mirrored back, each for the
+    // bone that is drawn in the named one's place: the node's left foot
+    // takes the ground and the normal under the right foot that is drawn.
+    // A rotation goal is that bone's too.
     typedef struct maniGraphTwoBoneNodeSource
     {
         uint32_t start;
@@ -759,7 +766,8 @@ extern "C"
     // fading is held where the fade had it. The reset trigger
     // (MANI_NO_PARAMETER for none), a seek above the node and an update
     // that does not reach it drop every hold. Beneath a mirror node the
-    // placement is mirrored back, so the feet hold as they are drawn.
+    // placement and the poles are mirrored back, so the feet hold as they
+    // are drawn.
     typedef struct maniGraphFootLockNodeSource
     {
         const maniGraphLockedFootSource* feet;

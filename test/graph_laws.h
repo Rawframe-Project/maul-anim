@@ -2,14 +2,15 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Laws that hold for any graph, tried on graphs and plays made from bytes.
-// The bytes choose a graph of up to kMost nodes over a small character: a
+// The bytes choose a graph of up to kLawMost nodes over a small character: a
 // pelvis, two legs whose right side has other axes, and a tail on a
 // spring. They then choose what a program does: parameters set, updates by
 // any step, evaluations. Three graphs play it side by side:
 //
 // - the graph itself;
 // - the same beneath a mirror node, in the world mirrored: the character's
-//   place, the wind, the force and the path asked for. It gives the
+//   place, the wind, the force, the path asked for and what the left ankle
+//   is to reach, which is then the right one. It gives the
 //   graph's pose and root motion mirrored, number for number, and its
 //   events renamed;
 // - the same as a select's chosen input, beside a part made from more
@@ -77,6 +78,10 @@ enum
     kLawWind,
     kLawPush,
     kLawAhead,
+    kLawGoal,
+    kLawPole,
+    kLawNormal,
+    kLawHold,
     kLawWorld,
     kLawMix = kLawWorld,
     kLawRate,
@@ -118,6 +123,8 @@ typedef struct LawPlay
     maniGraph graph;
     maniGraphBinding* bound;
     maniGraphInstance* instance;
+    // Where the graph holds each node of the source.
+    uint32_t places[kLawMost + 2];
     maniPose* pose;
     maniGraphEvent events[kLawEvents];
     uint32_t eventCount;
@@ -360,8 +367,8 @@ static inline maniGraphNodeSource* LawNode(LawGraph* g, maniGraphNodeKind kind, 
 static const maniMaskChain kLawLeg = {kLawHipL, 1.0f, 1};
 static const maniGraphMaskNodeSource kLawMask = {&kLawLeg, 1, 0.25f};
 static const uint32_t kLawQuery[1] = {kLawAhead};
-static const maniGraphLockedFootSource kLawFoot = {
-    kLawHipL, kLawKneeL, kLawAnkleL, kLawPlanted, MANI_NO_PARAMETER, {1.0f, 0.0f, 0.0f}};
+static const maniGraphLockedFootSource kLawFoot = {kLawHipL,    kLawKneeL, kLawAnkleL,
+                                                   kLawPlanted, kLawPole,  {1.0f, 0.0f, 0.0f}};
 
 // A clip that plays, or motion matching beneath the node its jumps need.
 static inline void LawLeaf(LawGraph* g, uint32_t b)
@@ -422,6 +429,10 @@ static inline void LawMachine(LawGraph* g, uint32_t b, uint32_t from, uint32_t t
             condition->event = kNames[b / 36 % 2];
             condition->eventLength = 5;
             break;
+        case maniGraphConditionPhase:
+            // On the way in a loop, or after a loop and a half.
+            condition->value.f[0] = b % 4 < 2 ? 0.4f : 1.5f;
+            break;
         default:
             condition->value.f[0] = condition->kind == maniGraphConditionFinished ? 0.0f : 0.4f;
             break;
@@ -438,6 +449,122 @@ static inline void LawMachine(LawGraph* g, uint32_t b, uint32_t from, uint32_t t
     const maniGraphMachineNodeSource machine = {.transitions = g->transitions[n],
                                                 .transitionCount = 2};
     LawNode(g, maniGraphNodeMachine, 2, from, to)->machine = machine;
+}
+
+// An IK node that takes the left ankle to the goal. kind counts from the
+// two-bone node on.
+static inline void LawReach(LawGraph* g, uint32_t kind, uint32_t b, uint32_t one)
+{
+    const maniGraphScalar none = {MANI_NO_PARAMETER, 0.0f};
+    const maniGraphScalar weight = LawScalar(b, 0.8f);
+    uint32_t pole = b / 2 % 2 == 0 ? (uint32_t)kLawPole : MANI_NO_PARAMETER;
+    uint32_t hold = b / 4 % 2 == 0 ? (uint32_t)kLawHold : MANI_NO_PARAMETER;
+    switch (kind)
+    {
+    case 0:
+    {
+        const maniGraphTwoBoneNodeSource reach = {kLawHipL,
+                                                  kLawKneeL,
+                                                  kLawAnkleL,
+                                                  kLawGoal,
+                                                  pole,
+                                                  {1.0f, 0.0f, 0.0f},
+                                                  {MANI_NO_PARAMETER, 0.2f},
+                                                  {MANI_NO_PARAMETER, 0.1f},
+                                                  weight};
+        LawNode(g, maniGraphNodeTwoBone, 1, one, 0)->twoBone = reach;
+        break;
+    }
+    case 1:
+    {
+        static const uint32_t kBones[2] = {kLawPelvis, kLawHipL};
+        static const float kShares[2] = {0.5f, 1.0f};
+        const maniGraphAimNodeSource aim = {.bones = kBones,
+                                            .shares = kShares,
+                                            .count = 2,
+                                            .goal = kLawGoal,
+                                            .pole = pole,
+                                            .forward = {0.0f, 0.0f, 1.0f},
+                                            .up = {0.0f, 1.0f, 0.0f},
+                                            .twist = none,
+                                            .cone = {MANI_NO_PARAMETER, 1.0f},
+                                            .weight = weight};
+        LawNode(g, maniGraphNodeAim, 1, one, 0)->aim = aim;
+        break;
+    }
+    case 2:
+    case 3:
+    {
+        const maniGraphChainNodeSource chain = {.root = kLawHipL,
+                                                .end = kLawAnkleL,
+                                                .goal = kLawGoal,
+                                                .pole = kind == 2 ? MANI_NO_PARAMETER : pole,
+                                                .rotation = hold,
+                                                .iterations = 6,
+                                                .tolerance = 0.001f,
+                                                .step = kind == 2 ? 1.0f : 0.0f,
+                                                .rotationWeight = {MANI_NO_PARAMETER, 1.0f},
+                                                .weight = weight};
+        LawNode(g, kind == 2 ? maniGraphNodeCcd : maniGraphNodeFabrik, 1, one, 0)->chain = chain;
+        break;
+    }
+    case 4:
+    case 5:
+    {
+        static const maniGraphEffectorSource kEffectors[2] = {{kLawAnkleL,
+                                                               kLawGoal,
+                                                               MANI_NO_PARAMETER,
+                                                               {MANI_NO_PARAMETER, 1.0f},
+                                                               {MANI_NO_PARAMETER, 0.0f},
+                                                               1.0f,
+                                                               0.0f},
+                                                              {kLawAnkleL,
+                                                               kLawGoal,
+                                                               kLawHold,
+                                                               {MANI_NO_PARAMETER, 1.0f},
+                                                               {MANI_NO_PARAMETER, 1.0f},
+                                                               1.0f,
+                                                               0.0f}};
+        const maniGraphBodyNodeSource body = {.top = kLawPelvis,
+                                              .topMode = maniBodyTopFree,
+                                              .effectors = &kEffectors[b / 4 % 2],
+                                              .effectorCount = 1,
+                                              .iterations = 4,
+                                              .tolerance = 0.001f,
+                                              .weight = weight};
+        LawNode(g, kind == 4 ? maniGraphNodeBodyXpbd : maniGraphNodeBodySdls, 1, one, 0)->body =
+            body;
+        break;
+    }
+    default:
+    {
+        static const maniGraphFootSource kFeet[2] = {{kLawHipL,
+                                                      kLawKneeL,
+                                                      kLawAnkleL,
+                                                      kLawGoal,
+                                                      MANI_NO_PARAMETER,
+                                                      MANI_NO_PARAMETER,
+                                                      {1.0f, 0.0f, 0.0f},
+                                                      {MANI_NO_PARAMETER, 1.0f}},
+                                                     {kLawHipL,
+                                                      kLawKneeL,
+                                                      kLawAnkleL,
+                                                      kLawGoal,
+                                                      kLawNormal,
+                                                      kLawPole,
+                                                      {1.0f, 0.0f, 0.0f},
+                                                      {MANI_NO_PARAMETER, 1.0f}}};
+        const maniGraphFeetNodeSource feet = {.pelvis = kLawPelvis,
+                                              .up = {0.0f, 1.0f, 0.0f},
+                                              .feet = &kFeet[b / 2 % 2],
+                                              .count = 1,
+                                              .drop = {MANI_NO_PARAMETER, 0.5f},
+                                              .tilt = {MANI_NO_PARAMETER, 0.8f},
+                                              .soften = none};
+        LawNode(g, maniGraphNodeFeet, 1, one, 0)->feet = feet;
+        break;
+    }
+    }
 }
 
 // A node over two others.
@@ -564,8 +691,11 @@ static inline void LawOverOne(LawGraph* g, uint32_t kind, uint32_t b, uint32_t o
         LawNode(g, maniGraphNodeAdditive, 2, one, n - 1)->additive = additive;
         break;
     }
-    default:
+    case 7:
         (void)LawNode(g, maniGraphNodeMirror, 1, one, 0);
+        break;
+    default:
+        LawReach(g, kind - 8, b, one);
         break;
     }
 }
@@ -587,7 +717,7 @@ static inline uint32_t LawGrow(LawGraph* g, LawBytes* in, uint32_t most)
         }
         if (top > 0 && op % 4 == 0)
         {
-            LawOverOne(g, op / 4 % 8, b, open[top - 1]);
+            LawOverOne(g, op / 4 % 15, b, open[top - 1]);
             open[top - 1] = g->count - 1;
         }
         else if (top > 0 && op % 4 == 1)
@@ -634,6 +764,10 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
         LawParameter("wind", maniGraphParameterVec3, 0.0f),
         LawParameter("push", maniGraphParameterVec3, 0.0f),
         LawParameter("ahead", maniGraphParameterVec2, 0.0f),
+        LawParameter("goal", maniGraphParameterVec3, 0.3f),
+        LawParameter("pole", maniGraphParameterVec3, 0.5f),
+        LawParameter("normal", maniGraphParameterVec3, 0.0f),
+        LawParameter("hold", maniGraphParameterQuat, 1.0f),
         LawParameter("mix", maniGraphParameterFloat, 0.5f),
         LawParameter("rate", maniGraphParameterFloat, 1.0f),
         LawParameter("planted", maniGraphParameterFloat, 0.0f),
@@ -684,13 +818,61 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
                                     .springSetCount = 1,
                                     .mirrorMap = &s_law.map};
     size_t size = 0;
-    return LawCopy(play->file, sizeof play->file, maniBuildGraph(s_law.builder, &source), &size) &&
-           maniOpenGraph(play->file, size, &play->graph).result == mani_success &&
-           maniBindGraph(&play->graph, &assets, play->binding, sizeof play->binding, &play->bound,
-                         NULL) == mani_success &&
-           maniGraphBinding_GetScratchSize(play->bound) <= sizeof s_law.scratch &&
-           maniInitGraphInstance(play->bound, play->memory, sizeof play->memory, &play->instance) ==
-               mani_success;
+    bool ok =
+        LawCopy(play->file, sizeof play->file, maniBuildGraph(s_law.builder, &source), &size) &&
+        maniOpenGraph(play->file, size, &play->graph).result == mani_success &&
+        maniBindGraph(&play->graph, &assets, play->binding, sizeof play->binding, &play->bound,
+                      NULL) == mani_success &&
+        maniGraphBinding_GetScratchSize(play->bound) <= sizeof s_law.scratch &&
+        maniInitGraphInstance(play->bound, play->memory, sizeof play->memory, &play->instance) ==
+            mani_success;
+    for (uint32_t p = 0; ok && p < count; ++p)
+    {
+        play->places[maniGraph_GetNodeSourcePlace(&play->graph, p)] = p;
+    }
+    return ok;
+}
+
+// The world's values mirrored across x. The rotation held is that of the
+// ankle drawn, which in the mirrored world is the other one: its reference
+// is turned half about y.
+static inline maniGraphValue LawMirrorValue(uint32_t parameter, maniGraphValue v)
+{
+    if (parameter == kLawFacing)
+    {
+        v.f[1] = -v.f[1];
+        v.f[2] = -v.f[2];
+    }
+    else if (parameter == kLawHold)
+    {
+        const maniGraphValue q = v;
+        v.f[0] = q.f[2];
+        v.f[1] = q.f[3];
+        v.f[2] = q.f[0];
+        v.f[3] = q.f[1];
+    }
+    else if (parameter < kLawWorld)
+    {
+        v.f[0] = -v.f[0];
+    }
+    return v;
+}
+
+// The mirrored world's values from the start: the defaults mirrored.
+static inline bool LawBegin(void)
+{
+    bool ok = true;
+    for (uint32_t p = 0; p < kLawWorld; ++p)
+    {
+        maniGraphParameterType type = maniGraphParameterTrigger;
+        maniGraphValue value = {{0}};
+        ok = ok && maniGraph_GetParameterType(&s_law.plays[0].graph, p, &type) == mani_success &&
+             maniGraphInstance_GetParameter(s_law.plays[kLawPlain].instance, p, &value) ==
+                 mani_success &&
+             maniGraphInstance_SetParameter(s_law.plays[kLawMirrored].instance, p, type,
+                                            LawMirrorValue(p, value)) == mani_success;
+    }
+    return ok;
 }
 
 // The three graphs from the bytes, or false for one the builder refuses.
@@ -727,7 +909,42 @@ static inline bool LawMake(LawBytes* in)
     }
     ++s_law.played;
     s_law.weighed = 0;
-    return true;
+    return LawBegin();
+}
+
+// What InspectNode tells of every node of the graph, which has to be the
+// same in all three. Counts the kind of a node that has a weight for the
+// first time.
+static inline const char* LawInspect(void)
+{
+    const LawPlay* plain = &s_law.plays[kLawPlain];
+    for (uint32_t n = 0; n < maniGraph_GetNodeCount(&plain->graph); ++n)
+    {
+        maniGraphNodeView views[kLawPlays];
+        for (uint32_t k = 0; k < kLawPlays; ++k)
+        {
+            const LawPlay* p = &s_law.plays[k];
+            if (maniGraphInstance_InspectNode(p->instance, p->places[n], &views[k]) != mani_success)
+            {
+                return "a node not inspected";
+            }
+            const maniGraphNodeView* a = &views[0];
+            const maniGraphNodeView* b = &views[k];
+            if (a->kind != b->kind || a->weight != b->weight || a->time != b->time ||
+                a->current != b->current || a->transition != b->transition ||
+                a->progress != b->progress || a->failed != b->failed)
+            {
+                return k == kLawMirrored ? "a node in a mirrored world is told of otherwise"
+                                         : "a part not reached changes what is told of a node";
+            }
+        }
+        if ((s_law.weighed >> n & 1u) == 0 && views[0].weight > 0.0f)
+        {
+            s_law.weighed |= 1u << n;
+            ++s_law.kinds[views[0].kind];
+        }
+    }
+    return NULL;
 }
 
 // The graph itself goes on in a new instance from its state saved.
@@ -744,23 +961,8 @@ static inline const char* LawReload(uint32_t filling)
     return maniInitGraphInstance(play->bound, play->memory, sizeof play->memory, &play->instance) ==
                        mani_success &&
                    maniGraphInstance_Restore(play->instance, saved, size).result == mani_success
-               ? NULL
+               ? LawInspect()
                : "a saved state refused";
-}
-
-// The world's values mirrored across x.
-static inline maniGraphValue LawMirrorValue(uint32_t parameter, maniGraphValue v)
-{
-    if (parameter == kLawFacing)
-    {
-        v.f[1] = -v.f[1];
-        v.f[2] = -v.f[2];
-    }
-    else if (parameter < kLawWorld)
-    {
-        v.f[0] = -v.f[0];
-    }
-    return v;
 }
 
 static inline const char* LawChoose(LawBytes* in)
@@ -836,23 +1038,6 @@ static inline bool LawSameEvents(const LawPlay* a, const LawPlay* b, bool mirror
     return same;
 }
 
-// Counts the kind of every node that has a weight for the first time.
-static inline void LawCount(void)
-{
-    const LawPlay* plain = &s_law.plays[kLawPlain];
-    for (uint32_t p = 0; p < maniGraph_GetNodeCount(&plain->graph); ++p)
-    {
-        maniGraphNodeView view;
-        if ((s_law.weighed >> p & 1u) == 0 &&
-            maniGraphInstance_InspectNode(plain->instance, p, &view) == mani_success &&
-            view.weight > 0.0f)
-        {
-            s_law.weighed |= 1u << p;
-            ++s_law.kinds[view.kind];
-        }
-    }
-}
-
 static inline const char* LawUpdate(float delta)
 {
     for (uint32_t k = 0; k < kLawPlays; ++k)
@@ -864,7 +1049,6 @@ static inline const char* LawUpdate(float delta)
             return "an update refused";
         }
     }
-    LawCount();
     const LawPlay* plain = &s_law.plays[kLawPlain];
     const LawPlay* mirrored = &s_law.plays[kLawMirrored];
     const LawPlay* beside = &s_law.plays[kLawBeside];
@@ -880,7 +1064,7 @@ static inline const char* LawUpdate(float delta)
         return "the root motion in a mirrored world is not the mirror image";
     }
     return LawSameEvents(plain, mirrored, true)
-               ? NULL
+               ? LawInspect()
                : "the events in a mirrored world are not the same renamed";
 }
 
