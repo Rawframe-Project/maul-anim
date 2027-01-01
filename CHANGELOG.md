@@ -5,6 +5,38 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.15.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.14.0...v0.15.0) (2027-01-01)
+
+### Changed
+
+- **Breaking, changes results:** beneath a mirror node IK, full-body and
+  foot placement nodes take their goals, grounds, normals and poles as
+  the character is drawn. Before, a hand sent to a handle on the right
+  reached to the left. Each is for the bone that is drawn in the named
+  one's place: the node's left foot takes the ground under the right foot
+  that is drawn, and a rotation goal is that bone's too. The poles of a
+  foot lock node follow. A program that mirrored these values itself for
+  such a node no longer does
+  ([#403](https://github.com/Rawframe-Project/maul-anim/pull/403)).
+- **Breaking, changes results:** beneath a mirror node a pose parameter
+  is the pose that is drawn, as a physics engine has it. Before, a
+  ragdoll that fell to its left was drawn falling to its right. A mask
+  over it beneath the mirror names the bones of the other side. A program
+  that mirrored the pose itself no longer does
+  ([#406](https://github.com/Rawframe-Project/maul-anim/pull/406)).
+- **Breaking, changes results:** a node that several parents read at
+  different speeds plays at their average by weight. Before, it took the
+  speed of the first in the file's order, also of one that gave it no
+  weight, and its speed jumped in a fade between two states that share a
+  clip ([#407](https://github.com/Rawframe-Project/maul-anim/pull/407)).
+- No file format changed: graphs and other files built with 0.14.0 open as
+  before, and give the new results. States saved by 0.14.0 are refused, as
+  every release refuses those of another.
+- The page on graphs says how to keep a footstep from sounding twice as
+  one clip fades into another: a marker at each step, at the same time as
+  its event
+  ([#407](https://github.com/Rawframe-Project/maul-anim/pull/407)).
+
 ## [0.14.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.13.0...v0.14.0) (2027-01-01)
 
 ### Added
