@@ -25,6 +25,7 @@
 #include "invariant.h"
 #include "learned_eval.h"
 #include "pose_memory.h"
+#include "spring_state.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -484,6 +485,13 @@ static maniTransform Placement(const maniGraphEvaluation* e, uint32_t data)
     return t;
 }
 
+// The vec3 parameter a data word names, or zero for none.
+static maniVec3 Vec3Or0(const maniGraphEvaluation* e, uint32_t at)
+{
+    const maniGraphValue* v = maniGraphEvalValue(e, maniGraphEvalWord(e, at));
+    return v != NULL ? (maniVec3){v->f[0], v->f[1], v->f[2]} : (maniVec3){0.0f, 0.0f, 0.0f};
+}
+
 // A spring node: its input with its set's joints turned toward the tails
 // its block steps to; its input as it is without a set, or with one its
 // block or the instance's room does not hold (bind checked both; the
@@ -507,18 +515,12 @@ static void Spring(const maniGraphEvaluation* e, uint32_t p, const uint8_t* reco
         return;
     }
     maniTransform placement = Placement(e, data);
-    const maniGraphValue* force =
-        maniGraphEvalValue(e, maniGraphEvalWord(e, data + maniGraphSpringForce));
-    maniVec3 push = {0.0f, 0.0f, 0.0f};
-    if (force != NULL)
-    {
-        const float* f = force->f;
-        push = (maniVec3){f[0], f[1], f[2]};
-    }
+    maniSpringWind wind = {Vec3Or0(e, data + maniGraphSpringForce),
+                           Vec3Or0(e, data + maniGraphSpringAir)};
     uint32_t* work = (uint32_t*)((uint8_t*)e->instance + e->instance->roomAt);
     maniPose* own = Composed(e, out);
     maniPoseCopy(own, input);
-    maniGraphSpringPose(set, e->binding->skeleton, block, work, &placement, push, own);
+    maniGraphSpringPose(set, e->binding->skeleton, block, work, &placement, wind, own);
     if (own != out)
     {
         maniPoseCopy(out, own);

@@ -110,8 +110,8 @@ static void TestSaveRestore(void)
           "a restored state moves as the saved one");
     // The header, then the block's words (byte h + 4 * word).
     const uint64_t h = MANI_SPRING_STATE_HEADER_SIZE;
-    uint64_t joint1 = h + 4 * (21 + 17);
-    uint64_t collider = h + 4 * (21 + 2 * 17);
+    uint64_t joint1 = h + 4 * (24 + 17);
+    uint64_t collider = h + 4 * (24 + 2 * 17);
     uint64_t center = collider + 4 * 30;
     CHECK(RefusedAt(b, 0, 0, 0) && RefusedWith(b, 4, MANI_ABI_VERSION + 1, mani_errorVersion, 4) &&
               RefusedWith(b, 8, MANI_SPRING_STATE_VERSION + 1, mani_errorVersion, 8) &&
@@ -201,23 +201,25 @@ static void TestRefusals(void)
     state = NewState(0);
     maniTransform bad = {{NAN, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
     maniTransform flat = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}};
-    CHECK(maniSpringState_Step(NULL, s_pose, NULL, NULL, 0.1f) == mani_errorInvalid &&
-              maniSpringState_Step(state, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
-              maniSpringState_Step(state, s_pose, NULL, NULL, NAN) == mani_errorInvalid &&
-              maniSpringState_Step(state, s_pose, NULL, NULL, INFINITY) == mani_errorInvalid &&
-              maniSpringState_Step(state, s_pose, &bad, NULL, 0.1f) == mani_errorInvalid &&
-              maniSpringState_Step(state, s_pose, &flat, NULL, 0.1f) == mani_errorInvalid &&
-              maniSpringState_Step(state, s_lonePose, NULL, NULL, 0.1f) == mani_errorInvalid &&
-              maniSpringState_Apply(NULL, s_pose) == mani_errorInvalid &&
-              maniSpringState_Apply(state, NULL) == mani_errorInvalid &&
-              maniSpringState_Apply(state, s_lonePose) == mani_errorInvalid,
-          "the calls' arguments checked");
+    CHECK(
+        maniSpringState_Step(NULL, s_pose, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
+            maniSpringState_Step(state, NULL, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_pose, NULL, NULL, NULL, NAN) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_pose, NULL, NULL, NULL, INFINITY) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_pose, &bad, NULL, NULL, 0.1f) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_pose, &flat, NULL, NULL, 0.1f) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_lonePose, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
+            maniSpringState_Apply(NULL, s_pose) == mani_errorInvalid &&
+            maniSpringState_Apply(state, NULL) == mani_errorInvalid &&
+            maniSpringState_Apply(state, s_lonePose) == mani_errorInvalid,
+        "the calls' arguments checked");
     maniPose* difference = NULL;
     CHECK(maniInitPose(&s_skeleton, s_differenceMemory, sizeof s_differenceMemory, &difference) ==
                   mani_success &&
               maniSkeleton_ComputePoseDifference(&s_skeleton, s_pose, s_pose, difference) ==
                   mani_success &&
-              maniSpringState_Step(state, difference, NULL, NULL, 0.1f) == mani_errorInvalid &&
+              maniSpringState_Step(state, difference, NULL, NULL, NULL, 0.1f) ==
+                  mani_errorInvalid &&
               maniSpringState_Apply(state, difference) == mani_errorInvalid,
           "a difference refused");
     // Applying before any step leaves the pose; a stale model is composed.
@@ -339,10 +341,10 @@ static void TestScaleWords(void)
     maniSpringState* state = NewState(0);
     s_rootLocal.scale = (maniVec3){1.0f, 2.0f, 3.0f};
     CHECK(Frame(state, 1.0f / 60.0f, NULL), "a frame");
-    float z = SavedFloat(state, 21 + 13);
+    float z = SavedFloat(state, 24 + 13);
     s_rootLocal.scale = (maniVec3){1.0f, 3.0f, 2.0f};
     CHECK(Frame(state, 1.0f / 60.0f, NULL), "a frame");
-    float y = SavedFloat(state, 21 + 13);
+    float y = SavedFloat(state, 24 + 13);
     Still();
     CHECK(fabsf(z - 3.0f) < 1e-5f && fabsf(y - 3.0f) < 1e-5f, "the largest scale");
 }
@@ -384,7 +386,8 @@ static void TestKeptInputs(void)
     b1.rotation = (maniQuat){0.0f, sinf(0.3f), 0.0f, cosf(0.3f)};
     b1.scale = (maniVec3){1.0f, 1.5f, 1.0f};
     maniPose_SetLocal(s_pose, s_b[1], b1);
-    CHECK(maniSpringState_Step(state, s_pose, NULL, NULL, 1.0f / 60.0f) == mani_success, "stepped");
+    CHECK(maniSpringState_Step(state, s_pose, NULL, NULL, NULL, 1.0f / 60.0f) == mani_success,
+          "stepped");
     const uint32_t* block = maniSpringConstBlock(state);
     bool same = true;
     for (uint32_t j = 0; j < s_set.jointCount; ++j)
@@ -438,7 +441,7 @@ static void TestStateChecked(void)
     {
         untouched = untouched && zero[i] == 0xA5;
     }
-    CHECK(maniSpringState_Step(unmade, s_pose, NULL, NULL, 0.1f) == mani_errorInvalid &&
+    CHECK(maniSpringState_Step(unmade, s_pose, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
               maniSpringState_Apply(unmade, s_pose) == mani_errorInvalid &&
               maniSpringState_Save(unmade, saved, sizeof saved, NULL) == mani_errorInvalid &&
               maniSpringState_Restore(unmade, saved, savedSize).result == mani_errorInvalid &&
@@ -448,7 +451,7 @@ static void TestStateChecked(void)
     // still refused.
     memcpy(zero, made, size);
     unmade->stamp ^= 1u;
-    CHECK(maniSpringState_Step(unmade, s_pose, NULL, NULL, 0.1f) == mani_errorInvalid &&
+    CHECK(maniSpringState_Step(unmade, s_pose, NULL, NULL, NULL, 0.1f) == mani_errorInvalid &&
               maniSpringState_Apply(unmade, s_pose) == mani_errorInvalid &&
               maniSpringState_Save(unmade, saved, sizeof saved, NULL) == mani_errorInvalid &&
               maniSpringState_Restore(unmade, saved, savedSize).result == mani_errorInvalid,

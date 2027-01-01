@@ -6,7 +6,8 @@
     {"name": "turn", "type": "quat"},
     {"name": "drop", "type": "trigger"},
     {"name": "jump", "type": "trigger"},
-    {"name": "wind", "type": "vec3"}
+    {"name": "wind", "type": "vec3"},
+    {"name": "air", "type": "vec3"}
   ],
   "clips": [
     "walk"
@@ -16,7 +17,7 @@
   ],
   "nodes": [
     {"kind": "clip", "clip": "walk", "loop": "repeat"},
-    {"kind": "spring", "inputs": [0], "springSet": "hair", "position": "place", "rotation": "turn", "reset": "drop", "force": "wind"},
+    {"kind": "spring", "inputs": [0], "springSet": "hair", "position": "place", "rotation": "turn", "reset": "drop", "force": "wind", "air": "air"},
     {"kind": "seek", "inputs": [1], "trigger": "jump", "time": 0.25}
   ],
   "output": 2

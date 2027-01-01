@@ -219,7 +219,7 @@ static void Springs(BenchScenes* s, uint32_t n)
     for (uint32_t i = 0; i < n; ++i)
     {
         BenchRestore(s);
-        Must(maniSpringState_Step(s->springs, s->pose, NULL, NULL, STEP), "a spring step");
+        Must(maniSpringState_Step(s->springs, s->pose, NULL, NULL, NULL, STEP), "a spring step");
         Must(maniSpringState_Apply(s->springs, s->pose), "a spring apply");
     }
 }

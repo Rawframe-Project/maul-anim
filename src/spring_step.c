@@ -11,7 +11,8 @@
 //
 //   next = now + (now - before)(1 - drag) + stiffness * the pose's
 //          direction + gravity + the external force at the joint's
-//          share, all three times the head's scale,
+//          share, all three times the head's scale, + drag * the way
+//          the air goes in the step,
 //
 // then the bone's length, the limit, and for each collider a push and
 // the length and limit again. The joints below a turned joint turn with
@@ -27,8 +28,8 @@
 // Theirs: a step's inertia, stiffness and gravity, the length kept, and
 // the push out of each collider with the length kept again.
 // Ours: steps at a fixed rate with inputs between two calls, the
-// character's placement and the external force, the limits' order, and the
-// state in one block.
+// character's placement, the external force and the air's velocity, the
+// limits' order, and the state in one block.
 // Their license is in LICENSES/MIT-univrm.txt.
 
 #include "bytes.h"
@@ -116,7 +117,8 @@ static maniTransform LerpTransform(maniTransform a, maniTransform b, float f)
 // What a step reads: the set, the block (last call's inputs), the work
 // area (this call's, and the colliders' shapes at the step), the
 // fraction of the way between them, the placements, the external force
-// in the world.
+// in the world, and the way the air goes in the step, in model space, if
+// it moves.
 typedef struct Step
 {
     const maniSpringSet* set;
@@ -126,6 +128,8 @@ typedef struct Step
     Place place;
     Place last;
     maniVec3 force;
+    maniVec3 air;
+    bool blows;
 } Step;
 
 static maniVec3 PosePosition(const maniPose* pose, uint32_t bone)
@@ -254,6 +258,10 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
     float drag = maniSpringFileFloat(e + maniSpringJointDrag);
     float stiffness = maniSpringFileFloat(e + maniSpringJointStiffness);
     maniVec3 next = maniVec3Add(now, maniVec3Scale(maniVec3Sub(now, before), 1.0f - drag));
+    if (s->blows)
+    {
+        next = maniVec3Add(next, maniVec3Scale(s->air, drag));
+    }
     next = maniVec3Add(next, maniVec3Scale(pull, stiffness * h.scale));
     next = maniVec3Add(next, maniVec3Scale(gravity, h.scale));
     next = maniSpringKeep(&reach, next);
@@ -339,9 +347,10 @@ static Place PlaceAt(const uint32_t* block, Place now, float f)
 // position, rotation and largest scale and tail position (the work
 // area's first eleven words in the block's order), the bones.
 static void KeepInputs(const maniSpringSet* set, uint32_t* block, const uint32_t* work, Place now,
-                       maniVec3 force)
+                       maniSpringWind wind)
 {
-    maniSpringSetVec(block, maniSpringForce, force);
+    maniSpringSetVec(block, maniSpringForce, wind.force);
+    maniSpringSetVec(block, maniSpringAir, wind.air);
     for (uint32_t j = 0; j < set->jointCount; ++j)
     {
         memcpy(block + maniSpringJointAt(j) + maniSpringHeadPosition,
@@ -354,9 +363,9 @@ static void KeepInputs(const maniSpringSet* set, uint32_t* block, const uint32_t
 
 // The first call: every tail where the pose puts it, at rest.
 static void Begin(const maniSpringSet* set, uint32_t* block, const uint32_t* work,
-                  const maniPose* pose, Place now, maniVec3 force)
+                  const maniPose* pose, Place now, maniSpringWind wind)
 {
-    KeepInputs(set, block, work, now, force);
+    KeepInputs(set, block, work, now, wind);
     StorePlace(block, maniSpringStepPlacement, now);
     for (uint32_t i = 0; i < set->springCount; ++i)
     {
@@ -393,14 +402,14 @@ static void SetClock(uint32_t* block, double v)
 }
 
 void maniSpringStepBlock(const maniSpringSet* set, uint32_t* block, uint32_t* work,
-                         const maniPose* pose, const maniTransform* placement, maniVec3 force,
+                         const maniPose* pose, const maniTransform* placement, maniSpringWind wind,
                          double step)
 {
     Place now = {placement->translation, placement->rotation};
     ReadInputs(set, work, pose);
     if (block[maniSpringHas] == 0)
     {
-        Begin(set, block, work, pose, now, force);
+        Begin(set, block, work, pose, now, wind);
     }
     double seconds = 1.0 / (double)set->stepRate;
     double most = MANI_SPRING_MAX_STEPS * seconds;
@@ -417,7 +426,12 @@ void maniSpringStepBlock(const maniSpringSet* set, uint32_t* block, uint32_t* wo
                   f,
                   PlaceAt(block, now, f),
                   LoadPlace(block, maniSpringStepPlacement),
-                  Lerp(maniSpringVec(block, maniSpringForce), force, f)};
+                  Lerp(maniSpringVec(block, maniSpringForce), wind.force, f),
+                  Lerp(maniSpringVec(block, maniSpringAir), wind.air, f),
+                  false};
+        s.air = maniQuatRotate(maniQuatConjugate(s.place.rotation),
+                               maniVec3Scale(s.air, (float)seconds));
+        s.blows = s.air.x != 0.0f || s.air.y != 0.0f || s.air.z != 0.0f;
         Shapes(&s);
         for (uint32_t i = 0; i < set->springCount; ++i)
         {
@@ -432,5 +446,5 @@ void maniSpringStepBlock(const maniSpringSet* set, uint32_t* block, uint32_t* wo
     clock = clock + e - (double)steps * seconds;
     clock = clock > 0.0 ? clock : 0.0;
     SetClock(block, clock < seconds ? clock : seconds * (1.0 - 0x1p-52));
-    KeepInputs(set, block, work, now, force);
+    KeepInputs(set, block, work, now, wind);
 }

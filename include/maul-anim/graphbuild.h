@@ -489,7 +489,8 @@ extern "C"
     // seek above it drop the motion, as maniSpringState_Reset does: the next
     // evaluation places every tail where the input puts it. Its force (a
     // vec3 parameter, MANI_NO_PARAMETER for none) is the external force
-    // maniSpringState_Step takes. The set's state takes at most 2^24 words.
+    // maniSpringState_Step takes, and its air (likewise) the air's velocity.
+    // The set's state takes at most 2^24 words.
     typedef struct maniGraphSpringNodeSource
     {
         uint32_t springSet;
@@ -497,6 +498,7 @@ extern "C"
         uint32_t rotation;
         uint32_t reset;
         uint32_t force;
+        uint32_t air;
     } maniGraphSpringNodeSource;
 
     // A turn limit node: one input, a pose (not

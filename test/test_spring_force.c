@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// Spring bones' external force on the fixture's chain: a
+// Spring bones' external force and wind on the fixture's chain: a
 // force moves the chain as gravity of the same size and direction does,
 // in the world whatever the character's turn, scaled with the head, at
 // the reference's step and at another; a wind changing every frame moves
 // alike at 30, 60 and 144 Hz hosts, the force interpolated between calls;
 // a steady force steady from the first call, and from the first after a
 // reset, at 30 and 120 Hz hosts; no force ramping down as a zero force,
-// stopped at once by a call of no time; a force not finite is refused
-// and a saved state's force is checked.
+// stopped at once by a call of no time. The air's velocity: a character
+// that goes through still air as one that stands in air coming at it, and
+// one that goes with the air as one in none, at any drag; more drag taken
+// further; alike at every host rate. A teleport leaves the tails behind
+// unless the state is reset. A force or air not finite is refused
+// and a saved state's are checked.
 
 #include "spring_fixture.h"
 #include "spring_state.h"
@@ -159,6 +163,140 @@ static void TestNoForce(void)
           "no force ramps down as a zero force does; stopped at once by a call of no time");
 }
 
+// The last tail, in the character's space, after frames at 60 Hz of a
+// character that goes at a velocity, turned as place says, in air of a
+// velocity (NULL for none given).
+static maniVec3 InAir(uint32_t frames, maniTransform place, maniVec3 going, const maniVec3* air)
+{
+    maniSpringState* state = NewState(0);
+    s_airy = air != NULL;
+    s_air = air != NULL ? *air : s_air;
+    maniVec3 from = place.translation;
+    for (uint32_t i = 0; i < frames; ++i)
+    {
+        float t = (float)i / 60.0f;
+        place.translation =
+            (maniVec3){from.x + going.x * t, from.y + going.y * t, from.z + going.z * t};
+        CHECK(Frame(state, 1.0f / 60.0f, &place), "a frame in the air");
+    }
+    s_airy = false;
+    return Position(s_b[2]);
+}
+
+static void TestAir(void)
+{
+    // Only the velocity against the air counts: a character that goes
+    // through still air is as one that stands in air coming at it, and one
+    // that goes with the air as one that stands in still air, whatever the
+    // drag, turned or not, at the reference's step or half of it. The rest
+    // is the rounding of a place up to 16 away.
+    const maniTransform places[2] = {
+        {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}},
+        {{0.3f, 0.0f, 0.0f}, {0.70710678f, 0.0f, 0.0f, 0.70710678f}, {1.0f, 1.0f, 1.0f}}};
+    const maniVec3 none = {0.0f, 0.0f, 0.0f};
+    const maniVec3 going = {0.5f, 0.0f, 1.5f};
+    const maniVec3 against = {-0.5f, 0.0f, -1.5f};
+    static const float kDrags[2] = {0.1f, 0.6f};
+    maniVec3 blown[2];
+    Still();
+    for (int k = 0; k < 8; ++k)
+    {
+        const maniTransform place = places[k / 2 % 2];
+        Config c = kStill;
+        c.drag = kDrags[k % 2];
+        c.rate = k >= 4 ? 120.0f : 0.0f;
+        MakeSet(&c);
+        maniVec3 still = InAir(600, place, none, NULL);
+        maniVec3 stands = InAir(600, place, none, &against);
+        CHECK(Distance(stands, still) > 0.02f &&
+                  Distance(stands, InAir(600, place, going, NULL)) < 5e-4f,
+              "through still air as in air that comes");
+        CHECK(Distance(still, InAir(600, place, going, &going)) < 5e-4f, "with the air as in none");
+        CHECK(Distance(still, InAir(600, place, none, &none)) == 0.0f, "air at rest as none");
+        blown[k % 2] = k < 2 ? stands : blown[k % 2];
+    }
+    // The same air takes the tail of more drag further.
+    Config c = kStill;
+    c.drag = kDrags[0];
+    MakeSet(&c);
+    maniVec3 still = InAir(600, places[0], none, NULL);
+    CHECK(Distance(blown[1], still) > 2.0f * Distance(blown[0], still), "by each joint's drag");
+    // Without drag the air has no hold.
+    c.drag = 0.0f;
+    MakeSet(&c);
+    CHECK(Distance(InAir(50, places[0], none, NULL), InAir(50, places[0], none, &against)) == 0.0f,
+          "no drag, no wind");
+}
+
+// A character set down 100 away in one frame: the tails point the way it
+// came from, in moving air as in none, unless the state is reset, which
+// makes it a new state's at the new place.
+static void TestTeleport(void)
+{
+    const maniTransform here = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
+    maniTransform there = here;
+    there.translation.x = 100.0f;
+    Still();
+    MakeSet(&kStill);
+    for (int airy = 0; airy < 2; ++airy)
+    {
+        s_airy = airy == 1;
+        s_air = (maniVec3){0.0f, 0.0f, 4.0f};
+        maniSpringState* states[3] = {NewState(0), NewState(1), NULL};
+        maniVec3 tails[3];
+        for (int k = 0; k < 2; ++k)
+        {
+            for (int i = 0; i < 60; ++i)
+            {
+                CHECK(Frame(states[k], 1.0f / 60.0f, &here), "a frame before");
+            }
+            tails[2] = Position(s_b[2]);
+            if (k == 1)
+            {
+                maniSpringState_Reset(states[k]);
+            }
+            CHECK(Frame(states[k], 1.0f / 60.0f, &there), "the frame after");
+            tails[k] = Position(s_b[2]);
+        }
+        states[2] = NewState(0);
+        CHECK(Frame(states[2], 1.0f / 60.0f, &there), "a new state's frame");
+        maniVec3 fresh = Position(s_b[2]);
+        CHECK(tails[0].x < tails[2].x - 0.5f, "the tails left behind");
+        CHECK(Distance(tails[1], fresh) == 0.0f, "reset, as a new state there");
+    }
+    Still();
+}
+
+// A gust that changes every frame moves the chain alike at every host
+// rate, and a steady one is steady from the first call.
+static maniVec3 AfterGust(uint32_t rate, bool steady)
+{
+    maniSpringState* state = NewState(0);
+    s_airy = true;
+    for (uint32_t i = 0; i <= 2 * rate; ++i)
+    {
+        float t = (float)i / (float)rate;
+        s_air = (maniVec3){0.0f, 0.0f, steady ? 4.0f : 4.0f * sinf(6.2831853f * t)};
+        CHECK(Frame(state, 1.0f / (float)rate, NULL), "a frame in a gust");
+    }
+    s_airy = false;
+    return Position(s_b[2]);
+}
+
+static void TestAirRates(void)
+{
+    Still();
+    MakeSet(&kStill);
+    for (int k = 0; k < 2; ++k)
+    {
+        maniVec3 at60 = AfterGust(60, k == 1);
+        CHECK(Distance(at60, After(120, NULL)) > 0.02f &&
+                  Distance(AfterGust(30, k == 1), at60) < 5e-3f &&
+                  Distance(AfterGust(144, k == 1), at60) < 5e-3f,
+              "a gust alike at every host rate");
+    }
+}
+
 static void TestRefusalsAndSaved(void)
 {
     MakeSet(&kStill);
@@ -168,16 +306,21 @@ static void TestRefusalsAndSaved(void)
     bool refused = true;
     for (int k = 0; k < 3; ++k)
     {
-        refused = refused &&
-                  maniSpringState_Step(state, s_pose, NULL, &bad[k], 0.01f) == mani_errorInvalid;
+        refused =
+            refused &&
+            maniSpringState_Step(state, s_pose, NULL, &bad[k], NULL, 0.01f) == mani_errorInvalid &&
+            maniSpringState_Step(state, s_pose, NULL, NULL, &bad[k], 0.01f) == mani_errorInvalid;
     }
-    CHECK(refused, "a force not finite refused");
+    CHECK(refused, "a force or air not finite refused");
     const maniVec3 wind = {0.5f, 0.0f, 0.25f};
-    CHECK(maniSpringState_Step(state, s_pose, NULL, &wind, 1.0f / 60.0f) == mani_success &&
-              maniSpringState_Step(state, s_pose, NULL, &wind, 1.0f / 60.0f) == mani_success,
+    const maniVec3 air = {1.0f, 2.0f, 3.0f};
+    CHECK(maniSpringState_Step(state, s_pose, NULL, &wind, &air, 1.0f / 60.0f) == mani_success &&
+              maniSpringState_Step(state, s_pose, NULL, &wind, &air, 1.0f / 60.0f) == mani_success,
           "stepped in a wind");
     maniVec3 kept = maniSpringVec(maniSpringConstBlock(state), maniSpringForce);
     CHECK(kept.x == 0.5f && kept.y == 0.0f && kept.z == 0.25f, "the call's force kept");
+    kept = maniSpringVec(maniSpringConstBlock(state), maniSpringAir);
+    CHECK(kept.x == 1.0f && kept.y == 2.0f && kept.z == 3.0f, "and its air");
     size_t size = SavedSpringSize(state);
     CHECK(maniSpringState_Save(state, s_saved[0], size, NULL) == mani_success, "saved");
     maniStoreU32(s_saved[0] + MANI_SPRING_STATE_HEADER_SIZE + 4 * (maniSpringForce + 1),
@@ -186,6 +329,12 @@ static void TestRefusalsAndSaved(void)
     CHECK(r.result == mani_errorFormat &&
               r.offset == MANI_SPRING_STATE_HEADER_SIZE + 4 * (maniSpringForce + 1),
           "a saved force not finite refused at its word");
+    CHECK(maniSpringState_Save(state, s_saved[0], size, NULL) == mani_success, "saved again");
+    maniStoreU32(s_saved[0] + MANI_SPRING_STATE_HEADER_SIZE + 4 * (maniSpringAir + 2), 0x7F800000u);
+    r = maniSpringState_Restore(state, s_saved[0], size);
+    CHECK(r.result == mani_errorFormat &&
+              r.offset == MANI_SPRING_STATE_HEADER_SIZE + 4 * (maniSpringAir + 2),
+          "a saved air not finite likewise");
 }
 
 int main(void)
@@ -195,6 +344,9 @@ int main(void)
     TestHostRates();
     TestFirstCall();
     TestNoForce();
+    TestAir();
+    TestTeleport();
+    TestAirRates();
     TestRefusalsAndSaved();
     maniDestroyBuilder(s_builder);
     return s_failures == 0 ? 0 : 1;
