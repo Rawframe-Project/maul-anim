@@ -96,7 +96,7 @@ typedef struct Config
     float angle;
     uint32_t center;
     // 0 for none, 1 the ball, 2 the floor, 3 the shell (a sphere about
-    // b0 that keeps tails in).
+    // b0 that keeps tails in), 4 a ball on the first bone's rest axis.
     uint32_t collider;
     // Down when zero.
     maniVec3 gravityDirection;
@@ -141,29 +141,31 @@ static inline void MakeSet(const Config* c)
                                             .limitYaw = c->yaw,
                                             .limitRotation = {0.0f, 0.0f, 0.0f, 1.0f}};
     }
-    maniColliderSource colliders[3 + kCrowd] = {
+    maniColliderSource colliders[4 + kCrowd] = {
         {s_b[0], maniColliderSphere, {kBall.x, kBall.y - 1.0f, 0.0f}, {0, 0, 0}, kBallRadius, 0},
         {s_b[0], maniColliderPlane, {0.0f, kFloor - 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.0f, 0},
-        {s_b[0], maniColliderSphere, {0.0f, 0.0f, 0.0f}, {0, 0, 0}, kShell, 1}};
+        {s_b[0], maniColliderSphere, {0.0f, 0.0f, 0.0f}, {0, 0, 0}, kShell, 1},
+        {s_b[0], maniColliderSphere, {0.45f, 0.0f, 0.0f}, {0, 0, 0}, 0.25f, 0}};
     // The ball's group: the ball alone, or with s_crowd the far spheres
     // before it.
-    uint32_t members[3 + kCrowd + 1] = {0, 1, 2};
+    uint32_t members[4 + kCrowd + 1] = {0, 1, 2, 3};
     for (uint32_t k = 0; k < kCrowd; ++k)
     {
-        colliders[3 + k] = (maniColliderSource){
+        colliders[4 + k] = (maniColliderSource){
             s_b[0], maniColliderSphere, {0.0f, -10.0f, (float)k}, {0, 0, 0}, 0.01f, 0};
-        members[3 + k] = 3 + k;
+        members[4 + k] = 4 + k;
     }
-    members[3 + kCrowd] = 0;
-    const maniColliderGroupSource groups[3] = {
-        {"ball", 4, s_crowd ? kCrowd + 1 : 1, s_crowd ? &members[3] : &members[0]},
+    members[4 + kCrowd] = 0;
+    const maniColliderGroupSource groups[4] = {
+        {"ball", 4, s_crowd ? kCrowd + 1 : 1, s_crowd ? &members[4] : &members[0]},
         {"floor", 5, 1, &members[1]},
-        {"shell", 5, 1, &members[2]}};
+        {"shell", 5, 1, &members[2]},
+        {"middle", 6, 1, &members[3]}};
     uint32_t chosen[1] = {c->collider != 0 ? c->collider - 1 : 0};
     maniSpringSource spring = {"chain",  5, 3, joints, chosen, c->collider != 0 ? 1u : 0u,
                                c->center};
-    maniSpringSetSource source = {&s_skeleton, colliders, groups, &spring, s_crowd ? 3 + kCrowd : 3,
-                                  3,           1,         0.0f,   c->rate};
+    maniSpringSetSource source = {&s_skeleton, colliders, groups, &spring, s_crowd ? 4 + kCrowd : 4,
+                                  4,           1,         0.0f,   c->rate};
     size_t size = 0;
     CHECK(maniBuildSpringSet(s_builder, &source).result == mani_success &&
               maniBuilder_CopyBuilt(s_builder, s_setFile, sizeof s_setFile, &size) ==
