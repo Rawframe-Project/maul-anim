@@ -233,9 +233,8 @@ endif()
 if(MAUL_ANIM_BUILD_TESTS)
     enable_testing()
     # maul_add_dense(<name> <argument>): test_<name> run with the argument
-    # as <name>_<argument>, a suite's full random sweeps labeled dense.
-    # Every cell runs them but the AddressSanitizer one, the pull
-    # request's slowest, which runs the suite's shorter sweeps alone.
+    # as <name>_<argument>, a suite's full random sweeps labeled dense, which
+    # `ctest -LE dense` leaves out.
     function(maul_add_dense name argument)
         if(TARGET test_${name})
             add_test(NAME ${name}_${argument} COMMAND test_${name} ${argument})
