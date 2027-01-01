@@ -5,6 +5,119 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.14.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.13.0...v0.14.0) (2027-01-01)
+
+### Added
+
+- Events that last. An event can have a duration, for a weapon's trail or
+  a hit window, and an update lists a begin and an end for it. Every
+  begin gets its end, also when the clip is left, sought or loses its
+  weight. `maniGraphInstance_GetLastingEvents` lists what is under way
+  ([#376](https://github.com/Rawframe-Project/maul-anim/pull/376)).
+- A state machine goes where the program says. Its `target` names an int
+  parameter that holds the state to be in; the machine takes the way of
+  the fewest transitions there and stays
+  ([#378](https://github.com/Rawframe-Project/maul-anim/pull/378)).
+- The same graph with other clips. `maniGraphInstance_Continue` lets an
+  instance go on where another stands whose graph differs only in its
+  clips, at once or eased, as when a character draws a sword.
+  `maniGraphBinding_GetGaps` lists what a graph waits for and its clips
+  do not have
+  ([#379](https://github.com/Rawframe-Project/maul-anim/pull/379)).
+- Wind on spring bones as the air's velocity. Each joint's drag slows its
+  tail against the air, so one wind is right for a light mane and a heavy
+  tail in the same set. `maniSpringState_Step` takes it, and a graph's
+  spring node has an `air` parameter
+  ([#389](https://github.com/Rawframe-Project/maul-anim/pull/389)).
+- Drag that grows with the speed. With `dragGrowth` one tail hangs heavy
+  in a breeze, streams in a gallop and still swings after a stop. The
+  page on physics gives the angle a tail hangs at, to choose the values
+  by. It is 0 by default, which keeps VRM's constant drag to the bit
+  ([#394](https://github.com/Rawframe-Project/maul-anim/pull/394)).
+
+### Changed
+
+- **Breaking:** build clips, graphs and spring sets again, and with them
+  the motion databases and learned models that name a clip by its
+  identity. The clip format is version 7, the graph format version 12 and
+  the spring set format version 4; files of earlier versions are refused
+  ([#376](https://github.com/Rawframe-Project/maul-anim/pull/376),
+  [#378](https://github.com/Rawframe-Project/maul-anim/pull/378),
+  [#394](https://github.com/Rawframe-Project/maul-anim/pull/394)).
+- **Breaking:** states saved by an earlier version are refused, both a
+  graph instance's (`maniGraphInstance_Save`) and a spring state's
+  (`maniSpringState_Save`). Instances and spring states take more
+  memory: ask `maniGraphBinding_GetInstanceSize` and
+  `maniSpringSet_GetStateSize` again
+  ([#376](https://github.com/Rawframe-Project/maul-anim/pull/376),
+  [#380](https://github.com/Rawframe-Project/maul-anim/pull/380),
+  [#389](https://github.com/Rawframe-Project/maul-anim/pull/389)).
+- **Breaking:** `maniSpringState_Step` takes the air's velocity after the
+  force. Pass NULL to keep the results as they were
+  ([#389](https://github.com/Rawframe-Project/maul-anim/pull/389)).
+- **Breaking:** structs have a field more at their end.
+  `maniGraphSpringNodeSource` has `air`: set it to `MANI_NO_PARAMETER`
+  where a graph gives none, since 0 names the first parameter.
+  `maniEventSource`, `maniClipEvent`, `maniGraphEvent`,
+  `maniGraphMachineNodeSource` and `maniSpringJointSource` have one that
+  is right at 0 or NULL
+  ([#376](https://github.com/Rawframe-Project/maul-anim/pull/376),
+  [#378](https://github.com/Rawframe-Project/maul-anim/pull/378),
+  [#389](https://github.com/Rawframe-Project/maul-anim/pull/389),
+  [#394](https://github.com/Rawframe-Project/maul-anim/pull/394)).
+- **Breaking, changes results:** an update that plays a clip backward
+  lists its events last first, where it listed them by index
+  ([#376](https://github.com/Rawframe-Project/maul-anim/pull/376)).
+- **Breaking, changes results:** an inertialize node that an update gives
+  no weight is cleared. An easing that was asked for or under way does
+  not wait for the node to be weighed again; the node then gives its
+  input as it is. Before, it could show a pose long past
+  ([#379](https://github.com/Rawframe-Project/maul-anim/pull/379)).
+
+### Fixed
+
+- **Breaking, changes results:** a bone that dead blending eases stays on
+  the side chosen at the jump until the way round passes five sixths of a
+  turn. Before, it changed sides at half a turn and jumped
+  ([#380](https://github.com/Rawframe-Project/maul-anim/pull/380)).
+- **Breaking, changes results:** a spring joint's limit holds in the pose
+  that is drawn. Between two steps, and beside a collider, a tail could
+  be drawn outside it: a limit of 0.4 radians was passed by 0.22 at 250
+  frames a second and by 0.44 with a ball in the limit's middle. A tail
+  whose collider fills its limit stays in the collider
+  ([#382](https://github.com/Rawframe-Project/maul-anim/pull/382)).
+- **Breaking, changes results:** nodes that do not play no longer act on
+  what lies beneath them. Where no parent reached a blend, mask,
+  additive, blend space, select, time scale or seek node, as in a
+  select's input that is not chosen or a machine's state without weight
+  ([#384](https://github.com/Rawframe-Project/maul-anim/pull/384)):
+  - a clip that is also read elsewhere could stand still, and now keeps
+    the speed and the seek of the place that plays;
+  - triggers were used up unseen, and now wait until the node that reads
+    them is reached. A program that no longer wants one sets it back to
+    0;
+  - turn limit and foot lock nodes beneath now drop what they hold;
+  - `maniGraphInstance_InspectNode` gives for such a select the input it
+    chose last.
+- **Breaking, changes results:** only a clip that a parent reached leads
+  its sync group: the first declared leader among those, else the one
+  weighed most. A group whose declared leader does not play no longer
+  stands still, nor does one without a declared leader where every clip
+  that plays has a weight of 0 and another came first. In a group of
+  which no clip is reached every playhead stays where it is
+  ([#387](https://github.com/Rawframe-Project/maul-anim/pull/387)).
+- **Breaking, changes results:** spring and foot lock nodes beneath a
+  mirror node work in the world as it is drawn. Before, a character drawn
+  mirrored had its hair blown against the wind, and a planted foot slid
+  as the character moved to the side. A program that mirrored the place,
+  the wind or the force itself for such a node no longer does
+  ([#391](https://github.com/Rawframe-Project/maul-anim/pull/391)).
+- **Breaking, changes results:** motion matching and learned nodes beneath
+  a mirror node take the path asked for as the character that is drawn is
+  to walk it. Before, one asked to go right walked left. A program that
+  mirrored the path itself for such a node no longer does
+  ([#392](https://github.com/Rawframe-Project/maul-anim/pull/392)).
+
 ## [0.13.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.12.0...v0.13.0) (2027-01-01)
 
 ### Fixed
