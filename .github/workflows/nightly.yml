@@ -148,6 +148,26 @@ jobs:
               -- "$PWD/out/chains.txt" "$PWD/out/places.txt" none 200
           done
 
+  # Every suite built for 32-bit x86, where a size is 32 bits and a double
+  # is aligned to 4: no supported platform, but it finds layouts that lean
+  # on 8.
+  sizes-32bit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ghcr.io/rawframe-project/ci-cpp:2026.12.26@sha256:6cd347e33cafa059755c6fcc80dfed8985e692df97c44153f0b705844a2d70e1
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          cmake --preset linux-gcc-14-32bit
+          cmake --build --preset linux-gcc-14-32bit -j 4
+      - name: Test
+        run: ctest --preset linux-gcc-14-32bit -j 4
+
   # The fuzz targets, one per test/fuzz_*.c.
   fuzz-targets:
     runs-on: ubuntu-24.04
