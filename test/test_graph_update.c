@@ -37,6 +37,83 @@ static void TestFirstParent(void)
           "weights summed, the first parent's factor");
 }
 
+// The node of one kind over the walk, a machine and a one-shot, which a
+// select reaches or not, beside the walk alone: what lies beneath a node no
+// parent reached is not reached either, so the walk two places read plays
+// at the speed of the one that plays, and the machine and the one-shot
+// beneath leave their triggers.
+static void TestUnreached(void)
+{
+    static const uint32_t kChoices[2] = {1, 2};
+    static const uint32_t kOver[3] = {2, 3, 4};
+    static const uint32_t kOne[1] = {5};
+    static const uint32_t kStates[2] = {6, 7};
+    static const uint32_t kShot[2] = {6, 7};
+    static const maniGraphScalar kWeights[3] = {LITERAL(1.0f), LITERAL(1.0f), LITERAL(1.0f)};
+    static const float kPoints[3] = {0.0f, 1.0f, 2.0f};
+    static const maniGraphConditionSource kGo[1] = {
+        {maniGraphConditionTrigger, 1, 0, 0, {{0}}, NULL}};
+    static const maniGraphTransitionSource t[1] = {
+        {.from = 0, .to = 1, .duration = 0.5f, .conditions = kGo, .conditionCount = 1}};
+    const maniGraphParameterSource parameters[3] = {
+        Parameter("which", maniGraphParameterInt, Int(1)),
+        Parameter("go", maniGraphParameterTrigger, Int(0)),
+        Parameter("fire", maniGraphParameterTrigger, Int(0))};
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        maniGraphNodeSource nodes[8] = {
+            {maniGraphNodeSelect, 2, kChoices, .select = {0}},
+            {maniGraphNodeBlend, 3, kOver, .blend = {kWeights, 0}},
+            ClipNode(3, 1.0f, maniGraphLoopRepeat),
+            {maniGraphNodeTimeScale, 1, kOne, .timeScale = {LITERAL(1.0f)}},
+            {maniGraphNodeOneShot, 2, kShot,
+             .oneShot = {2, MANI_NO_PARAMETER, MANI_NO_PARAMETER, maniGraphFadeLinear, 0.1f, 0.1f,
+                         NULL}},
+            {maniGraphNodeMachine, 2, kStates, .machine = {.transitions = t, .transitionCount = 1}},
+            ClipNode(1, 1.0f, maniGraphLoopRepeat),
+            ClipNode(4, 1.0f, maniGraphLoopRepeat)};
+        if (kind == 1)
+        {
+            nodes[1] = (maniGraphNodeSource){
+                maniGraphNodeBlendSpace1D, 3, kOver,
+                .blendSpace1D = {{MANI_NO_PARAMETER, LITERAL(0.0f), LITERAL(0.0f)}, kPoints, 0.0f}};
+        }
+        else if (kind == 2)
+        {
+            nodes[1] = (maniGraphNodeSource){maniGraphNodeSelect, 3, kOver, .select = {0}};
+        }
+        else if (kind == 3)
+        {
+            static const maniMaskChain kSpine = {1, 1.0f, true};
+            static const uint32_t kTwo[2] = {2, 3};
+            static const uint32_t kBoth[2] = {4, 5};
+            nodes[1] =
+                (maniGraphNodeSource){maniGraphNodeMask, 2, kTwo, .mask = {&kSpine, 1, 0.0f}};
+            nodes[3] = (maniGraphNodeSource){maniGraphNodeBlend, 2, kBoth, .blend = {kWeights, 0}};
+        }
+        maniGraph g;
+        maniGraphInstance* instance = Make(
+            (maniGraphSource){
+                .parameters = parameters, .nodes = nodes, .parameterCount = 3, .nodeCount = 8},
+            &g);
+        Set(instance, 1, maniGraphParameterTrigger, Int(1));
+        Set(instance, 2, maniGraphParameterTrigger, Int(1));
+        Update(instance, 0.25f);
+        uint32_t walk = 0;
+        uint32_t reached = 0;
+        for (uint32_t p = 0; p < maniGraph_GetNodeCount(&g); ++p)
+        {
+            walk = maniGraph_GetNodeSourcePlace(&g, p) == 2 ? p : walk;
+            reached += (State(instance, &g, p)->flags & MANI_GRAPH_REACHED) != 0 ? 1u : 0u;
+        }
+        CHECK(reached == 2 && State(instance, &g, walk)->weight == 1.0f &&
+                  Near(State(instance, &g, walk)->time, 0.25),
+              "the walk alone, at its own speed");
+        CHECK(instance->cells[1].value.b == 1 && instance->cells[2].value.b == 1,
+              "the triggers beneath wait");
+    }
+}
+
 // A blend of the walk and the run by parameters a and b.
 static maniGraphInstance* BlendOf(bool direct, maniGraph* g)
 {
@@ -600,6 +677,7 @@ int main(void)
 {
     Open();
     TestFirstParent();
+    TestUnreached();
     TestBlendWeights();
     TestAdditiveCap();
     TestMaskShares();
