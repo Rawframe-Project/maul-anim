@@ -742,6 +742,7 @@ void maniSampleCompressedBones(const maniClip* clip, const maniSkeleton* skeleto
     bool cached = pair->cacheA != NULL && pair->cacheB != NULL;
     MANI_ASSERT(skeleton->boneCount == clip->skeletonBoneCount && pair->alpha >= 0.0f &&
                 pair->alpha <= 1.0f);
+    MANI_ASSERT(!cached || list == NULL);
     MANI_ASSERT(cached || (pair->first < clip->sampleCount && pair->second < clip->sampleCount));
     Sampling s = {.clip = clip,
                   .list = list,
