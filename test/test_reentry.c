@@ -74,6 +74,7 @@ static struct
     maniGltf* gltf;
     maniFbx* fbx;
     uint32_t bound;
+    maniGltfClipReport gltfReport;
 } s_out;
 
 // Whether call k left its output as it was, or set the handle it
@@ -93,6 +94,7 @@ static bool OutputLeft(int k)
     case 15:
         return s_out.gltf == NULL;
     case 19:
+        return Kept(&s_out.gltfReport, sizeof s_out.gltfReport);
     case 28:
         return Kept(&s_out.bound, sizeof s_out.bound);
     case 22:
@@ -146,7 +148,7 @@ static maniResult CallBuilder(int k)
     case 18:
         return maniBuildGltfSkin(b, NULL, 0, NULL, NULL).result;
     case 19:
-        return maniBuildGltfClip(b, NULL, 0, NULL, NULL, NULL, &s_out.bound).result;
+        return maniBuildGltfClip(b, NULL, 0, NULL, NULL, NULL, &s_out.gltfReport).result;
     case 20:
         return maniBuildGltfInfluences(b, NULL, 0, 0, NULL).result;
     case 21:

@@ -277,16 +277,17 @@ static void TestLocals(void)
     const char* name = maniGltf_GetAnimationName(gltf, 0, &length);
     CHECK(length == 4 && memcmp(name, "walk", 4) == 0, "its name");
     CHECK(maniGltf_GetAnimationName(gltf, 1, &length) == NULL && length == 0, "past the count");
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     maniImportResult r = maniBuildGltfClip(
         builder, gltf, 0, &skeleton, &options,
-        &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopRepeat}, &bound);
+        &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopRepeat}, &report);
     CHECK(r.result == mani_success, "builds");
     if (r.result != mani_success)
     {
         printf("  reason %u item %u\n", r.reason, r.item);
     }
-    CHECK(bound == 5, "hip, spine, head, weights, pointer; not the scene, prop or untargeted");
+    CHECK(report.channelCount == 5,
+          "hip, spine, head, weights, pointer; not the scene, prop or untargeted");
     maniClip clip;
     CHECK(OpenClip(builder, &clip), "opens");
     CHECK(maniClip_GetDuration(&clip) == 1.0f && maniClip_GetSampleCount(&clip) == 11, "a second");
@@ -381,11 +382,11 @@ static void TestClipOptions(void)
           "a root motion bone without a track");
     // Refused by the clip builder after the channels are bound: the
     // count is still cleared.
-    uint32_t bound = 7;
-    CHECK(maniBuildGltfClip(builder, gltf, 0, &skeleton, &options, &settings, &bound).result ==
+    maniGltfClipReport report = {.channelCount = 7};
+    CHECK(maniBuildGltfClip(builder, gltf, 0, &skeleton, &options, &settings, &report).result ==
                   mani_errorFormat &&
-              bound == 0,
-          "refused by the builder: the bound cleared");
+              report.channelCount == 0,
+          "refused by the builder: the report cleared");
     turn.bone = hip;
     settings.additive = maniAdditiveRest;
     r = BuildWith(builder, gltf, &skeleton, settings);
@@ -469,11 +470,11 @@ static void TestFoldedModels(void)
     maniGltfOptions options = {{maniAxisX, maniAxisNegativeZ, maniAxisY}, 1};
     maniSkeleton skeleton;
     CHECK(gltf != NULL && BuildSkeleton(builder, gltf, 0, &options, &skeleton), "skeleton");
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     maniImportResult r = maniBuildGltfClip(
         builder, gltf, 0, &skeleton, &options,
-        &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopClamp}, &bound);
-    CHECK(r.result == mani_success && bound == 6, "the scene's channel composed in");
+        &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopClamp}, &report);
+    CHECK(r.result == mani_success && report.channelCount == 6, "the scene's channel composed in");
     maniClip clip;
     CHECK(OpenClip(builder, &clip), "opens");
     uint32_t head = maniSkeleton_FindBone(&skeleton, "head", 4);
@@ -529,43 +530,44 @@ static void TestAnotherRig(void)
     maniGltfOptions options = maniDefaultGltfOptions();
     maniSkeleton skeleton;
     CHECK(gltf != NULL && BuildSkeleton(builder, gltf, 1, &options, &skeleton), "the prop");
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     CHECK(maniBuildGltfClip(builder, gltf, 0, &skeleton, &options,
                             &(maniImportClipOptions){.sampleRate = 0.0f, .loop = maniLoopClamp},
-                            &bound)
+                            &report)
                   .result == mani_success,
           "builds");
-    CHECK(bound == 2, "the prop's channel and the pointer");
+    CHECK(report.channelCount == 2, "the prop's channel and the pointer");
     maniClip clip;
     CHECK(OpenClip(builder, &clip), "opens");
-    CHECK(maniClip_GetDuration(&clip) == 1.0f && maniClip_GetSampleRate(&clip) == 30.0f,
-          "the animation's duration, the default rate");
+    CHECK(maniClip_GetDuration(&clip) == 1.0f && maniClip_GetSampleRate(&clip) == 30.0f &&
+              report.sampleRate == 30.0f,
+          "the animation's duration, a rate the keys lie on");
     maniPose* pose = NULL;
     CHECK(maniInitPose(&skeleton, s_poseMemory, sizeof s_poseMemory, &pose) == mani_success,
           "pose");
     CHECK(maniClip_Sample(&clip, &skeleton, 0.5f, pose) == mani_success, "samples");
     CHECK(Near(maniPose_GetLocal(pose, 0).translation.x, 3.5, 1e-6), "the prop moves");
     // Misuse.
-    bound = 7;
+    report.channelCount = 7;
     CHECK(maniBuildGltfClip(builder, gltf, 1, &skeleton, &options,
                             &(maniImportClipOptions){.sampleRate = 0.0f, .loop = maniLoopClamp},
-                            &bound)
+                            &report)
                       .result == mani_errorInvalid &&
-              bound == 0,
-          "an animation past the count: the bound cleared");
+              report.channelCount == 0,
+          "an animation past the count: the report cleared");
     CHECK(maniBuildGltfClip(builder, gltf, 0, NULL, &options,
                             &(maniImportClipOptions){.sampleRate = 0.0f, .loop = maniLoopClamp},
                             NULL)
                   .result == mani_errorInvalid,
           "no skeleton");
     CHECK(maniBuilder_GetMisuse(builder) == 2, "misuses");
-    bound = 7;
+    report.channelCount = 7;
     CHECK(maniBuildGltfClip(NULL, gltf, 0, &skeleton, &options,
                             &(maniImportClipOptions){.sampleRate = 0.0f, .loop = maniLoopClamp},
-                            &bound)
+                            &report)
                       .result == mani_errorInvalid &&
-              bound == 0,
-          "no builder: the bound cleared");
+              report.channelCount == 0,
+          "no builder: the report cleared");
     maniCloseGltf(gltf);
     maniDestroyBuilder(builder);
 }
@@ -768,13 +770,13 @@ static void TestAllowed(void)
     maniGltfOptions options = maniDefaultGltfOptions();
     maniSkeleton skeleton;
     CHECK(gltf != NULL && BuildSkeleton(builder, gltf, 0, &options, &skeleton), "skeleton");
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     CHECK(gltf != NULL &&
               maniBuildGltfClip(
                   builder, gltf, 0, &skeleton, &options,
-                  &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopClamp}, &bound)
+                  &(maniImportClipOptions){.sampleRate = 10.0f, .loop = maniLoopClamp}, &report)
                       .result == mani_success &&
-              bound == 7,
+              report.channelCount == 7,
           "builds");
     maniClip clip;
     CHECK(OpenClip(builder, &clip), "opens");

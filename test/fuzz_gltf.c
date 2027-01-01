@@ -146,13 +146,14 @@ static void BuildAll(maniBuilder* builder, maniGltf* gltf)
             {
                 // Every other animation with the root's travel and turn
                 // taken out as root motion.
-                uint32_t bound = 0;
+                maniGltfClipReport report;
                 maniRootMotionSource root = {0, 7, maniRootRotationTwist, 1, 0, 1, a & 2u};
                 maniImportClipOptions settings = maniDefaultImportClipOptions();
-                settings.sampleRate = 10.0f;
+                // The keys' own rate for every other document.
+                settings.sampleRate = (size & 1u) != 0 ? 10.0f : 0.0f;
                 settings.rootMotion = (a & 1u) != 0 ? &root : NULL;
                 (void)maniBuildGltfClip(builder, gltf, a, &skeleton, &options[o], &settings,
-                                        &bound);
+                                        &report);
             }
         }
     }

@@ -686,8 +686,9 @@ extern "C"
         maniClipError sampleRotation;
         maniClipError sampleScale;
         maniClipError sampleFloat;
-        // Halfway between samples: playback against the source curve;
-        // what raising the rate lowers. Step channels are left out.
+        // Between samples, at a quarter, a half and three quarters of the
+        // way: playback against the source curve; what raising the rate
+        // lowers. Step channels are left out.
         maniClipError midTranslation;
         maniClipError midRotation;
         maniClipError midScale;
@@ -699,7 +700,7 @@ extern "C"
     } maniClipReport;
 
     /// Measures a clip against the source it was built from, at every
-    /// sample time and halfway between samples, through the clip's own
+    /// sample time and at three times between any two, through the clip's own
     /// sampling, against the source evaluated in binary64. Rotations are
     /// compared by the angle between them.
     ///

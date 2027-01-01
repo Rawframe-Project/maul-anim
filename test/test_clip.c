@@ -522,7 +522,8 @@ static void Hermite(double u, double out[4])
     out[3] = 4 * h10 + h01;
 }
 
-// The largest distance halfway between samples from a curve to its chord.
+// The largest distance halfway between samples from a curve to its chord,
+// which is largest there for a cubic.
 static void ChordErrors(double rate, double* scaleOut, double* waveOut)
 {
     uint32_t n = (uint32_t)rate;
@@ -560,6 +561,26 @@ static maniClipReport Report(const maniClipSource* source)
     return report;
 }
 
+// One turn of 60 degrees between two samples: a normalized lerp meets the
+// arc halfway and strays from it beside that, a quarter of the way by 15
+// degrees less the angle it has there.
+static void TestArcReport(void)
+{
+    OpenSkeleton();
+    const float times[2] = {0.0f, 1.0f};
+    const float turn[8] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.5f, 0.8660254f};
+    const maniBoneTrackSource track = {.bone = 0,
+                                       .rotation = {times, turn, 2, maniInterpolationLinear}};
+    maniClipSource wide = {.skeleton = &s_skeleton,
+                           .boneTracks = &track,
+                           .boneTrackCount = 1,
+                           .sampleRate = 1.0f,
+                           .duration = 1.0f};
+    maniClipReport arc = Report(&wide);
+    double quarter = 3.14159265358979323846 / 12.0 - 2.0 * atan2(0.125, 0.75 + 0.25 * 0.8660254);
+    CHECK(fabs(arc.midRotation.error - quarter) < 1e-6, "the arc cut beside the middle");
+}
+
 static void TestReport(void)
 {
     OpenSkeleton();
@@ -568,9 +589,8 @@ static void TestReport(void)
     // At the samples: binary32 rounding only.
     CHECK(r.sampleTranslation.error < 1e-6 && r.sampleScale.error < 1e-6, "samples stored");
     CHECK(r.sampleRotation.error < 1e-6 && r.sampleFloat.error < 1e-6, "samples stored");
-    // Halfway: the linear translation's keys are on the grid, and a
-    // normalized lerp halfway is the slerp: both near 0.
-    CHECK(r.midTranslation.error < 1e-6 && r.midRotation.error < 1e-6, "linear midpoints");
+    // Between: the linear translation's keys are on the grid.
+    CHECK(r.midTranslation.error < 1e-6, "linear midpoints");
     double scale = 0.0;
     double wave = 0.0;
     ChordErrors(10.0, &scale, &wave);
@@ -1710,6 +1730,7 @@ int main(int argc, char** argv)
     TestDiscreteTracks();
     TestEventsAndMarkers();
     TestWholeFrameDurations();
+    TestArcReport();
     TestReport();
     TestHemispheres();
     TestTinyLerp();

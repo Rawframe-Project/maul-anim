@@ -65,9 +65,10 @@ static inline TestOutcome GltfSweepWork(maniBuilder* builder, void* context)
     outcome = outcome == testDone ? GltfSweepSkeleton(builder, gltf, &skeleton) : outcome;
     if (outcome == testDone && sweep->animation != UINT32_MAX)
     {
+        maniGltfClipReport report;
         r = maniBuildGltfClip(builder, gltf, sweep->animation, &skeleton, &options,
                               &(maniImportClipOptions){.sampleRate = 0.0f, .loop = maniLoopClamp},
-                              NULL);
+                              &report);
         outcome = TestOutcomeOf(r.result);
     }
     if (outcome == testDone && sweep->skin != UINT32_MAX)

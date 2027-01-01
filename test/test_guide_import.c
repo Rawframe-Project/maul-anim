@@ -194,7 +194,7 @@ int main(int argc, char** argv)
     maniSkeleton skeleton;
     maniFileResult skeletonOpened = maniOpenSkeleton(skeletonFile, skeletonSize, &skeleton);
 
-    maniImportClipOptions clipOptions = maniDefaultImportClipOptions();   // 30 samples a second
+    maniImportClipOptions clipOptions = maniDefaultImportClipOptions();   // the keys' own rate
     maniImportResult clipImported =
         maniBuildGltfClip(builder, gltf, 0, &skeleton, &options, &clipOptions, NULL);
     size_t clipSize = 0;
