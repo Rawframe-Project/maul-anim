@@ -254,7 +254,8 @@ MANI_NODISCARD bool maniClipFits(const maniClip* clip, const maniSkeleton* skele
 maniClipPair maniClipLocate(const maniClip* clip, float time);
 
 // A clip of either form at a pair into a pose, every bone (or the listed
-// ones) written once; its float tracks.
+// ones) written once; its float tracks. A list goes with a pair without
+// caches: a cursor samples whole poses.
 void maniSampleClipPair(const maniClip* clip, const maniSkeleton* skeleton,
                         const maniClipPair* pair, const maniBoneList* list, maniPose* pose);
 void maniSampleClipPairFloats(const maniClip* clip, const maniClipPair* pair, float* values);

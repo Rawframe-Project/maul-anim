@@ -19,7 +19,7 @@ Releases are made by release-please from the conventional commit titles on `main
 ## Notes
 
 - A change of results is never a patch release. A pull request that gives existing inputs a different result, or breaks the API or ABI, carries `!` in its title and a `BREAKING CHANGE:` footer naming what a host sees, whatever its type.
-- A change to a file format bumps that kind's format version in the same pull request ([file-formats.md](../internals/file-formats.md#versions)); the release notes name it, since built files must be rebuilt.
+- A change to a file's layout or to the meaning of its bytes bumps that kind's format version in the same pull request ([file-formats.md](../internals/file-formats.md#versions)); the release notes name it, since built files must be rebuilt.
 - The shared family files must match their canonical copies in the organization's `.github` repository before a release.
 - A library that pins this one moves its pin in a pull request of its own.
 - If a merged release pull request's body could not be parsed, first check that it still has the `autorelease: pending` label, which release-please looks for. Then put the header, `---` lines, version heading and footer back around its notes, close the release pull request release-please opened after it, and dispatch `release.yml` on `main`: release-please then tags the merge commit and publishes the release.
