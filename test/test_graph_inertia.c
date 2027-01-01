@@ -285,6 +285,80 @@ static void TestRequests(void)
           "a request with no jump: the walk's own motion eased");
 }
 
+// A machine that two inertialize nodes read, blended at weights from 0 to 1:
+// the heavier of the two eases its transition as it would alone, and the
+// other gives the machine's own pose. And a transition of a machine without
+// weight, beneath a node that is heard, eases nothing.
+static void TestHeard(void)
+{
+    static const uint32_t kBoth[2] = {1, 2};
+    static const uint32_t kMachine[1] = {3};
+    static const uint32_t kStates[2] = {4, 5};
+    static const float kShares[7] = {0.0f, 0.01f, 0.25f, 0.5f, 0.75f, 0.99f, 1.0f};
+    const maniGraphTransitionSource t[1] = {Inertial(0.5f)};
+    maniTransform alone[6];
+    maniGraph g;
+    maniGraphInstance* instance = Walked(2.0f, &g);
+    Steps(instance, 2);
+    Pull(instance, 0);
+    for (int k = 0; k < 6; ++k)
+    {
+        alone[k] = Step(instance, 0.1f, 0);
+    }
+    for (int w = 0; w < 7; ++w)
+    {
+        const float share = kShares[w];
+        const double most = share > 0.5f ? (double)share : 1.0 - (double)share;
+        const maniGraphScalar weights[2] = {LITERAL(share), LITERAL(1.0f - share)};
+        maniGraphNodeSource nodes[6] = {
+            {maniGraphNodeBlend, 2, kBoth, .blend = {weights, 0}},
+            Node(MANI_NO_PARAMETER, (maniGraphScalar){2, 0.0f}),
+            Node(MANI_NO_PARAMETER, (maniGraphScalar){2, 0.0f}),
+            {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
+            ClipNode(3, 2.0f, maniGraphLoopRepeat),
+            ClipNode(1, 1.0f, maniGraphLoopRepeat)};
+        nodes[1].inputs = kMachine;
+        nodes[2].inputs = kMachine;
+        instance = Make(
+            (maniGraphSource){
+                .parameters = s_parameters, .nodes = nodes, .parameterCount = 3, .nodeCount = 6},
+            &g);
+        Steps(instance, 2);
+        Pull(instance, 0);
+        bool same = true;
+        for (int k = 0; k < 6; ++k)
+        {
+            // The run from its start, 3 a second.
+            double want = most * (double)alone[k].translation.x + (1.0 - most) * 0.3 * k;
+            same = same && fabs((double)Step(instance, 0.1f, 0).translation.x - want) < 1e-5;
+        }
+        CHECK(same, "eased by the node that is heard the most");
+    }
+    // The machine beside the walk beneath one node, by a weight of 0.
+    static const uint32_t kBlend[1] = {1};
+    static const uint32_t kBeside[2] = {2, 3};
+    static const maniGraphScalar kWalk[2] = {LITERAL(1.0f), LITERAL(0.0f)};
+    maniGraphNodeSource nodes[6] = {
+        Node(MANI_NO_PARAMETER, (maniGraphScalar){2, 0.0f}),
+        {maniGraphNodeBlend, 2, kBeside, .blend = {kWalk, 0}},
+        ClipNode(3, 1.0f, maniGraphLoopRepeat),
+        {maniGraphNodeMachine, 2, kStates, .machine = {t, 1, 0, 0, 0, NULL, NULL}},
+        ClipNode(0, 1.0f, maniGraphLoopRepeat),
+        ClipNode(1, 1.0f, maniGraphLoopRepeat)};
+    nodes[0].inputs = kBlend;
+    instance = Make(
+        (maniGraphSource){
+            .parameters = s_parameters, .nodes = nodes, .parameterCount = 3, .nodeCount = 6},
+        &g);
+    Steps(instance, 2);
+    Pull(instance, 0);
+    Steps(instance, 1);
+    uint32_t top = maniGraph_GetNodeCount(&g) - 1;
+    CHECK(instance->cells[0].value.b == 0 &&
+              (Block(instance, &g, top)[maniGraphInertiaFlags] & maniGraphInertiaActive) == 0,
+          "a transition that nobody hears is taken and eases nothing");
+}
+
 // A node left, by a select that reaches it no more or a blend that weighs
 // it 0, and chosen again a second later: from then on the same as without
 // the request it held or the easing it was in when it was left.
@@ -880,6 +954,7 @@ int main(int argc, char** argv)
     TestBrokenOff();
     TestHistory();
     TestRequests();
+    TestHeard();
     for (int k = 0; k < 4; ++k)
     {
         TestLeft(k % 2 != 0, k >= 2);

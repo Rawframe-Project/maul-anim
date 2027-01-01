@@ -91,7 +91,7 @@ A one-shot plays a shot over a base: fire starts the shot over and fades it in f
 
 ## Inertialization and dead blending
 
-A transition marked inertial switches at once and asks the inertialize node above it to ease the jump; so do motion matching and learned nodes when they jump. The builder refuses a graph where such a source reaches the output without passing an inertialize node, which Unreal can only log at run time.
+A transition marked inertial switches at once and asks the inertialize node above it to ease the jump; so do motion matching and learned nodes when they jump. Where several parents read the source, the one that gives it the most weight says which inertialize node that is, and the first of two equal ones. Among three or more, a later parent takes over only if it gives more than all before it together, which needs no state of its own. A source without weight asks none, as nobody sees its jump. The builder refuses a graph where such a source reaches the output without passing an inertialize node, which Unreal can only log at run time.
 
 Poses exist only during evaluation, so the node captures on its first evaluation after a request: per bone, the offset from its last output to the new input (direction and length for translation and scale, axis and angle for rotation) and its speed from its last two outputs, when they came from consecutive updates. The offset then decays by Bollo's quintic of zero jerk at its end. Each node keeps its last two outputs, so a frame with nothing to ease costs one copy. An update that gives the node no weight clears it, as no evaluation visits it then: a request, an easing under way or a kept output would otherwise show when the node is weighed again, however long after.
 
