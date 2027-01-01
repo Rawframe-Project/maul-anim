@@ -48,7 +48,10 @@ enum
     kEnoughKeys = 8,
     // The samples of bones a rate is measured over: a few seconds of work.
     // A small file can name a clip of any length.
-    kMostMeasured = 1 << 22
+    kMostMeasured = 1 << 22,
+    // The steps from the scene to the root, samples times nodes, a folded
+    // clip may take: one node moves for as many samples as a clip may have.
+    kMostComposed = MANI_MAX_SAMPLES
 };
 
 // A channel the clip holds, or one above the root it composes in.
@@ -63,6 +66,15 @@ typedef struct Bound
     float* values;
 } Bound;
 
+// A node on the way from the scene to the root's bone: its rest, and its
+// channels as a run of the build's links.
+typedef struct Step
+{
+    maniTransform rest;
+    uint32_t first;
+    uint32_t count;
+} Step;
+
 typedef struct Build
 {
     maniArena arena;
@@ -76,9 +88,13 @@ typedef struct Build
     uint32_t rootNode;
     // Where the skeleton stands at rest, the identity where it is folded in.
     maniAffine above;
-    // The nodes above it from the outermost, once its track is folded.
-    uint32_t* path;
-    uint32_t depth;
+    // Once the root's track is folded: what the outermost nodes without a
+    // channel come to, then the steps from the first with one to the root,
+    // and the channels the steps name.
+    maniAffine still;
+    Step* steps;
+    uint32_t stepCount;
+    uint32_t* links;
     float duration;
     float rate;
     maniBoneTrackSource* tracks;
@@ -298,35 +314,30 @@ static maniImportResult BoneTracks(Build* b)
     return maniImportSuccess();
 }
 
-// A node's local transform at a time: its channels among the bound ones,
-// its rest elsewhere.
-static maniImportResult LocalAt(const Build* b, uint32_t node, double time, maniTransform* out)
+// A step's local transform at a time: its rest where nothing animates it.
+static maniTransform LocalAt(const Build* b, const Step* step, double time)
 {
-    maniImportResult r = maniGltfNodeRest(b->gltf, node, b->options, out);
-    for (uint32_t i = 0; r.result == mani_success && i < b->boundCount; ++i)
+    maniTransform out = step->rest;
+    for (uint32_t i = 0; i < step->count; ++i)
     {
-        const Bound* x = &b->bound[i];
-        if (x->c.node != node || x->c.target > maniGltfTargetScale)
-        {
-            continue;
-        }
+        const Bound* x = &b->bound[b->links[step->first + i]];
         maniChannelSource source = Source(x);
         double v[4];
         maniEvaluateChannel(&source, x->c.target == maniGltfTargetRotation ? 4 : 3, time, v);
         if (x->c.target == maniGltfTargetTranslation)
         {
-            out->translation = (maniVec3){(float)v[0], (float)v[1], (float)v[2]};
+            out.translation = (maniVec3){(float)v[0], (float)v[1], (float)v[2]};
         }
         else if (x->c.target == maniGltfTargetRotation)
         {
-            out->rotation = (maniQuat){(float)v[0], (float)v[1], (float)v[2], (float)v[3]};
+            out.rotation = (maniQuat){(float)v[0], (float)v[1], (float)v[2], (float)v[3]};
         }
         else
         {
-            out->scale = (maniVec3){(float)v[0], (float)v[1], (float)v[2]};
+            out.scale = (maniVec3){(float)v[0], (float)v[1], (float)v[2]};
         }
     }
-    return r;
+    return out;
 }
 
 static maniAffine AffineOf(const maniTransform* t)
@@ -361,17 +372,86 @@ static uint32_t FoldChannel(const Build* b)
 }
 
 // The root with the placement above it, at a time.
-static maniImportResult ComposedAt(const Build* b, double time, maniAffine* out)
+static maniAffine ComposedAt(const Build* b, double time)
 {
-    maniImportResult r = maniImportSuccess();
-    *out = maniGltfIdentityAffine();
-    for (uint32_t i = 0; r.result == mani_success && i <= b->depth; ++i)
+    maniAffine out = b->still;
+    for (uint32_t i = 0; i < b->stepCount; ++i)
     {
-        maniTransform local;
-        r = LocalAt(b, i < b->depth ? b->path[i] : b->rootNode, time, &local);
+        maniTransform local = LocalAt(b, &b->steps[i], time);
         maniAffine a = AffineOf(&local);
-        *out = maniAffineMul(out, &a);
+        out = maniAffineMul(&out, &a);
     }
+    return out;
+}
+
+// Lists each step's channels, in the animation's order.
+static maniImportResult LinkSteps(Build* b, Step* steps, uint32_t count)
+{
+    // A node's step and one, 0 for a node off the way.
+    uint32_t* at = maniArenaTake(&b->arena, b->gltf->nodeCount, sizeof(uint32_t));
+    b->links = maniArenaTake(&b->arena, b->boundCount, sizeof(uint32_t));
+    if (at == NULL || b->links == NULL)
+    {
+        return Capacity();
+    }
+    memset(at, 0, b->gltf->nodeCount * sizeof(uint32_t));
+    uint32_t v = b->rootNode;
+    for (uint32_t k = count; k > 0; v = b->gltf->nodeParents[v])
+    {
+        at[v] = k--;
+    }
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (uint32_t i = 0; i < b->boundCount; ++i)
+        {
+            const maniGltfChannel* c = &b->bound[i].c;
+            if (c->target > maniGltfTargetScale || at[c->node] == 0)
+            {
+                continue;
+            }
+            Step* step = &steps[at[c->node] - 1];
+            if (pass == 1)
+            {
+                b->links[step->first + step->count] = i;
+            }
+            step->count += 1;
+        }
+        uint32_t first = 0;
+        for (uint32_t k = 0; pass == 0 && k < count; ++k)
+        {
+            steps[k].first = first;
+            first += steps[k].count;
+            steps[k].count = 0;
+        }
+    }
+    return maniImportSuccess();
+}
+
+// The way from the scene to the root's bone, read once for every sample.
+static maniImportResult ReadSteps(Build* b)
+{
+    uint32_t count = b->gltf->hierarchy.depths[b->rootNode] + 1;
+    Step* steps = maniArenaTake(&b->arena, count, sizeof(Step));
+    if (steps == NULL)
+    {
+        return Capacity();
+    }
+    memset(steps, 0, count * sizeof(Step));
+    maniImportResult r = LinkSteps(b, steps, count);
+    uint32_t v = b->rootNode;
+    for (uint32_t k = count; r.result == mani_success && k-- > 0; v = b->gltf->nodeParents[v])
+    {
+        r = maniGltfNodeRest(b->gltf, v, b->options, &steps[k].rest);
+    }
+    b->still = maniGltfIdentityAffine();
+    uint32_t still = 0;
+    for (; r.result == mani_success && still < count && steps[still].count == 0; ++still)
+    {
+        maniAffine a = AffineOf(&steps[still].rest);
+        b->still = maniAffineMul(&b->still, &a);
+    }
+    b->steps = steps + still;
+    b->stepCount = count - still;
     return r;
 }
 
@@ -379,33 +459,27 @@ static maniImportResult ComposedAt(const Build* b, double time, maniAffine* out)
 // clip's grid with linear keys the clip reproduces at its samples.
 static maniImportResult FoldRoot(Build* b, uint32_t samples)
 {
-    uint32_t depth = b->gltf->hierarchy.depths[b->rootNode];
-    uint32_t* path = maniArenaTake(&b->arena, (size_t)depth + 1, sizeof(uint32_t));
+    if ((uint64_t)samples * b->stepCount > kMostComposed)
+    {
+        return maniImportFail(maniImportReasonBuild, 0, maniBuildReasonTiming);
+    }
     float* times = maniArenaTake(&b->arena, samples, sizeof(float));
     float* t = maniArenaTake(&b->arena, (size_t)samples * 3, sizeof(float));
     float* q = maniArenaTake(&b->arena, (size_t)samples * 4, sizeof(float));
     float* s = maniArenaTake(&b->arena, (size_t)samples * 3, sizeof(float));
-    if (path == NULL || times == NULL || t == NULL || q == NULL || s == NULL)
+    if (times == NULL || t == NULL || q == NULL || s == NULL)
     {
         return Capacity();
     }
-    uint32_t v = b->gltf->nodeParents[b->rootNode];
-    for (uint32_t k = depth; k-- > 0; v = b->gltf->nodeParents[v])
-    {
-        path[k] = v;
-    }
-    b->path = path;
-    b->depth = depth;
     maniImportResult r = maniImportSuccess();
     for (uint32_t k = 0; r.result == mani_success && k < samples; ++k)
     {
         double time = maniClipSampleTime(k, samples, b->rate, b->duration);
-        maniAffine composed;
-        r = ComposedAt(b, time, &composed);
+        maniAffine composed = ComposedAt(b, time);
         maniTransform d;
         // Shear from a non-uniform scale above a turning child cannot be
         // a track: refused rather than dropped.
-        if (r.result == mani_success && !maniDecomposeExact(&composed, &d))
+        if (!maniDecomposeExact(&composed, &d))
         {
             r = ChannelFail(b, maniImportReasonMatrix, FoldChannel(b));
         }
@@ -642,8 +716,7 @@ static maniShellMatrix Wide(const maniAffine* a)
 static void RootAt(const void* context, double time, maniShellMatrix* out)
 {
     // Folding the root refused what cannot be composed.
-    maniAffine composed;
-    (void)ComposedAt(context, time, &composed);
+    maniAffine composed = ComposedAt(context, time);
     *out = Wide(&composed);
 }
 
@@ -664,7 +737,7 @@ static maniImportResult Stray(Build* b, double enough, maniGridError* out)
     {
         return maniImportSuccess();
     }
-    const maniGridPlace place = {Wide(&b->above), b->path != NULL ? RootAt : NULL, b};
+    const maniGridPlace place = {Wide(&b->above), b->stepCount > 0 ? RootAt : NULL, b};
     return maniMeasureGrid(&b->arena, &source, timing.sampleCount, &place, enough, out)
                ? maniImportSuccess()
                : Capacity();
@@ -753,7 +826,7 @@ MANI_NODISCARD static bool Measurable(const Build* b, int rate)
 {
     uint32_t samples = 0;
     return maniClipSampleCountFor(b->duration, (float)rate, &samples) &&
-           (uint64_t)samples * b->trackCount <= kMostMeasured;
+           (uint64_t)samples * ((uint64_t)b->trackCount + b->stepCount) <= kMostMeasured;
 }
 
 // The rate when none is asked for: the keys' own, also of times written in
@@ -791,6 +864,7 @@ static maniImportResult Run(maniBuilder* builder, Build* b, const maniImportClip
     {
         r = BoneTracks(b);
     }
+    bool fold = false;
     maniAffine placement = maniGltfIdentityAffine();
     if (r.result == mani_success && b->rootNode != MANI_JSON_NONE)
     {
@@ -798,8 +872,12 @@ static maniImportResult Run(maniBuilder* builder, Build* b, const maniImportClip
     }
     if (r.result == mani_success)
     {
-        bool fold = NeedsFold(b, &placement);
+        fold = NeedsFold(b, &placement);
         b->above = b->options->foldPlacement == 0 ? placement : maniGltfIdentityAffine();
+        r = fold ? ReadSteps(b) : r;
+    }
+    if (r.result == mani_success)
+    {
         r = b->rate > 0.0f ? AtRate(b, fold) : ChooseRate(b, fold);
     }
     if (r.result == mani_success)
