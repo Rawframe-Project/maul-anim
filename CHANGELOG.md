@@ -5,6 +5,24 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.17.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.16.0...v0.17.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **fbx:** an FBX clip is refused, with `maniImportReasonBuild` and `maniBuildReasonTiming`, when reading and sampling it takes more steps than 67,108,864, one for each byte of the document and 16 for each bone and float track at each sample. A lower sample rate may take it. A skeleton of a document whose stacks take more than the first two together may have more helper bones than before, so its identity changes, and clips for it are built again.
+
+### Fixed
+
+* **fbx:** bound what clips and skeletons evaluate ([#422](https://github.com/Rawframe-Project/maul-anim/issues/422)) ([3b48c35](https://github.com/Rawframe-Project/maul-anim/commit/3b48c3593b390b87373c4c736d1bbad5696edc98))
+* **fbx:** give a float track fewer steps than a bone ([#426](https://github.com/Rawframe-Project/maul-anim/issues/426)) ([95ed7a8](https://github.com/Rawframe-Project/maul-anim/commit/95ed7a85792bb11183ca0ec23d4c3f5d18c7ecc8))
+
+
+### Changed
+
+* **clip:** let a cursor sample as random access while poses pass it by ([#424](https://github.com/Rawframe-Project/maul-anim/issues/424)) ([dd21835](https://github.com/Rawframe-Project/maul-anim/commit/dd21835d39f4d53853e51e2c59e6bd0c8812ae90))
+* **compress:** measure eight samples at a time in the rate search ([#423](https://github.com/Rawframe-Project/maul-anim/issues/423)) ([1d8a17a](https://github.com/Rawframe-Project/maul-anim/commit/1d8a17aa51aecff195ea540ff9e3e283d99c99b4))
+
 ## [0.16.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.15.0...v0.16.0) (2027-01-01)
 
 ### Added
