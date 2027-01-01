@@ -44,7 +44,7 @@ Opening needs no scratch memory: a skeleton's depth-first order, for instance, i
 | Motion database | 8 | 5 | its skeleton and clips, and a mirror map for mirrored entries |
 | Learned model | 9 | 3 | its skeleton and database |
 | Learned checkpoint | 10 | 2 | its trainer's source and options |
-| Spring set | 11 | 4 | its skeleton |
+| Spring set | 11 | 5 | its skeleton |
 | Ragdoll profile | 12 | 2 | its skeleton |
 | Mirror map | 13 | 3 | its skeleton |
 
