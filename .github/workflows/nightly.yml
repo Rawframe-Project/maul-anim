@@ -166,7 +166,11 @@ jobs:
           cmake --preset linux-gcc-14-32bit
           cmake --build --preset linux-gcc-14-32bit -j 4
       - name: Test
-        run: ctest --preset linux-gcc-14-32bit -j 4
+        run: |
+          ctest --preset linux-gcc-14-32bit -j 4 --no-tests=error | tee "$RUNNER_TEMP/ctest.log"
+          if grep -E '\*\*\*(Skipped|Not Run)' "$RUNNER_TEMP/ctest.log"; then
+            echo "::error::a test did not run"; exit 1
+          fi
 
   # The fuzz targets, one per test/fuzz_*.c.
   fuzz-targets:
