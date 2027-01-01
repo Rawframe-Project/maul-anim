@@ -46,9 +46,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__x86_64__) || defined(_M_X64)
+// The x87 control word of 32-bit x86, above MXCSR: exceptions masked, 24-bit
+// precision, round toward zero.
+#if defined(__i386__) || defined(_M_IX86)
+#define HOST_X87 (0x0c7full << 32)
+#else
+#define HOST_X87 0ull
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 // Flush-to-zero, denormals-are-zero, round toward zero, exceptions masked.
-static const uint64_t s_hostSetting = 0x1f80u | (1u << 15) | (1u << 6) | (3u << 13);
+static const uint64_t s_hostSetting = HOST_X87 | 0x1f80u | (1u << 15) | (1u << 6) | (3u << 13);
 static const int s_hostCanChange = 1;
 #elif defined(__aarch64__) || defined(_M_ARM64)
 // Flush-to-zero and round toward zero.
@@ -82,7 +90,7 @@ static void Back(void)
     maniFloatControlWrite(s_own);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 // MXCSR's sticky exception flags, which arithmetic sets on its own.
 static const uint64_t s_flags = 0x3fu;
 #else

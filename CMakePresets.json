@@ -68,6 +68,18 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MAUL_ANIM_TSAN": "ON" }
     },
     {
+      "name": "linux-gcc-14-32bit",
+      "displayName": "GCC 14 for 32-bit x86, scalar, assertions on: 32-bit sizes, and doubles aligned to 4",
+      "inherits": ["linux", "gcc"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS": "-m32 -msse2 -mfpmath=sse",
+        "CMAKE_CXX_FLAGS": "-m32 -msse2 -mfpmath=sse",
+        "MAUL_ANIM_SIMD": "scalar",
+        "MAUL_ANIM_BUILD_BENCH": "OFF"
+      }
+    },
+    {
       "name": "linux-shared",
       "displayName": "Clang 20, shared library on the scalar backend, installed and used by test/consumer",
       "inherits": ["linux", "clang"],
@@ -153,6 +165,7 @@
     { "name": "linux-clang-20", "configurePreset": "linux-clang-20" },
     { "name": "linux-clang-20-asan", "configurePreset": "linux-clang-20-asan" },
     { "name": "linux-clang-20-tsan", "configurePreset": "linux-clang-20-tsan" },
+    { "name": "linux-gcc-14-32bit", "configurePreset": "linux-gcc-14-32bit" },
     { "name": "linux-shared", "configurePreset": "linux-shared" },
     { "name": "linux-fuzz", "configurePreset": "linux-fuzz" },
     { "name": "linux-differential", "configurePreset": "linux-differential" },
@@ -175,6 +188,7 @@
     { "name": "linux-clang-20", "inherits": "base", "configurePreset": "linux-clang-20" },
     { "name": "linux-clang-20-asan", "inherits": "base", "configurePreset": "linux-clang-20-asan" },
     { "name": "linux-clang-20-tsan", "inherits": "base", "configurePreset": "linux-clang-20-tsan" },
+    { "name": "linux-gcc-14-32bit", "inherits": "base", "configurePreset": "linux-gcc-14-32bit" },
     { "name": "linux-shared", "inherits": "base", "configurePreset": "linux-shared" },
     { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" },
     { "name": "windows-clang-cl", "inherits": "base", "configurePreset": "windows-clang-cl", "configuration": "Release" },

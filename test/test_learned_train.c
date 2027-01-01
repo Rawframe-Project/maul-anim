@@ -132,9 +132,17 @@ static void Finish(void* task, void* user)
     (void)user;
 }
 
+// The x87 control word of 32-bit x86, above MXCSR: exceptions masked, 24-bit
+// precision, round toward zero.
+#if defined(__i386__) || defined(_M_IX86)
+#define HOST_X87 (0x0c7full << 32)
+#else
+#define HOST_X87 0ull
+#endif
+
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 // Flush-to-zero, denormals-are-zero, round toward zero, exceptions masked.
-static const uint64_t s_hostSetting = 0x1f80u | (1u << 15) | (1u << 6) | (3u << 13);
+static const uint64_t s_hostSetting = HOST_X87 | 0x1f80u | (1u << 15) | (1u << 6) | (3u << 13);
 #elif defined(__aarch64__) || defined(_M_ARM64)
 // Flush-to-zero and round toward zero.
 static const uint64_t s_hostSetting = (1ull << 24) | (3ull << 22);
