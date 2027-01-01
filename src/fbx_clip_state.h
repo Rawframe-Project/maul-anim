@@ -72,9 +72,10 @@ double maniFbxGridTime(const maniFbx* fbx, const maniFbxAnimation* animation, do
                        uint32_t count, uint32_t k);
 
 // More steps for what a clip stores at every sample: for each bone as many as
-// its three channels on five layers take, and for each float track as many as
-// the same on four. What is stored costs the host's memory, so a file cannot
-// ask for it for nothing.
+// its three channels on five layers take. A float track has as many as a
+// shape's weight takes on four layers, or a property of a bone's model on two,
+// which the sampler counts with the model's channels as well. What is stored
+// costs the host's memory, so a file cannot ask for it for nothing.
 #define MANI_FBX_BONE_STEPS  16u
 #define MANI_FBX_FLOAT_STEPS 4u
 void maniFbxAllowStored(maniFbxClipState* c, uint64_t stepsASample);
