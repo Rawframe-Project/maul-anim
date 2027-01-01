@@ -5,6 +5,27 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.18.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.17.0...v0.18.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **format:** the bytes of every built file change once more, at offsets 16 to 21 of the header. Files of earlier releases with the same format version open as before.
+
+### Added
+
+* **skin:** write a pose's palette as a shader's rows in one call ([#435](https://github.com/Rawframe-Project/maul-anim/issues/435)) ([69064f5](https://github.com/Rawframe-Project/maul-anim/commit/69064f5c192895ead32a6f6d379d66116799d29b))
+
+
+### Fixed
+
+* **format:** leave the library's version out of built files ([#430](https://github.com/Rawframe-Project/maul-anim/issues/430)) ([5b5b1bc](https://github.com/Rawframe-Project/maul-anim/commit/5b5b1bc4c63bed8cdee6ded83857a740ef61baf8))
+
+
+### Changed
+
+* **clip:** read a compressed pose's channels eight at a time ([#429](https://github.com/Rawframe-Project/maul-anim/issues/429)) ([7568d1e](https://github.com/Rawframe-Project/maul-anim/commit/7568d1e377a0185ef7216107d52b7853438e945f))
+
 ## [0.17.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.16.0...v0.17.0) (2027-01-01)
 
 ### Changed
