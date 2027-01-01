@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Graph updates in detail: a node reached twice takes its
-// time factor from its first parent; blend weights clamped, normalized
+// time factor from its parents by their weights; blend weights clamped, normalized
 // unless direct, capped when direct, zero when all are; additive weights
 // capped; mask shares from the bones' largest weights and the root
 // motion bone's; a select clamped to its inputs; time scales multiplied;
@@ -17,24 +17,51 @@
 
 #include "graph_fixture.h"
 
-// A walk read by a blend and by a time scale of 2 under the same blend:
-// its weights summed, its time factor the blend's (its first parent, the
-// later in node order), not the time scale's.
-static void TestFirstParent(void)
+// A walk read by a blend straight and under a time scale of 3, either one
+// first: its weights summed, its time factor theirs by their weights, a
+// parent without weight having none; and with two time scales alike the
+// factor as it is.
+static void TestParentsSpeeds(void)
 {
-    static const uint32_t kBlend[2] = {1, 2};
+    static const uint32_t kBlend[2][2] = {{1, 2}, {2, 1}};
     static const uint32_t kScale[1] = {2};
-    static const maniGraphScalar kWeights[2] = {LITERAL(1.0f), LITERAL(1.0f)};
-    maniGraphNodeSource nodes[3] = {
-        {maniGraphNodeBlend, 2, kBlend, .blend = {kWeights, 0}},
-        {maniGraphNodeTimeScale, 1, kScale, .timeScale = {LITERAL(2.0f)}},
-        ClipNode(0, 1.0f, maniGraphLoopClip)};
+    static const float kShares[5] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+    for (int order = 0; order < 2; ++order)
+    {
+        for (int k = 0; k < 5; ++k)
+        {
+            maniGraphScalar weights[2] = {LITERAL(kShares[k]), LITERAL(1.0f - kShares[k])};
+            if (order == 1)
+            {
+                weights[0].value = 1.0f - kShares[k];
+                weights[1].value = kShares[k];
+            }
+            maniGraphNodeSource nodes[3] = {
+                {maniGraphNodeBlend, 2, kBlend[order], .blend = {weights, 0}},
+                {maniGraphNodeTimeScale, 1, kScale, .timeScale = {LITERAL(3.0f)}},
+                ClipNode(0, 1.0f, maniGraphLoopClip)};
+            maniGraph g;
+            // The walk is node 0.
+            maniGraphInstance* instance =
+                Make((maniGraphSource){.nodes = nodes, .nodeCount = 3}, &g);
+            Update(instance, 0.125f);
+            double want = 0.125 * (1.0 + 2.0 * (double)kShares[k]);
+            CHECK(NearF(State(instance, &g, 0)->weight, 1.0) &&
+                      Near(State(instance, &g, 0)->time, want),
+                  "weights summed, the speed by the parents' weights");
+        }
+    }
+    static const uint32_t kTwo[2] = {1, 3};
+    static const maniGraphScalar kThirds[2] = {LITERAL(0.3f), LITERAL(0.7f)};
+    maniGraphNodeSource nodes[4] = {
+        {maniGraphNodeBlend, 2, kTwo, .blend = {kThirds, 0}},
+        {maniGraphNodeTimeScale, 1, kScale, .timeScale = {LITERAL(1.1f)}},
+        ClipNode(0, 1.0f, maniGraphLoopClip),
+        {maniGraphNodeTimeScale, 1, kScale, .timeScale = {LITERAL(1.1f)}}};
     maniGraph g;
-    // The walk 0, the time scale 1, the blend 2.
-    maniGraphInstance* instance = Make((maniGraphSource){.nodes = nodes, .nodeCount = 3}, &g);
+    maniGraphInstance* instance = Make((maniGraphSource){.nodes = nodes, .nodeCount = 4}, &g);
     Update(instance, 0.25f);
-    CHECK(NearF(State(instance, &g, 0)->weight, 1.0) && Near(State(instance, &g, 0)->time, 0.25),
-          "weights summed, the first parent's factor");
+    CHECK(State(instance, &g, 0)->factor == 1.1f, "one speed asked for twice kept to the bit");
 }
 
 // The node of one kind over the walk, a machine and a one-shot, which a
@@ -715,7 +742,7 @@ static void TestLowClamp(void)
 int main(void)
 {
     Open();
-    TestFirstParent();
+    TestParentsSpeeds();
     TestUnreached();
     TestBlendWeights();
     TestAdditiveCap();
