@@ -879,6 +879,7 @@ static const TestField kFieldsGraphNodeSource_spring[] = {
     TEST_FIELD(maniGraphNodeSource, spring.rotation),
     TEST_FIELD(maniGraphNodeSource, spring.reset),
     TEST_FIELD(maniGraphNodeSource, spring.force),
+    TEST_FIELD(maniGraphNodeSource, spring.air),
 };
 
 static const TestField kFieldsGraphNodeSource_subgraph[] = {
@@ -1024,6 +1025,7 @@ static const TestField kFieldsGraphSpringNodeSource[] = {
     TEST_FIELD(maniGraphSpringNodeSource, rotation),
     TEST_FIELD(maniGraphSpringNodeSource, reset),
     TEST_FIELD(maniGraphSpringNodeSource, force),
+    TEST_FIELD(maniGraphSpringNodeSource, air),
 };
 
 static const TestField kFieldsGraphSpringSetSource[] = {

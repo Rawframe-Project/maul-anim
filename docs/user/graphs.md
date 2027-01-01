@@ -44,7 +44,7 @@ A key the graph form marks as optional may be left out, and reads as the value b
 | `inertialize` | `trigger`: none; `method`: `"inertialization"`; `duration`: 0; for dead blending, `stopTime` 0.1, `glideTime` 0.3, `maxSpeed` 0 (no limit; [set it](#not-obvious)) |
 | `match` | `trigger`: none; `query`: empty; `period`: 0.1; `jumpThreshold`, `endExclusion`, `historyTime`, `continuingBias`, `transitionCost`, `historyCount`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
 | `learned` | `trigger`: none; `query`: empty; `period`: 0.1; `transitionCost`: 0; `requiredTags`, `excludedTags`: 0; `duration`: 0 |
-| `spring` | `position`, `rotation`, `reset`, `force`: none |
+| `spring` | `position`, `rotation`, `reset`, `force`, `air`: none |
 | `twoBone` | `pole`: none; `hinge`: [0, 0, 0]; `twist`: 0; `soften`, `weight`: 1 |
 | `aim` | `shares`: equal; `pole`: none; `offset`, `up`: [0, 0, 0]; `twist`, `cone`: 0; `weight`: 1 |
 | `ccd`, `fabrik` | `step` (`ccd`): 0; `pole` (`fabrik`), `rotation`: none; `tolerance`: 0; `rotationWeight`, `weight`: 1; `limits`: none; a cone limit's `twist`: [-π, π] |

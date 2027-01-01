@@ -569,7 +569,8 @@ static void Solvers(void)
     {
         CHECK(maniPose_WriteLocals(s_pose[3], 0, BONES, start) == mani_success, "restored");
         Host();
-        maniResult stepped = maniSpringState_Step(state, s_pose[3], NULL, &wind, 1.0f / 60.0f);
+        maniResult stepped =
+            maniSpringState_Step(state, s_pose[3], NULL, &wind, NULL, 1.0f / 60.0f);
         maniResult applied = maniSpringState_Apply(state, s_pose[3]);
         Back();
         RecordResult(stepped);

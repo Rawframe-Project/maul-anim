@@ -43,7 +43,7 @@ ceiling graph      O2 165000
 ceiling ik         O2 55000
 ceiling ikbatch    O2 46000
 ceiling bodyik     O2 28000
-ceiling springs    O2 31000
+ceiling springs    O2 32000
 ceiling ragdoll    O2 16000
 ceiling retarget   O2 13000
 ceiling mirror     O2 6000
@@ -57,7 +57,7 @@ ceiling graph      O3 197000
 ceiling ik         O3 59000
 ceiling ikbatch    O3 61000
 ceiling bodyik     O3 34000
-ceiling springs    O3 33000
+ceiling springs    O3 34000
 ceiling ragdoll    O3 17000
 ceiling retarget   O3 14000
 ceiling mirror     O3 7000

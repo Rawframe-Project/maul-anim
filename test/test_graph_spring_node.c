@@ -99,7 +99,7 @@ static void OpenSet(void)
 
 // Parameters: a placement's position and rotation, a reset trigger, a
 // seek's, a wind.
-static maniGraphParameterSource s_parameters[5];
+static maniGraphParameterSource s_parameters[6];
 static maniGraphNodeSource s_nodes[3];
 static const uint32_t kFirst[1] = {0};
 static const uint32_t kSecond[1] = {1};
@@ -112,6 +112,7 @@ static void Parameters(void)
     s_parameters[2] = Parameter("drop", maniGraphParameterTrigger, Int(0));
     s_parameters[3] = Parameter("jump", maniGraphParameterTrigger, Int(0));
     s_parameters[4] = Parameter("wind", maniGraphParameterVec3, Float(0.0f));
+    s_parameters[5] = Parameter("air", maniGraphParameterVec3, Float(0.0f));
 }
 
 // The walk, a spring node over it, a seek over the spring node.
@@ -125,7 +126,7 @@ static maniGraphSource SpringGraph(maniGraphSpringNodeSource spring)
                              .parameters = s_parameters,
                              .clips = kSlots,
                              .nodes = s_nodes,
-                             .parameterCount = 5,
+                             .parameterCount = 6,
                              .clipCount = 1,
                              .nodeCount = 3,
                              .output = 2,
@@ -133,7 +134,7 @@ static maniGraphSource SpringGraph(maniGraphSpringNodeSource spring)
                              .springSets = kSetSlot};
 }
 
-static const maniGraphSpringNodeSource kSpring = {0, 0, 1, 2, 4};
+static const maniGraphSpringNodeSource kSpring = {0, 0, 1, 2, 4, 5};
 
 static maniBuildResult Build(const maniGraphSource* source, Made* m, size_t* sizeOut)
 {
@@ -329,6 +330,16 @@ static maniVec3 Wind(Made* m, uint32_t i)
     return w;
 }
 
+// The air's velocity a frame, set and returned.
+static maniVec3 Air(Made* m, uint32_t i)
+{
+    maniVec3 w = {3.0f * cosf(0.1f * (float)i), 0.0f, 2.0f};
+    maniGraphValue v = {{w.x, w.y, w.z, 0.0f}};
+    CHECK(maniGraphInstance_SetParameter(m->live, 5, maniGraphParameterVec3, v) == mani_success,
+          "air");
+    return w;
+}
+
 static void Fire(Made* m, uint32_t trigger)
 {
     maniGraphValue on = {{0}};
@@ -364,6 +375,7 @@ static void TestSame(void)
         float delta = i % 3 == 0 ? 1.0f / 30.0f : 1.0f / 90.0f;
         maniTransform place = Place(&s_made[0], i);
         maniVec3 wind = Wind(&s_made[0], i);
+        maniVec3 air = Air(&s_made[0], i);
         if (i == 40)
         {
             Fire(&s_made[0], 2);
@@ -378,7 +390,7 @@ static void TestSame(void)
         CHECK(Evaluated(&s_made[0], delta, graphPose) && Evaluated(&s_made[1], delta, walk),
               "a frame");
         maniQuat raw = maniPose_GetLocal(walk, 1).rotation;
-        CHECK(maniSpringState_Step(state, walk, &place, &wind, delta) == mani_success &&
+        CHECK(maniSpringState_Step(state, walk, &place, &wind, &air, delta) == mani_success &&
                   maniSpringState_Apply(state, walk) == mani_success,
               "stepped");
         maniQuat turned = maniPose_GetLocal(walk, 1).rotation;
@@ -448,7 +460,7 @@ static void TestTimes(void)
         CHECK(Evaluated(&s_made[0], delta, graphPose) && Evaluated(&s_made[1], delta, blended),
               "a frame");
         float seconds = (float)updates * 0.5f * fabsf(delta);
-        CHECK(maniSpringState_Step(state, blended, &place, NULL, seconds) == mani_success &&
+        CHECK(maniSpringState_Step(state, blended, &place, NULL, NULL, seconds) == mani_success &&
                   maniSpringState_Apply(state, blended) == mani_success,
               "stepped");
         same = same && SameLocals(graphPose, blended);
@@ -497,7 +509,8 @@ static void TestRestoredTurn(void)
     {
         CHECK(Evaluated(&s_made[0], 1.0f / 60.0f, graphPose) &&
                   Evaluated(&s_made[1], 1.0f / 60.0f, walk) &&
-                  maniSpringState_Step(state, walk, &place, NULL, 1.0f / 60.0f) == mani_success &&
+                  maniSpringState_Step(state, walk, &place, NULL, NULL, 1.0f / 60.0f) ==
+                      mani_success &&
                   maniSpringState_Apply(state, walk) == mani_success,
               "a frame");
         same = same && SameLocals(graphPose, walk);
@@ -576,17 +589,19 @@ static void TestRefusals(void)
     s.springSet = 1;
     maniGraphSource source = SpringGraph(s);
     CHECK(RefusedFor(&source, maniBuildReasonNode, 1), "a slot past the sets");
-    const maniGraphSpringNodeSource wrong[4] = {{0, 2, 1, 2, MANI_NO_PARAMETER},
-                                                {0, 0, 0, 2, MANI_NO_PARAMETER},
-                                                {0, 0, 1, 1, MANI_NO_PARAMETER},
-                                                {0, 0, 1, 2, 1}};
-    for (int k = 0; k < 4; ++k)
+    const maniGraphSpringNodeSource wrong[5] = {{0, 2, 1, 2, MANI_NO_PARAMETER, MANI_NO_PARAMETER},
+                                                {0, 0, 0, 2, MANI_NO_PARAMETER, MANI_NO_PARAMETER},
+                                                {0, 0, 1, 1, MANI_NO_PARAMETER, MANI_NO_PARAMETER},
+                                                {0, 0, 1, 2, 1, MANI_NO_PARAMETER},
+                                                {0, 0, 1, 2, 4, 1}};
+    for (int k = 0; k < 5; ++k)
     {
         source = SpringGraph(wrong[k]);
         CHECK(RefusedFor(&source, maniBuildReasonNode, 1), "a parameter of another type");
     }
     source = SpringGraph((maniGraphSpringNodeSource){0, MANI_NO_PARAMETER, MANI_NO_PARAMETER,
-                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER});
+                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER,
+                                                     MANI_NO_PARAMETER});
     size_t size = 0;
     CHECK(Build(&source, &s_made[0], &size).result == mani_success, "no parameters");
     source = SpringGraph(kSpring);
@@ -661,15 +676,17 @@ static void TestOpen(void)
     uint64_t record = nodes + (uint64_t)SpringAt(&g) * MANI_GRAPH_NODE_SIZE;
     uint64_t words = data + 4 * (uint64_t)maniLoadU32(s_made[0].file + record + 12);
     uint32_t state = maniLoadU32(s_made[0].file + words + 4 * maniGraphSpringStateWords);
-    CHECK(state == 21 + 17 + 10, "the set's state words: a joint and a spring");
+    CHECK(state == 24 + 17 + 10, "the set's state words: a joint and a spring");
     CHECK(RefusedAt(size, words, 1, words) && RefusedAt(size, words + 4, 1, words + 4) &&
               RefusedAt(size, words + 8, 0, words + 8) &&
               RefusedAt(size, words + 12, 0, words + 12) &&
               RefusedAt(size, words + 16, 1, words + 16) &&
-              RefusedAt(size, words + 20, 17, words + 20) &&
+              RefusedAt(size, words + 20, 23, words + 20) &&
               RefusedAt(size, words + 20, MANI_GRAPH_SPRING_MAX_WORDS + 1, words + 20) &&
               RefusedAt(size, words + 24, 1, words + 24) &&
-              RefusedAt(size, words + 24, 5, words + 24),
+              RefusedAt(size, words + 24, 6, words + 24) &&
+              RefusedAt(size, words + 28, 1, words + 28) &&
+              RefusedAt(size, words + 28, 6, words + 28),
           "the words checked");
     CHECK(RefusedAt(size, record, 1u << 16 | maniGraphNodeSpring, record + 2), "differences");
     // The walk's clip node and slot made differences: the spring node's
@@ -818,7 +835,7 @@ static void TestJson(void)
     s_text[size] = 0;
     CHECK(strstr(s_text, "{\"kind\": \"spring\", \"inputs\": [0], \"springSet\": \"hair\", "
                          "\"position\": \"place\", \"rotation\": \"turn\", \"reset\": \"drop\", "
-                         "\"force\": \"wind\"}") != NULL,
+                         "\"force\": \"wind\", \"air\": \"air\"}") != NULL,
           "a spring node by its set's and parameters' names");
     maniGraphNamedAssets assets = {.skeleton = &s_skeleton,
                                    .clips = kSlots,
@@ -833,7 +850,8 @@ static void TestJson(void)
               read.identity == identity,
           "read back to the same graph");
     source = SpringGraph((maniGraphSpringNodeSource){0, MANI_NO_PARAMETER, MANI_NO_PARAMETER,
-                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER});
+                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER,
+                                                     MANI_NO_PARAMETER});
     CHECK(maniWriteGraphJson(builder, &source).result == mani_success &&
               maniBuilder_CopyBuilt(builder, s_text, sizeof s_text - 1, &size) == mani_success,
           "written");
@@ -843,7 +861,8 @@ static void TestJson(void)
           "no parameters left out");
     maniDestroyBuilder(builder);
     source = SpringGraph((maniGraphSpringNodeSource){1, MANI_NO_PARAMETER, MANI_NO_PARAMETER,
-                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER});
+                                                     MANI_NO_PARAMETER, MANI_NO_PARAMETER,
+                                                     MANI_NO_PARAMETER});
     CHECK(RefusedAlike(&source), "a spring set slot past the graph's sets");
 }
 
@@ -852,18 +871,18 @@ static void TestSubgraph(void)
     // The spring graph as a subgraph of a graph without set slots,
     // mapping its parameters to the outer's, in reverse.
     maniGraphSource inner = SpringGraph(kSpring);
-    static const uint32_t kMap[5] = {4, 3, 2, 1, 0};
-    maniGraphParameterSource outerParameters[5];
-    for (uint32_t k = 0; k < 5; ++k)
+    static const uint32_t kMap[6] = {5, 4, 3, 2, 1, 0};
+    maniGraphParameterSource outerParameters[6];
+    for (uint32_t k = 0; k < 6; ++k)
     {
-        outerParameters[k] = s_parameters[4 - k];
+        outerParameters[k] = s_parameters[5 - k];
     }
     maniGraphNodeSource node = {(maniGraphNodeKind)maniGraphNodeSubgraph, 0, NULL,
                                 .subgraph = {&inner, kMap}};
     maniGraphSource outer = {.skeleton = &s_skeleton,
                              .parameters = outerParameters,
                              .nodes = &node,
-                             .parameterCount = 5,
+                             .parameterCount = 6,
                              .nodeCount = 1};
     size_t size = 0;
     maniGraph g;
@@ -873,10 +892,11 @@ static void TestSubgraph(void)
               maniGraph_GetSpringSetIdentity(&g, 0) == maniSpringSet_GetIdentity(&s_set),
           "the subgraph's set slot carried");
     uint32_t data = maniLoadU32(g.nodes + (size_t)SpringAt(&g) * MANI_GRAPH_NODE_SIZE + 12);
-    CHECK(maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringPosition)) == 4 &&
-              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringRotation)) == 3 &&
-              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringReset)) == 2 &&
-              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringForce)) == 0,
+    CHECK(maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringPosition)) == 5 &&
+              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringRotation)) == 4 &&
+              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringReset)) == 3 &&
+              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringForce)) == 1 &&
+              maniLoadU32(g.data + 4 * (size_t)(data + maniGraphSpringAir)) == 0,
           "its parameters the outer's");
     // Two spring nodes over the slot: one slot, the blocks one after the
     // other.
@@ -902,7 +922,7 @@ static void TestSubgraph(void)
     // A slot past the outer's sets, where the subgraph lists one: refused
     // at the outer spring node's place, not driven by the subgraph's.
     inner = SpringGraph(kSpring);
-    static const uint32_t kSame[5] = {0, 1, 2, 3, 4};
+    static const uint32_t kSame[6] = {0, 1, 2, 3, 4, 5};
     static const uint32_t kInner[1] = {1};
     maniGraphNodeSource nodes[2] = {
         {maniGraphNodeSpring, 1, kInner, .spring = kSpring},
@@ -910,7 +930,7 @@ static void TestSubgraph(void)
     maniGraphSource own = {.skeleton = &s_skeleton,
                            .parameters = s_parameters,
                            .nodes = nodes,
-                           .parameterCount = 5,
+                           .parameterCount = 6,
                            .nodeCount = 2,
                            .springSets = inner.springSets,
                            .springSetCount = 1};
