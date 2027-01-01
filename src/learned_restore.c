@@ -63,7 +63,7 @@ typedef struct Progress
 
 // A checkpoint is state, read only by a release of the ABI version that
 // wrote it (MANI_ABI_VERSION): the whole version before 1.0, the major and
-// minor version from 1.0 on. The container holds the writer's version.
+// minor version from 1.0 on. It holds its writer's version at 16.
 MANI_NODISCARD static bool SameAbi(const uint8_t* b)
 {
     bool release =
