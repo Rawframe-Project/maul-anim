@@ -31,7 +31,7 @@ The character's own place in the scene (its position, facing and layer) stays wi
 
 ## Weighted deformation
 
-A sprite drawn as a mesh can bend with several bones, as a 3D mesh does ([Skinning and morph targets](skinning.md)). Build a skin from the bones the mesh follows, with each bone's inverse bind in the plane, and influences from the mesh's vertices. Each frame, `maniPose_ComputePalette` gives the palette. A renderer can take it to the GPU, or the skinning jobs can move the vertices on the CPU with z = 0. A palette of bones in the plane keeps every vertex in the plane.
+A sprite drawn as a mesh can bend with several bones, as a 3D mesh does ([Skinning and morph targets](skinning.md)). Build a skin from the bones the mesh follows, with each bone's inverse bind in the plane, and influences from the mesh's vertices. Each frame, `maniPose_ComputePaletteRows` writes the palette as a shader takes it, three rows of four floats a joint. Or `maniPose_ComputePalette` gives it to the skinning jobs, which move the vertices on the CPU with z = 0. A palette of bones in the plane keeps every vertex in the plane.
 
 ## Graphs, IK and mirroring
 
