@@ -239,6 +239,22 @@ static void TestFarRates(void)
     Still();
 }
 
+// A force that pushes a tail back into its head makes the swing grow in each
+// reference step. Over steps of 600 of them it still turns the tail about,
+// where the growth leaves binary64's range.
+static void TestTurnedAbout(void)
+{
+    Config c = {.center = MANI_NO_BONE, .rate = 0.1f};
+    Still();
+    MakeSet(&c);
+    maniSpringState* state = NewState(0);
+    s_forced = true;
+    s_force = (maniVec3){-100.0f, 0.0f, 0.0f};
+    CHECK(Frame(state, 10.0f, NULL), "a step");
+    CHECK(Position(s_b[1]).x < Position(s_b[0]).x - 0.49f, "turned about in one step");
+    Still();
+}
+
 // A state saved on its way goes on as it was, and a changed word of what it
 // keeps for the other rate is refused.
 static void TestSaved(void)
@@ -284,6 +300,7 @@ int main(void)
     TestWide();
     TestPictures();
     TestFarRates();
+    TestTurnedAbout();
     TestSaved();
     maniDestroyBuilder(s_builder);
     return s_failures == 0 ? 0 : 1;
