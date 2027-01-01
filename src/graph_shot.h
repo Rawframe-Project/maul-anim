@@ -3,8 +3,8 @@
 //
 // One-shots: a one-shot's data words read and checked on
 // open, its block in an instance (phase, fade clock, fade-start weight,
-// weight, its leading clip's clip seconds left) reset and checked when a
-// saved state restores it.
+// weight, its leading clip's clip seconds left, which clip that is) reset
+// and checked when a saved state restores it.
 
 #ifndef MAUL_ANIM_SRC_GRAPH_SHOT_H
 #define MAUL_ANIM_SRC_GRAPH_SHOT_H
@@ -50,6 +50,7 @@ enum
     maniGraphShotStart = 2,
     maniGraphShotWeight = 3,
     maniGraphShotRemaining = 4,
+    maniGraphShotLeading = 6,
 };
 
 enum
@@ -63,9 +64,9 @@ enum
 // Idle at weight 0, nothing left to play.
 void maniGraphResetShot(uint32_t* block);
 
-// The first wrong word of a saved block (little-endian words at bytes),
-// or UINT32_MAX.
-uint32_t maniGraphSavedShotValid(const uint8_t* bytes);
+// The first wrong word of a one-shot's saved block (little-endian words at
+// bytes), or UINT32_MAX.
+uint32_t maniGraphSavedShotValid(const maniGraphShot* s, const uint8_t* bytes);
 
 // The data words the one-shot at data word data takes, or UINT32_MAX when
 // they do not fit in available words.

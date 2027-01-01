@@ -19,8 +19,9 @@ void maniGraphDeadCapture(uint32_t* block, const maniGraphInertia* node, float* 
                           float dt);
 
 // The input in locals blended from the capture's extrapolation at t of
-// duration seconds (0 < t < duration).
-void maniGraphDeadApply(const uint32_t* block, const maniGraphInertia* node, float* locals, float t,
+// duration seconds (0 < t < duration), each rotation by the side it was
+// blended by before, which the block keeps.
+void maniGraphDeadApply(uint32_t* block, const maniGraphInertia* node, float* locals, float t,
                         float duration);
 
 #endif // MAUL_ANIM_SRC_GRAPH_DEAD_BLEND_H

@@ -374,14 +374,13 @@ static void TestSaved(void)
               memcmp(s_saved[0], s_saved[1], size) == 0 && NearF(Weight(other, &g, 2), 0.75),
           "the same after");
     // The block follows the 4 parameters' and 3 nodes' 16 bytes each:
-    // phase, elapsed, start, weight (in a fade), remaining (high word).
+    // phase, elapsed, start, weight (in a fade), remaining (high word), the
+    // leading clip of the one beneath.
     size_t block = MANI_GRAPH_STATE_HEADER_SIZE + 7 * MANI_GRAPH_VALUE_SIZE;
-    const uint32_t kBad[5][3] = {{0, 4, 0},
-                                 {1, 0xFF800000u, 1},
-                                 {2, 0x40000000u, 2},
-                                 {3, 0x3F800001u, 3},
-                                 {5, 0xBFF00000u, 4}};
-    for (int k = 0; k < 5; ++k)
+    const uint32_t kBad[7][3] = {{0, 4, 0},           {1, 0xFF800000u, 1}, {2, 0x40000000u, 2},
+                                 {3, 0x3F800001u, 3}, {5, 0xBFF00000u, 4}, {6, 2, 6},
+                                 {6, 0xFFFFFFFEu, 6}};
+    for (int k = 0; k < 7; ++k)
     {
         memcpy(s_saved[1], s_saved[0], size);
         maniStoreU32(s_saved[1] + block + 4 * kBad[k][0], kBad[k][1]);

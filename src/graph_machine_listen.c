@@ -255,12 +255,21 @@ static void Keep(const Listen* l, uint32_t p)
     Hear(l, &m, block, k);
 }
 
-// A one-shot's block: the clip seconds its leading clip has left toward
-// the end it moves to (+inf for none or repeating).
+// What clip node p has left toward the end it moves to: none if it repeats.
+static double LeftIn(const Listen* l, uint32_t p, bool back)
+{
+    maniClip c = ClipOf(l, p);
+    double time = Node(l, p)->time;
+    double left = back ? time : (double)c.duration - time;
+    return Repeats(&c) ? HUGE_VAL : (left > 0.0 ? left : 0.0);
+}
+
+// A one-shot's block: its leading clip, the way that one moves, and the
+// clip seconds it has left (+inf for none).
 static void KeepShot(const Listen* l, uint32_t p, uint32_t* block)
 {
     maniGraphShot shot = {l->graph, maniLoadU32(Record(l, p) + 12), 0};
-    uint32_t leading = MANI_GRAPH_NO_NODE;
+    uint32_t leading = MANI_GRAPH_NONE;
     float most = 0.0f;
     for (uint32_t i = 0; i < ListCount(l, maniGraphShotWord(&shot, maniGraphShotClips)); ++i)
     {
@@ -270,20 +279,22 @@ static void KeepShot(const Listen* l, uint32_t p, uint32_t* block)
             continue;
         }
         float weight = Node(l, clip)->weight;
-        if (leading == MANI_GRAPH_NO_NODE || weight > most)
+        if (leading == MANI_GRAPH_NONE || weight > most)
         {
-            leading = clip;
+            leading = i;
             most = weight;
         }
     }
     double left = HUGE_VAL;
-    if (leading != MANI_GRAPH_NO_NODE)
+    if (leading != MANI_GRAPH_NONE)
     {
-        const maniGraphNodeState* s = Node(l, leading);
-        maniClip c = ClipOf(l, leading);
-        left = Repeats(&c) ? HUGE_VAL : (s->step < 0.0 ? s->time : (double)c.duration - s->time);
+        uint32_t clip = maniGraphShotClip(&shot, leading);
+        bool back = Node(l, clip)->step < 0.0;
+        left = LeftIn(l, clip, back);
+        leading = 2 * leading + (back ? 1u : 0u);
     }
-    maniGraphSetBlockDouble(block, maniGraphShotRemaining, left > 0.0 ? left : 0.0);
+    maniGraphSetBlockDouble(block, maniGraphShotRemaining, left);
+    block[maniGraphShotLeading] = leading;
 }
 
 void maniGraphListen(maniGraphInstance* instance)
@@ -309,61 +320,23 @@ void maniGraphListen(maniGraphInstance* instance)
     }
 }
 
-MANI_NODISCARD static bool SameClip(const Listen* now, const Listen* then, uint32_t p)
-{
-    maniClip before = ClipOf(then, p);
-    maniClip after = ClipOf(now, p);
-    return maniClip_GetIdentity(&before) == maniClip_GetIdentity(&after);
-}
-
-// What is left in clip node p of now, if a one-shot's record of what it had
-// left in then is of this node: its playhead was as far from the end the
-// record names. Below 0 for the record of another.
-static double LeftIn(const Listen* now, const Listen* then, uint32_t p, double had)
-{
-    maniClip before = ClipOf(then, p);
-    maniClip after = ClipOf(now, p);
-    double was = Node(then, p)->time;
-    double is = Node(now, p)->time;
-    bool toEnd = (double)before.duration - was == had;
-    bool toStart = was == had;
-    if (!toEnd && !toStart)
-    {
-        return -1.0;
-    }
-    if (SameClip(now, then, p))
-    {
-        return had;
-    }
-    double ahead = toEnd ? (double)after.duration - is : 0.0;
-    double behind = toStart ? is : 0.0;
-    return Repeats(&after) ? HUGE_VAL : (ahead > behind ? ahead : behind);
-}
-
-// What a one-shot has left in the clips of now, from the record of what it
-// had left in those of then, the only clue a restored instance has. Of
-// several nodes it may be of, the longest is taken, and with none no end: a
-// fade out begun too early does not come back, while the next update records
-// what is left before a late one shows.
+// What a one-shot has left in the clips of now, where its leading clip is
+// another than in then.
 static void CarryShot(const Listen* now, const Listen* then, uint32_t p, uint32_t* block)
 {
     maniGraphShot shot = {then->graph, maniLoadU32(Record(then, p) + 12), 0};
-    double had = maniGraphBlockDouble(block, maniGraphShotRemaining);
-    double left = -1.0;
-    bool changed = false;
-    for (uint32_t i = 0; i < ListCount(then, maniGraphShotWord(&shot, maniGraphShotClips)); ++i)
+    uint32_t leading = block[maniGraphShotLeading];
+    uint32_t clip =
+        leading != MANI_GRAPH_NONE ? maniGraphShotClip(&shot, leading / 2) : MANI_GRAPH_NONE;
+    if (!IsClip(then, clip))
     {
-        uint32_t clip = maniGraphShotClip(&shot, i);
-        if (IsClip(then, clip))
-        {
-            double next = LeftIn(now, then, clip, had);
-            left = next > left ? next : left;
-            changed = changed || !SameClip(now, then, clip);
-        }
+        return;
     }
-    if (changed)
+    maniClip before = ClipOf(then, clip);
+    maniClip after = ClipOf(now, clip);
+    if (maniClip_GetIdentity(&before) != maniClip_GetIdentity(&after))
     {
-        maniGraphSetBlockDouble(block, maniGraphShotRemaining, left >= 0.0 ? left : HUGE_VAL);
+        maniGraphSetBlockDouble(block, maniGraphShotRemaining, LeftIn(now, clip, leading % 2 != 0));
     }
 }
 

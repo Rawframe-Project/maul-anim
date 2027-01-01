@@ -172,8 +172,10 @@ enum
 // A one-shot's block: its phase (idle, fading in, playing, fading out),
 // the fade's elapsed seconds, the weight when the fade began and its
 // weight (binary32), then the clip seconds its leading clip had left
-// after the update before (binary64, +inf for none or repeating).
-#define MANI_GRAPH_SHOT_BLOCK_WORDS 6u
+// after the update before (binary64, +inf for none or repeating), and which
+// clip that was: twice its place in the shot's list, one more when it
+// played back, or MANI_GRAPH_NONE.
+#define MANI_GRAPH_SHOT_BLOCK_WORDS 7u
 
 // An inertialize node's data words: its trigger (MANI_NO_PARAMETER for
 // none), its method, its request's duration as a scalar, dead blending's

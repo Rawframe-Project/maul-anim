@@ -332,28 +332,23 @@ static void ShareInertia(const Update* u, const uint8_t* record, const maniGraph
         return;
     }
     Share share = Pass(s, 1.0f, 1.0f);
-    if (block == NULL)
+    bool asked = block != NULL && maniGraphTakeTrigger(u->graph, u->instance->cells, Word(u, d));
+    if (block != NULL)
     {
-        Give(u, InputOf(u, record, 0), share);
-        return;
+        share.inertia = weighed ? p : MANI_GRAPH_NO_NODE;
     }
-    bool asked = maniGraphTakeTrigger(u->graph, u->instance->cells, Word(u, d));
-    if (!weighed)
+    if (block != NULL && weighed)
     {
-        share.inertia = MANI_GRAPH_NO_NODE;
-        Give(u, InputOf(u, record, 0), share);
-        return;
+        float step = maniGraphSeconds(fabs(u->delta * (double)s->factor));
+        block[maniGraphInertiaSerial] += 1u;
+        maniGraphInertiaSet(block, maniGraphInertiaStep, step);
+        double elapsed = (double)maniGraphInertiaGet(block, maniGraphInertiaElapsed) + (double)step;
+        maniGraphInertiaSet(block, maniGraphInertiaElapsed, maniGraphSeconds(elapsed));
+        if (asked)
+        {
+            maniGraphRequest(u, p, Scalar(u, d + maniGraphInertiaDurationScalar));
+        }
     }
-    float step = maniGraphSeconds(fabs(u->delta * (double)s->factor));
-    block[maniGraphInertiaSerial] += 1u;
-    maniGraphInertiaSet(block, maniGraphInertiaStep, step);
-    double elapsed = (double)maniGraphInertiaGet(block, maniGraphInertiaElapsed) + (double)step;
-    maniGraphInertiaSet(block, maniGraphInertiaElapsed, maniGraphSeconds(elapsed));
-    if (asked)
-    {
-        maniGraphRequest(u, p, Scalar(u, d + maniGraphInertiaDurationScalar));
-    }
-    share.inertia = p;
     Give(u, InputOf(u, record, 0), share);
 }
 

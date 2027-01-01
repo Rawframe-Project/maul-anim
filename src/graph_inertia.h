@@ -63,12 +63,13 @@ enum
 // direction or axis, the offset's magnitude or angle, its speed and its
 // duration (18 words). Dead blending's: the last output (10), its speeds
 // per axis (translation, the rotation's scaled axis-angle, the scale's
-// logarithm: 9) and the seconds they last (9).
+// logarithm: 9), the seconds they last (9) and the input's rotation as last
+// blended to, whose sign says by which side (4).
 #define MANI_GRAPH_INERTIA_HEADER 10u
 #define MANI_GRAPH_INERTIA_HISTORY(bones)                                                          \
     (((bones) + MANI_POSE_GROUP_BONES - 1u) / MANI_POSE_GROUP_BONES * MANI_POSE_GROUP_BONES *      \
      MANI_POSE_COMPONENTS)
-#define MANI_GRAPH_INERTIA_CAPTURE_WORDS(method) ((method) != 0 ? 28u : 18u)
+#define MANI_GRAPH_INERTIA_CAPTURE_WORDS(method) ((method) != 0 ? 32u : 18u)
 #define MANI_GRAPH_INERTIA_BLOCK(bones, method)                                                    \
     (MANI_GRAPH_INERTIA_HEADER + 2u * MANI_GRAPH_INERTIA_HISTORY(bones) +                          \
      MANI_GRAPH_INERTIA_CAPTURE_WORDS(method) * (bones))
