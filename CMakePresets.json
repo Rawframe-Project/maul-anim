@@ -54,7 +54,12 @@
       "name": "linux-clang-20-asan",
       "displayName": "Clang 20, AddressSanitizer and UBSan, assertions on",
       "inherits": ["linux", "clang"],
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MAUL_ANIM_SANITIZE": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-O1 -g",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g",
+        "MAUL_ANIM_SANITIZE": "ON"
+      }
     },
     {
       "name": "linux-clang-20-tsan",
@@ -168,12 +173,7 @@
     { "name": "linux-gcc-14", "inherits": "base", "configurePreset": "linux-gcc-14" },
     { "name": "linux-arm64-gcc-14", "inherits": "base", "configurePreset": "linux-arm64-gcc-14" },
     { "name": "linux-clang-20", "inherits": "base", "configurePreset": "linux-clang-20" },
-    {
-      "name": "linux-clang-20-asan",
-      "inherits": "base",
-      "configurePreset": "linux-clang-20-asan",
-      "filter": { "exclude": { "label": "dense" } }
-    },
+    { "name": "linux-clang-20-asan", "inherits": "base", "configurePreset": "linux-clang-20-asan" },
     { "name": "linux-clang-20-tsan", "inherits": "base", "configurePreset": "linux-clang-20-tsan" },
     { "name": "linux-shared", "inherits": "base", "configurePreset": "linux-shared" },
     { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" },

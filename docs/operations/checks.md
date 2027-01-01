@@ -51,12 +51,14 @@ CodeQL must never build through ccache: a cache hit skips the compiler, so CodeQ
 Each suite in `test/` is one executable, registered with CTest under its name and labeled with it; `guide_import_memory_limit` runs `test_guide_import` under the address space limit, `graph_large_steps` runs `test_graph large-steps` (the largest deltas under a marker group of the largest time factor) alone under a 10-second timeout, `match_search_changed_entry` runs `test_match_search changed-entry` (searches of a database whose changed bytes name 2^32 - 1 frames) the same way, and `package` installs the build and builds `test/consumer` against it, by its CMake package and by pkg-config. The fixture suites read `test/data/`. The white-box suites include `src/` and are not built in shared builds. No test reports itself skipped; a test preset that finds no test fails, and so does a CI cell where a test is skipped or not run. `tools/check_test_hygiene.py` rejects sleeps, wall-clock reads, retry loops and skips in the test sources (a name of more than one part that the library's headers declare may say retry, since tests call it; a bare `retries` still counts) and skip properties in the CMake files; a use that must stay carries `// hygiene: <reason>`, in a comment and with a reason of at least three words, on its line or the one before. It also rejects a test registered without a label, in every preset `tools/check.sh` configures; `--self-test` runs it over the fixtures in `tools/test_hygiene/`. `test_guide.c` and `test_guide_import.c` run the C snippets of `docs/user/` as written; `tools/check_guide.py` fails when a snippet and its copy differ.
 
 
-A suite's full random sweeps carry the label `dense` as well as their suite's. Every cell runs them except `linux-clang-20-asan`, the pull request's slowest, whose test preset leaves them out; it and `tools/check.sh changed` run each suite with its shorter sweeps:
+A suite's full random sweeps carry the label `dense` as well as their suite's. Every cell runs both; `ctest -LE dense` leaves the full sweeps out:
 
 - `exact_dense` takes 250 random triangulations, 50 of each point kind, against the suite's 50.
 - `clip_compress_dense` holds 24 random hierarchies within their precision, against the suite's 9, one for each precision and shell distance.
 
 Both check properties that depend on the values drawn (the predicates' rare error bands, a hierarchy's error against its precision), so the shorter sweeps are not judged by coverage alone.
+
+`linux-clang-20-asan` builds with `-O1`, at which its suites take a quarter of their time at `-O0`. AddressSanitizer can miss a read there whose value nobody uses, since the compiler removes the read. `linux-clang-20-tsan` and the fuzz targets, which have AddressSanitizer as well, build with `-O0`.
 
 ## Fuzzing
 
