@@ -13,6 +13,7 @@
 #include "maul-anim/build.h"
 #include "maul-anim/clip.h"
 #include "maul-anim/import.h"
+#include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 
 #include <math.h>
@@ -547,6 +548,107 @@ static void TestLongClip(void)
     maniDestroyBuilder(builder);
 }
 
+// A chain of nodes above a bone that holds still, folded into it: each of
+// the first stands one along y, each of the others moves one along z and
+// back in `end` seconds. Gives where the clip has the root halfway.
+static maniImportResult BuildChain(int chain, int first, float end, maniVec3* halfway)
+{
+    const float floats[12] = {0.0f, 0.5f * end, end, 0, 0, 0, 0, 0, 1.0f, 0, 0, 0};
+    char digits[80];
+    Base64((const uint8_t*)floats, sizeof floats, digits);
+    int start = snprintf(s_json, sizeof s_json,
+                         "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":48,"
+                         "\"uri\":\"data:application/octet-stream;base64,%s\"}],\"bufferViews\":["
+                         "{\"buffer\":0,\"byteLength\":48}],",
+                         digits);
+    CHECK(start > 0, "the document's start");
+    size_t length = strlen(s_json);
+    Append(&length,
+           "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":"
+           "\"SCALAR\"},{\"bufferView\":0,\"byteOffset\":",
+           12, ",\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],");
+    Append(&length, "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":", 1,
+           "}],\"channels\":[");
+    for (int n = first; n < chain; ++n)
+    {
+        Append(&length,
+               n > first ? ",{\"sampler\":0,\"target\":{\"node\":"
+                         : "{\"sampler\":0,\"target\":{\"node\":",
+               n, ",\"path\":\"translation\"}}");
+    }
+    for (int n = 1; n <= chain; ++n)
+    {
+        Append(&length,
+               n > 1 ? "{\"translation\":[0,1,0],\"children\":["
+                     : "]}],\"nodes\":[{\"translation\":[0,1,0],\"children\":[",
+               n, "]},");
+    }
+    Append(&length, "{}],\"skins\":[{\"joints\":[", chain, "]}]}");
+    maniBuilderDef def = maniDefaultBuilderDef();
+    maniBuilder* builder = NULL;
+    maniGltf* gltf = NULL;
+    maniSkeleton skeleton;
+    size_t size = 0;
+    maniGltfOptions options = maniDefaultGltfOptions();
+    options.foldPlacement = 1;
+    maniImportClipOptions clipOptions = maniDefaultImportClipOptions();
+    CHECK(maniCreateBuilder(&def, &builder) == mani_success &&
+              maniOpenGltf(builder, s_json, strlen(s_json), &gltf).result == mani_success &&
+              maniBuildGltfSkeleton(builder, gltf, 0, &options).result == mani_success &&
+              maniBuilder_CopyBuilt(builder, s_skeletonFile, sizeof s_skeletonFile, &size) ==
+                  mani_success &&
+              maniOpenSkeleton(s_skeletonFile, size, &skeleton).result == mani_success,
+          "the bone below the chain");
+    maniImportResult r =
+        maniBuildGltfClip(builder, gltf, 0, &skeleton, &options, &clipOptions, NULL);
+    if (r.result == mani_success && end <= 2.0f)
+    {
+        static _Alignas(MANI_POSE_ALIGNMENT) uint8_t memory[4096];
+        maniClip clip;
+        maniPose* pose = NULL;
+        maniTransform root = {0};
+        CHECK(maniBuilder_CopyBuilt(builder, s_clipFile, sizeof s_clipFile, &size) ==
+                      mani_success &&
+                  maniOpenClip(s_clipFile, size, &clip).result == mani_success &&
+                  maniInitPose(&skeleton, memory, sizeof memory, &pose) == mani_success &&
+                  maniClip_Sample(&clip, &skeleton, 0.5f * end, pose) == mani_success &&
+                  maniPose_ReadLocals(pose, 0, 1, &root) == mani_success,
+              "the clip halfway");
+        *halfway = root.translation;
+    }
+    maniCloseGltf(gltf);
+    maniDestroyBuilder(builder);
+    return r;
+}
+
+// The way to the root is read once and not at every sample, and a chain
+// that moves for too long is refused before it is followed, which would take
+// minutes.
+static void TestChain(void)
+{
+    enum
+    {
+        kChain = 1000
+    };
+    static const int kFirst[3] = {0, 400, kChain - 1};
+    for (int c = 0; c < 3; ++c)
+    {
+        maniVec3 root = {0.0f, 0.0f, 0.0f};
+        maniImportResult r = BuildChain(kChain, kFirst[c], 2.0f, &root);
+        CHECK(r.result == mani_success && root.x == 0.0f && root.y == (float)kFirst[c] &&
+                  root.z == (float)(kChain - kFirst[c]),
+              "the chain in the root, halfway");
+        // One that moves alone may, and would fill the memory with its clip.
+        if (c < 2)
+        {
+            r = BuildChain(kChain, kFirst[c], 100000.0f, &root);
+            CHECK(r.result == mani_errorFormat && r.reason == maniImportReasonBuild &&
+                      r.item == maniBuildReasonTiming,
+                  "refused for its length");
+        }
+    }
+}
+
 int main(void)
 {
     TestRates();
@@ -554,5 +656,6 @@ int main(void)
     TestNoRate();
     TestOneKey();
     TestLongClip();
+    TestChain();
     return s_failures == 0 ? 0 : 1;
 }

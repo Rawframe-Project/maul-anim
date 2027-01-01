@@ -417,9 +417,11 @@ extern "C"
     /// name), morph weights of its bones and of meshes it skins, and
     /// `KHR_animation_pointer` channels to anything but nodes, each as
     /// float tracks; the basis change applied and, with placement folded,
-    /// the nodes above the root composed in. The duration is the
-    /// animation's latest key over every channel. The clip's root motion,
-    /// if any, is taken out as maniBuildClip takes it.
+    /// the nodes above the root composed in. Those nodes, from the outermost
+    /// that moves to the root's own, times the samples may be 16,777,216; a
+    /// longer clip is refused (Build, `maniBuildReasonTiming`). The duration
+    /// is the animation's latest key over every channel. The clip's root
+    /// motion, if any, is taken out as maniBuildClip takes it.
     ///
     /// glTF names no frame rate, but its keys show one. With a sample rate
     /// of 0 the clip takes the first of these that every key of the
@@ -432,8 +434,9 @@ extern "C"
     /// Where the keys lie on no rate, the clip takes the first of 30, 60,
     /// 120 and 240 at which no bone strays by more than 1 mm as the report
     /// measures it, or 240. The rate is raised only as long as the samples
-    /// times the bones with keys stay within 4,194,304, so a small file that
-    /// names a long clip does not buy hours of work.
+    /// times the bones with keys, and the nodes folded into the root, stay
+    /// within 4,194,304, so a small file that names a long clip does not buy
+    /// hours of work.
     ///
     /// @param builder     The builder.
     /// @param gltf        The document, its buffers supplied.
