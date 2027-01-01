@@ -1485,6 +1485,7 @@ static const TestField kFieldsSpringJointSource[] = {
     TEST_FIELD(maniSpringJointSource, limitRotation.y),
     TEST_FIELD(maniSpringJointSource, limitRotation.z),
     TEST_FIELD(maniSpringJointSource, limitRotation.w),
+    TEST_FIELD(maniSpringJointSource, dragGrowth),
 };
 
 static const TestField kFieldsSpringSetSource[] = {

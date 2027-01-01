@@ -145,6 +145,7 @@ static bool MakeSet(maniBuilder* builder)
                                             .gravityPower = 1.0f,
                                             .gravityDirection = {0.0f, -1.0f, 0.0f},
                                             .drag = 0.3f,
+                                            .dragGrowth = 0.05f,
                                             .limitRotation = {0.0f, 0.0f, 0.0f, 1.0f}};
     }
     maniSpringSource spring = {"s", 1, 2, joints, NULL, 0, MANI_NO_BONE};

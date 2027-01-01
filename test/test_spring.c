@@ -218,7 +218,8 @@ static void TestBuild(void)
           "a plane's normal, an inside sphere");
 }
 
-// The step's drag and forcing as docs/internals/physics-seam.md gives them, in binary64.
+// The step's drag and forcing (and, from that, the drag's growth) as docs/internals/physics-seam.md
+// gives them, in binary64.
 static void Expected(double drag, double h, double f0, double* dh, double* forcing)
 {
     *dh = drag >= 1.0 ? 1.0 : 1.0 - pow(1.0 - drag, h * f0);
@@ -238,6 +239,8 @@ static void TestConversion(void)
         maniSpringSetSource source = Source();
         source.referenceRate = rates[r][0];
         source.stepRate = rates[r][1];
+        s_tailJoints[0].dragGrowth = 0.05f;
+        s_tailJoints[1].dragGrowth = 0.25f;
         maniSpringSet set;
         CHECK(Build(&source).result == mani_success &&
                   maniOpenSpringSet(s_file, s_size, &set).result == mani_success,
@@ -254,8 +257,10 @@ static void TestConversion(void)
             CHECK(Near(LoadFloat(j + maniSpringJointDrag), dh) &&
                       Near(LoadFloat(j + maniSpringJointStiffness), forcing) &&
                       Near(LoadFloat(j + maniSpringJointGravity + 4), -0.5 * forcing) &&
-                      Near(LoadFloat(j + maniSpringJointForcing), forcing),
-                  "the drag, stiffness, gravity and forcing factor a step");
+                      Near(LoadFloat(j + maniSpringJointForcing), forcing) &&
+                      Near(LoadFloat(j + maniSpringJointGrowth),
+                           (double)(k == 0 ? 0.05f : 0.25f) * forcing / (h * h)),
+                  "the drag, its growth, stiffness, gravity and forcing factor a step");
         }
     }
     maniSpringSetSource source = Source();
@@ -455,9 +460,10 @@ static void TestSpringRefusals(void)
 static void TestJointRefusals(void)
 {
     maniSpringJointSource* j = &s_hairJoints[1];
-    float* fields[4] = {&j->hitRadius, &j->stiffness, &j->gravityPower, &j->drag};
-    const float values[4] = {-0.1f, -1.0f, -0.5f, 1.5f};
-    for (int k = 0; k < 4; ++k)
+    float* fields[6] = {&j->hitRadius, &j->stiffness,  &j->gravityPower,
+                        &j->drag,      &j->dragGrowth, &j->dragGrowth};
+    const float values[6] = {-0.1f, -1.0f, -0.5f, 1.5f, -0.1f, INFINITY};
+    for (int k = 0; k < 6; ++k)
     {
         maniSpringSetSource s = Source();
         *fields[k] = values[k];
@@ -599,7 +605,7 @@ static void TestOpen(void)
         {s + 24, 10, s + 24},
         {s + MANI_SPRING_SPRING_SIZE + 4, 1, h + 20},
         {j, 9, j},
-        {j + 64, 0, j + 64},
+        {j + 68, 0, j + 68},
         {j + 4, s_hair[0], j + 4},
         {j + 8, 4, j + 8},
         {j + 12, Bits(-1.0f), j + 12},
@@ -609,11 +615,13 @@ static void TestOpen(void)
         {j + 20, Bits(1.5f), j + 20},
         {j + 24, Bits(-1.0f), j + 24},
         {j + 40, Bits(4.0f), j + 40},
-        {j + 3 * 64 + 40, Bits(0.1f), j + 3 * 64 + 40},
+        {j + 3 * 68 + 40, Bits(0.1f), j + 3 * 68 + 40},
         {j + 44, Bits(0.1f), j + 44},
-        {j + 2 * 64 + 44, Bits(2.0f), j + 2 * 64 + 44},
+        {j + 2 * 68 + 44, Bits(2.0f), j + 2 * 68 + 44},
         {j + 48, 0, j + 48},
-        {j + 3 * 64 + 48, Bits(1.0f), j + 3 * 64 + 48},
+        {j + 64, Bits(-1.0f), j + 64},
+        {j + 64, Bits(NAN), j + 64},
+        {j + 3 * 68 + 48, Bits(1.0f), j + 3 * 68 + 48},
         {l + 4, 4, l + 4},
         {n, 0xFFu, n},
     };

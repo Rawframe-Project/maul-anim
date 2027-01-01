@@ -14,7 +14,9 @@
 //          share, all three times the head's scale, + drag * the way
 //          the air goes in the step,
 //
-// then the bone's length, the limit, and for each collider a push and
+// (where drag grows with the speed, what this adds to now and the air's
+// way is divided by 1 + growth * the tail's way against the air,
+// physics-seam.md), then the bone's length, the limit, and for each collider a push and
 // the length and limit again. The joints below a turned joint turn with
 // it: a rigid motion, carried down the chain, maps the pose's model
 // space to the turned one. Tails keep in the simulation's space: the
@@ -28,8 +30,8 @@
 // Theirs: a step's inertia, stiffness and gravity, the length kept, and
 // the push out of each collider with the length kept again.
 // Ours: steps at a fixed rate with inputs between two calls, the
-// character's placement, the external force and the air's velocity, the
-// limits' order, and the state in one block.
+// character's placement, the external force, the air's velocity and the
+// drag that grows, the limits' order, and the state in one block.
 // Their license is in LICENSES/MIT-univrm.txt.
 
 #include "bytes.h"
@@ -259,6 +261,7 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
     maniVec3 gravity = maniQuatRotate(maniQuatConjugate(s->place.rotation), world);
     float drag = maniSpringFileFloat(e + maniSpringJointDrag);
     float stiffness = maniSpringFileFloat(e + maniSpringJointStiffness);
+    float growth = maniSpringFileFloat(e + maniSpringJointGrowth);
     maniVec3 next = maniVec3Add(now, maniVec3Scale(maniVec3Sub(now, before), 1.0f - drag));
     if (s->blows)
     {
@@ -266,6 +269,15 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
     }
     next = maniVec3Add(next, maniVec3Scale(pull, stiffness * h.scale));
     next = maniVec3Add(next, maniVec3Scale(gravity, h.scale));
+    if (growth > 0.0f)
+    {
+        // The forces are divided as the speed is, so that a steady tail
+        // hangs alike at any step rate, and no speed overshoots.
+        maniVec3 adrift = maniVec3Add(now, s->air);
+        float way = maniVec3Length(maniVec3Sub(maniVec3Sub(now, before), s->air));
+        next = maniVec3Add(adrift,
+                           maniVec3Scale(maniVec3Sub(next, adrift), 1.0f / (1.0f + growth * way)));
+    }
     next = maniSpringKeep(&reach, next);
     float radius = maniSpringFileFloat(e + maniSpringJointHitRadius) * h.scale;
     uint32_t first = 0;
