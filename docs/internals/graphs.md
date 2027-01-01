@@ -51,7 +51,7 @@ The **evaluation** ([`src/graph_evaluate.c`](../../src/graph_evaluate.c)) visits
 
 The caller's pose stands for the output node's slot, so the result is not copied. Its model matrices stay as the caller last composed them, for the last frame's in motion vectors, say: nodes write locals only, and a spring node, which composes its pose, works in the scratch and copies the locals. A subset has all its slots in the scratch, as it writes only some of that pose's bones.
 
-A frame of two clips and a blend takes 11% more instructions than sampling and blending them by hand ([size-and-performance.md](size-and-performance.md#graph-overhead), `graph.frame` against `graph.byhand`, [#370](https://github.com/Rawframe-Project/maul-anim/issues/370)), the difference being the update's weights, events and root motion. The clip nodes' step lives in its own unit, and its calls from the update add 0.21% to a frame.
+A frame of two clips and a blend takes about 2,000 instructions more than sampling and blending them by hand ([size-and-performance.md](size-and-performance.md#graph-overhead), `graph.frame` against `graph.byhand`), the difference being the update's weights, events and root motion. The clip nodes' step lives in its own unit, and its calls from the update add 0.21% to a frame.
 
 ## Events that last
 
