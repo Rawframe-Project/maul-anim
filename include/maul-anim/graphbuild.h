@@ -130,7 +130,9 @@ extern "C"
     typedef uint32_t maniGraphClipFlags;
     enum
     {
-        // Leads its sync group whatever its weight.
+        // Leads its sync group whatever its weight, in every update in
+        // which a parent reaches it; in the others the reached member
+        // weighed most leads.
         maniGraphClipLeader = 1,
     };
 
