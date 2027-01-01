@@ -336,7 +336,8 @@ static bool Zero(const uint32_t* words, uint32_t count)
 
 #define BLOCK_WORDS (4 + 2 * STATE + 1)
 
-// The node under a mirror node: each move the plain node's reflected,
+// The node under a mirror node, asked for the plain node's path
+// reflected: each move the plain node's reflected,
 // each event the plain node's renamed (left and right paired).
 static void TestMirrored(void)
 {
@@ -363,6 +364,7 @@ static void TestMirrored(void)
                               .output = 1};
     maniGraph g;
     maniGraphInstance* instance = MakeLearned(source, &g);
+    Ahead(instance, 0.5f, 0.3f);
     enum
     {
         kUpdates = 12
@@ -384,6 +386,7 @@ static void TestMirrored(void)
     source.output = 2;
     source.mirrorMap = &map;
     instance = MakeLearned(source, &g);
+    Ahead(instance, -0.5f, 0.3f);
     bool moves = true;
     bool events = total > 0;
     for (int k = 0; k < kUpdates; ++k)

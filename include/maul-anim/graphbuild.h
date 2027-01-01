@@ -420,9 +420,10 @@ extern "C"
     // interpolated to the playhead toward its entry's next frame, and, for
     // each time of each trajectory and float track channel in channel
     // order, a parameter (queryCount of them: vec2 on the ground plane
-    // for trajectory positions and facings, float for float tracks). It
-    // searches when period seconds (above 0) have passed since its last
-    // search, when its trigger is set (MANI_NO_PARAMETER for none), when
+    // for trajectory positions and facings, float for float tracks), as
+    // the character drawn is to move: beneath a mirror node it looks for
+    // their mirror images. It searches when period seconds (above 0)
+    // have passed since its last search, when its trigger is set (MANI_NO_PARAMETER for none), when
     // a clamped entry reaches its end, and when it has no entry. A search
     // takes the continuing bias and transition cost (finite), the jump
     // threshold, end exclusion and history time (seconds, not negative),
@@ -454,8 +455,9 @@ extern "C"
     // each time of each trajectory and float track channel of the model's
     // database in channel order, a parameter (queryCount of them: vec2
     // on the ground plane for trajectory positions and facings, float for
-    // float tracks). It steps its state at the model's rate, the state
-    // between steps taken between the two last, and projects its query
+    // float tracks), as the character drawn is to move: beneath a mirror
+    // node it looks for their mirror images. It steps its state at the
+    // model's rate, the state between steps taken between the two last, and projects its query
     // with no state, when its trigger is set (MANI_NO_PARAMETER for none)
     // and when period seconds (above 0) have passed since its last
     // projection, through the model's Projector whose filter equals its

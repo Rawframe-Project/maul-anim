@@ -32,8 +32,10 @@ static _Alignas(32) uint8_t s_clipPoseMemory[4096];
 static maniPose* s_pose;
 static maniPose* s_clipPose;
 
-// The walk under a mirror node: each move the plain node's reflected
-// (after the first, the walk to the left).
+// The walk under a mirror node and asked for the path to the left: each
+// move the one of the plain node, asked for the path to the right,
+// reflected (after the first, the walk to the left). Asked for the path to
+// the right it finds no walk.
 static void TestMirrored(void)
 {
     static _Alignas(16) uint8_t file[4096];
@@ -72,6 +74,7 @@ static void TestMirrored(void)
     source.output = 2;
     source.mirrorMap = &map;
     instance = MakeMatch(source, &g);
+    Ahead(instance, -0.5f, 0.0f);
     bool reflected = true;
     for (int k = 0; k < 6; ++k)
     {
@@ -86,6 +89,9 @@ static void TestMirrored(void)
             (k == 0 || want.translation.x < 0.0f);
     }
     CHECK(reflected, "each move the plain node's reflected");
+    instance = MakeMatch(source, &g);
+    Update(instance, 0.0f);
+    CHECK(Playing(instance, &g, 0, 1, 0.0), "asked to the right: not the walk to the left");
 }
 
 static void TestFirst(void)
