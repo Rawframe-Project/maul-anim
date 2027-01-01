@@ -7,18 +7,35 @@ may change the API, the ABI and every data format.
 
 ## [0.15.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.14.0...v0.15.0) (2027-01-01)
 
+### Changed
 
-### ⚠ BREAKING CHANGES
-
-* **graph:** a node that several parents read at different speeds plays at the average of the speeds by the parents' weights, where it took the first parent's. Clips, machines, one-shots and the eased, sprung and limited nodes that such parents share move at another pace. A graph in which every node is read once, or whose time scales agree, gives the same bits.
-* **graph:** beneath a mirror node, a pose node gives another pose. Give a pose parameter the pose that is drawn, as a physics engine has it. A program that mirrored the pose itself for such a node no longer does. Beneath the mirror a mask over it names the bones of the other side. A graph file built before opens as before and gives the new pose.
-* **graph:** beneath a mirror node, IK, full-body and foot placement nodes give other poses. Give their goals, grounds, normals and poles in the model space of the character that is drawn, each for the bone that is drawn in the named one's place: the node's left foot takes the ground and the normal under the right foot that is drawn, and a rotation goal is that bone's too. A graph file built before opens as before and gives the new pose. A program that mirrored them itself for such a node, or kept the node above the mirror for this reason alone, no longer has to. The poles of a foot lock node beneath a mirror node are mirrored back too.
-
-### Fixed
-
-* **graph:** average a shared node's speed by its parents' weights ([#407](https://github.com/Rawframe-Project/maul-anim/issues/407)) ([db0bc40](https://github.com/Rawframe-Project/maul-anim/commit/db0bc40612f6b9c7ca4ff8754aa0e11f0ed1dbd3))
-* **graph:** take a pose parameter beneath a mirror as it is drawn ([#406](https://github.com/Rawframe-Project/maul-anim/issues/406)) ([d046523](https://github.com/Rawframe-Project/maul-anim/commit/d046523dfce3206246c398473bb17e050f8d39ff))
-* **graph:** take IK goals beneath a mirror from the drawn pose ([#403](https://github.com/Rawframe-Project/maul-anim/issues/403)) ([889caf8](https://github.com/Rawframe-Project/maul-anim/commit/889caf8db3001100cd7a72a8f48eaf15ffab9c3e))
+- **Breaking, changes results:** beneath a mirror node IK, full-body and
+  foot placement nodes take their goals, grounds, normals and poles as
+  the character is drawn. Before, a hand sent to a handle on the right
+  reached to the left. Each is for the bone that is drawn in the named
+  one's place: the node's left foot takes the ground under the right foot
+  that is drawn, and a rotation goal is that bone's too. The poles of a
+  foot lock node follow. A program that mirrored these values itself for
+  such a node no longer does
+  ([#403](https://github.com/Rawframe-Project/maul-anim/pull/403)).
+- **Breaking, changes results:** beneath a mirror node a pose parameter
+  is the pose that is drawn, as a physics engine has it. Before, a
+  ragdoll that fell to its left was drawn falling to its right. A mask
+  over it beneath the mirror names the bones of the other side. A program
+  that mirrored the pose itself no longer does
+  ([#406](https://github.com/Rawframe-Project/maul-anim/pull/406)).
+- **Breaking, changes results:** a node that several parents read at
+  different speeds plays at their average by weight. Before, it took the
+  speed of the first in the file's order, also of one that gave it no
+  weight, and its speed jumped in a fade between two states that share a
+  clip ([#407](https://github.com/Rawframe-Project/maul-anim/pull/407)).
+- No file format changed: graphs and other files built with 0.14.0 open as
+  before, and give the new results. States saved by 0.14.0 are refused, as
+  every release refuses those of another.
+- The page on graphs says how to keep a footstep from sounding twice as
+  one clip fades into another: a marker at each step, at the same time as
+  its event
+  ([#407](https://github.com/Rawframe-Project/maul-anim/pull/407)).
 
 ## [0.14.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.13.0...v0.14.0) (2027-01-01)
 
