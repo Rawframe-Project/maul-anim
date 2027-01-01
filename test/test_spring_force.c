@@ -14,7 +14,9 @@
 // further, and by a drag that grows with the speed to the lift that the
 // balance gives at any step rate; alike at every host rate. A teleport leaves the tails behind
 // unless the state is reset. A force or air not finite is refused
-// and a saved state's are checked.
+// and a saved state's are checked. The poses of a chain under a character
+// that turns as it goes, with a limit and a ball, in still air and in a
+// wind with a growing drag, are pinned.
 
 #include "spring_fixture.h"
 #include "spring_state.h"
@@ -25,6 +27,11 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
+
+// The pinned runs' poses. They change only with a deliberate change of
+// results, which the pull request names.
+#define PINNED_RUN_HASH 0xb5e6bac972f8efbcull
 
 static const Config kStill = {
     0.5f, 0.0f, 0.2f, maniSpringLimitNone, 0.0f, MANI_NO_BONE, 0, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
@@ -372,6 +379,64 @@ static void TestRefusalsAndSaved(void)
           "a saved air not finite likewise");
 }
 
+// The chain's locals hashed over three seconds of a character that turns
+// and bobs on its way, at two host rates in turn. The path uses only
+// arithmetic, which is the same on every platform.
+static uint64_t HashRun(uint64_t hash, const Config* c)
+{
+    MakeSet(c);
+    maniSpringState* state = NewState(0);
+    for (int i = 0; i < 180; ++i)
+    {
+        float t = (float)(i - 90) / 64.0f;
+        // A turn about y by twice the angle whose tangent is t.
+        float n = 1.0f / (1.0f + t * t);
+        float bob = (float)(i % 24 < 12 ? i % 12 : 12 - i % 12) / 128.0f;
+        maniTransform place = {{3.0f * t, 0.0f, t * t},
+                               {0.0f, 2.0f * t * n, 0.0f, (1.0f - t * t) * n},
+                               {1.0f, 1.0f, 1.0f}};
+        s_rootLocal.translation.y = bob;
+        CHECK(Frame(state, i % 3 != 0 ? 1.0f / 64.0f : 1.0f / 90.0f, &place), "a frame");
+        for (int k = 0; k < 3; ++k)
+        {
+            maniTransform local = maniPose_GetLocal(s_pose, s_b[k]);
+            hash = maniHash64(hash, &local, (int64_t)sizeof local);
+        }
+    }
+    return hash;
+}
+
+static void TestPinned(void)
+{
+    // In still air under a limit and beside the ball, at the default rate.
+    Still();
+    Config c = kSwing;
+    c.limit = maniSpringLimitCone;
+    c.angle = 1.2f;
+    c.collider = 1;
+    uint64_t hash = HashRun(MANI_HASH_INIT, &c);
+    // In a wind and under a force, with a drag that grows, at another rate.
+    c = kSwing;
+    c.rate = 90.0f;
+    c.drag = 0.05f;
+    s_growth = 0.05f;
+    s_airy = true;
+    s_air = (maniVec3){2.0f, 0.5f, -3.0f};
+    s_forced = true;
+    s_force = (maniVec3){0.25f, 0.0f, 0.5f};
+    hash = HashRun(hash, &c);
+    // The same about a center.
+    c.center = s_root;
+    hash = HashRun(hash, &c);
+    s_growth = 0.0f;
+    Still();
+    CHECK(hash == PINNED_RUN_HASH, "the same bits on every platform and backend");
+    if (hash != PINNED_RUN_HASH)
+    {
+        printf("pinned 0x%016llx\n", (unsigned long long)hash);
+    }
+}
+
 int main(void)
 {
     Setup();
@@ -384,6 +449,7 @@ int main(void)
     TestTeleport();
     TestAirRates();
     TestRefusalsAndSaved();
+    TestPinned();
     maniDestroyBuilder(s_builder);
     return s_failures == 0 ? 0 : 1;
 }
