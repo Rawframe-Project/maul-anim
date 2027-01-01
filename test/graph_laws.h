@@ -32,6 +32,8 @@
 #include "maul-anim/clip.h"
 #include "maul-anim/graph.h"
 #include "maul-anim/graphbuild.h"
+#include "maul-anim/learned.h"
+#include "maul-anim/learnedbuild.h"
 #include "maul-anim/match.h"
 #include "maul-anim/matchbuild.h"
 #include "maul-anim/mirror.h"
@@ -150,6 +152,7 @@ typedef struct LawWorld
     _Alignas(16) uint8_t clipFiles[kLawClips][16384];
     _Alignas(16) uint8_t databaseFile[1 << 15];
     _Alignas(16) uint8_t setFile[4096];
+    _Alignas(16) uint8_t modelFile[1 << 14];
     _Alignas(MANI_GRAPH_SCRATCH_ALIGNMENT) uint8_t scratch[1 << 17];
     _Alignas(MANI_POSE_ALIGNMENT) uint8_t poseMemory[2048];
     maniBuilder* builder;
@@ -158,6 +161,7 @@ typedef struct LawWorld
     maniClip clips[kLawClips];
     maniMotionDatabase database;
     maniSpringSet set;
+    maniLearnedModel model;
     // The plain graph's pose mirrored.
     maniPose* expected;
     LawPlay plays[kLawPlays];
@@ -309,6 +313,61 @@ static inline bool LawDatabase(void)
            maniOpenMotionDatabase(s_law.databaseFile, size, &s_law.database).result == mani_success;
 }
 
+// A layer of numbers that are neither equal nor regular, from a place in a
+// fixed sequence.
+static inline maniLearnedLayerSource LawLayer(float* numbers, uint32_t inputs, uint32_t outputs)
+{
+    uint32_t state = 7 * inputs + outputs;
+    for (uint32_t k = 0; k < (inputs + 1) * outputs; ++k)
+    {
+        state = state * 1664525u + 1013904223u;
+        numbers[k] = (float)(state >> 20) / 4096.0f - 0.5f;
+    }
+    return (maniLearnedLayerSource){numbers, numbers + (size_t)inputs * outputs, inputs, outputs};
+}
+
+// A learned model of the database: a step's event and two latent values.
+static inline bool LawModel(void)
+{
+    enum
+    {
+        kFeatures = 2,
+        kState = 4,
+        kOutputs = 9 * kLawBones + 6 + 1
+    };
+    static float numbers[3][(kState + 1) * kOutputs];
+    static float zeros[kOutputs];
+    static float ones[kOutputs];
+    for (uint32_t k = 0; k < kOutputs; ++k)
+    {
+        // The event's value moves about a half.
+        zeros[k] = k + 1 == kOutputs ? 0.5f : 0.0f;
+        ones[k] = 1.0f;
+    }
+    const maniLearnedLayerSource layers[3] = {LawLayer(numbers[0], kState, kOutputs),
+                                              LawLayer(numbers[1], kState, kState),
+                                              LawLayer(numbers[2], kFeatures, kState)};
+    const maniLearnedNetworkSource decompressor = {&layers[0], zeros, ones, zeros, ones, 1};
+    const maniLearnedNetworkSource stepper = {&layers[1], zeros, ones, zeros, ones, 1};
+    const maniLearnedProjectorSource projector = {{&layers[2], zeros, ones, zeros, ones, 1}, 0, 0};
+    static const maniLearnedNameSource kEvent = {"stepL", 5};
+    const maniLearnedModelSource source = {.skeleton = &s_law.skeleton,
+                                           .database = &s_law.database,
+                                           .decompressor = &decompressor,
+                                           .stepper = &stepper,
+                                           .projectors = &projector,
+                                           .events = &kEvent,
+                                           .projectorCount = 1,
+                                           .eventCount = 1,
+                                           .latentCount = kState - kFeatures,
+                                           .stepRate = 30.0f,
+                                           .weightFormat = maniLearnedWeightsFloat32};
+    size_t size = 0;
+    return LawCopy(s_law.modelFile, sizeof s_law.modelFile,
+                   maniBuildLearnedModel(s_law.builder, &source), &size) &&
+           maniOpenLearnedModel(s_law.modelFile, size, &s_law.model).result == mani_success;
+}
+
 // The tail on a spring. Its gravity lies in the mirror's plane, since a set
 // is an asset and is not mirrored with the world.
 static inline bool LawSet(void)
@@ -339,7 +398,7 @@ static inline bool LawSetup(void)
 {
     maniBuilderDef def = maniDefaultBuilderDef();
     bool ok = maniCreateBuilder(&def, &s_law.builder) == mani_success && LawSkeleton() &&
-              LawMap() && LawClips() && LawDatabase() && LawSet() &&
+              LawMap() && LawClips() && LawDatabase() && LawModel() && LawSet() &&
               maniInitPose(&s_law.skeleton, s_law.poseMemory, sizeof s_law.poseMemory,
                            &s_law.expected) == mani_success;
     for (uint32_t k = 0; k < kLawPlays && ok; ++k)
@@ -374,7 +433,16 @@ static const uint32_t kLawQuery[1] = {kLawAhead};
 static const maniGraphLockedFootSource kLawFoot = {kLawHipL,    kLawKneeL, kLawAnkleL,
                                                    kLawPlanted, kLawPole,  {1.0f, 0.0f, 0.0f}};
 
-// A clip that plays, or motion matching beneath the node its jumps need.
+// An inertialize node over the last node, as the jumps of a search need.
+static inline void LawEase(LawGraph* g)
+{
+    const maniGraphInertializeNodeSource ease = {.trigger = MANI_NO_PARAMETER,
+                                                 .duration = {MANI_NO_PARAMETER, 0.2f}};
+    LawNode(g, maniGraphNodeInertialize, 1, g->count - 1, 0)->inertialize = ease;
+}
+
+// A clip that plays, the program's pose, or motion matching or a learned
+// model beneath an inertialize node.
 static inline void LawLeaf(LawGraph* g, uint32_t b)
 {
     if (b % 8 == 7)
@@ -389,9 +457,22 @@ static inline void LawLeaf(LawGraph* g, uint32_t b)
                                                 .excludedTags = {MANI_NO_PARAMETER, 0},
                                                 .duration = {MANI_NO_PARAMETER, 0.2f}};
         LawNode(g, maniGraphNodeMatch, 0, 0, 0)->match = match;
-        const maniGraphInertializeNodeSource ease = {.trigger = MANI_NO_PARAMETER,
-                                                     .duration = {MANI_NO_PARAMETER, 0.2f}};
-        LawNode(g, maniGraphNodeInertialize, 1, g->count - 1, 0)->inertialize = ease;
+        LawEase(g);
+        return;
+    }
+    if (b % 16 == 14)
+    {
+        const maniGraphLearnedNodeSource learned = {.trigger = b / 16 % 2 == 0 ? (uint32_t)kLawJump
+                                                                               : MANI_NO_PARAMETER,
+                                                    .query = kLawQuery,
+                                                    .queryCount = 1,
+                                                    .period = 0.2f,
+                                                    .transitionCost = b / 32 % 2 == 0 ? 0.0f : 0.5f,
+                                                    .requiredTags = {MANI_NO_PARAMETER, 0},
+                                                    .excludedTags = {MANI_NO_PARAMETER, 0},
+                                                    .duration = {MANI_NO_PARAMETER, 0.2f}};
+        LawNode(g, maniGraphNodeLearned, 0, 0, 0)->learned = learned;
+        LawEase(g);
         return;
     }
     if (b % 16 == 6)
@@ -887,6 +968,7 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
         {"feet", 4, 0}, {"all", 3, maniGraphSyncAllEvents}, {"any", 3, 0}};
     const maniGraphDatabaseSource database = {&s_law.database, "database", 8};
     const maniGraphSpringSetSource set = {&s_law.set, "set", 3};
+    const maniGraphModelSource model = {&s_law.model, "model", 5};
     const maniGraphSource source = {.skeleton = &s_law.skeleton,
                                     .parameters = parameters,
                                     .clips = slots,
@@ -899,17 +981,22 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
                                     .output = output,
                                     .databaseCount = 1,
                                     .databases = &database,
+                                    .modelCount = 1,
                                     .springSetCount = 1,
+                                    .models = &model,
                                     .springSets = &set,
                                     .mirrorMap = &s_law.map};
     const maniMotionDatabase* databases[1] = {&s_law.database};
     const maniSpringSet* sets[1] = {&s_law.set};
+    const maniLearnedModel* models[1] = {&s_law.model};
     const maniGraphAssets assets = {.skeleton = &s_law.skeleton,
                                     .clips = clips,
                                     .databases = databases,
+                                    .models = models,
                                     .springSets = sets,
                                     .clipCount = kLawClips,
                                     .databaseCount = 1,
+                                    .modelCount = 1,
                                     .springSetCount = 1,
                                     .mirrorMap = &s_law.map};
     size_t size = 0;
