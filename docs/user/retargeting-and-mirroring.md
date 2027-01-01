@@ -25,6 +25,8 @@ Two humanoids whose bones are named differently map from their roles alone. `man
 
 ## Mirroring
 
+Whatever a program hands a graph that has a place, a direction or a pose is taken as it is drawn, also by a node beneath a mirror node: where the character stands, wind, goals, the path ahead, a ragdoll's pose. [Graphs](graphs.md) says what that means for each node.
+
 A mirror map pairs left and right bones, by rules on their names or explicitly, and folds in the rest pose's corrections, so rigs whose left and right bones do not have mirrored axes mirror correctly:
 
 ```c

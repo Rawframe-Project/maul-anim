@@ -92,6 +92,7 @@ enum
     kLawFirst,
     kLawGo,
     kLawJump,
+    kLawBody,
     kLawParameters
 };
 
@@ -391,6 +392,11 @@ static inline void LawLeaf(LawGraph* g, uint32_t b)
         const maniGraphInertializeNodeSource ease = {.trigger = MANI_NO_PARAMETER,
                                                      .duration = {MANI_NO_PARAMETER, 0.2f}};
         LawNode(g, maniGraphNodeInertialize, 1, g->count - 1, 0)->inertialize = ease;
+        return;
+    }
+    if (b % 16 == 6)
+    {
+        LawNode(g, maniGraphNodePose, 0, 0, 0)->pose = (maniGraphPoseNodeSource){kLawBody};
         return;
     }
     static const float kSpeeds[4] = {1.0f, 1.0f, 0.6f, -0.5f};
@@ -862,7 +868,8 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
         LawParameter("state", maniGraphParameterInt, 0.0f),
         LawParameter("first", maniGraphParameterInt, 0.0f),
         LawParameter("go", maniGraphParameterTrigger, 0.0f),
-        LawParameter("jump", maniGraphParameterTrigger, 0.0f)};
+        LawParameter("jump", maniGraphParameterTrigger, 0.0f),
+        {.name = "body", .nameLength = 4, .type = maniGraphParameterPose}};
     parameters[kLawMix].bounded = 1;
     parameters[kLawMix].maximum.f[0] = 1.0f;
     parameters[kLawRate].bounded = 1;
@@ -1053,12 +1060,39 @@ static inline const char* LawReload(uint32_t filling)
                : "a saved state refused";
 }
 
+// The pose last evaluated, or the rest, set as the pose the program gives,
+// in the mirrored world mirrored.
+static inline const char* LawSetBody(bool rest)
+{
+    LawPlay* plain = &s_law.plays[kLawPlain];
+    if ((rest && maniPose_SetRest(plain->pose, &s_law.skeleton) != mani_success) ||
+        maniMirrorMap_MirrorPose(&s_law.map, &s_law.skeleton, plain->pose, s_law.expected) !=
+            mani_success)
+    {
+        return "a pose not mirrored";
+    }
+    for (uint32_t k = 0; k < kLawPlays; ++k)
+    {
+        if (maniGraphInstance_SetPose(s_law.plays[k].instance, kLawBody,
+                                      k == kLawMirrored ? s_law.expected : plain->pose) !=
+            mani_success)
+        {
+            return "a pose refused";
+        }
+    }
+    return NULL;
+}
+
 static inline const char* LawChoose(LawBytes* in)
 {
     static const float kNumbers[8] = {0.0f, 0.5f, 1.0f, 2.0f, -1.0f, 0.1f, 1.7f, -0.25f};
     uint32_t p = LawByte(in) % kLawParameters;
     uint32_t b = LawByte(in);
     maniGraphParameterType type = maniGraphParameterTrigger;
+    if (p == kLawBody)
+    {
+        return LawSetBody(b % 4 == 0);
+    }
     if (p == kLawFirst ||
         maniGraph_GetParameterType(&s_law.plays[0].graph, p, &type) != mani_success)
     {
@@ -1212,7 +1246,8 @@ static inline const char* LawTry(const uint8_t* data, size_t size)
         return NULL;
     }
     static const float kSteps[8] = {0.016f, 0.0f, 0.1f, 0.37f, 1.5f, -0.05f, 0.05f, 0.016f};
-    const char* broken = NULL;
+    // Nothing of the case before.
+    const char* broken = LawSetBody(true);
     for (uint32_t k = 0; k < 64 && in.size > 0 && broken == NULL; ++k)
     {
         uint32_t op = LawByte(&in);
