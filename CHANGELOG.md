@@ -5,6 +5,29 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every data format.
 
+## [0.16.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.15.0...v0.16.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **gltf:** a glTF clip with its placement folded is refused, with `maniImportReasonBuild` and `maniBuildReasonTiming`, when the nodes from the outermost that moves to the root, times the samples, pass 16,777,216. A lower sample rate takes such a clip, and so does a skeleton built without the folded placement.
+* **spring:** spring set files have format version 5 and are built again from their sources. A set whose step rate is not its reference rate swings as at its reference rate, where it swung less at fewer steps and more at more, so its poses change. A saved state of such a set from before is refused. Sets that step at their reference rate, which is the default, give the same bits.
+* **gltf:** a glTF clip imported with a sample rate of 0 has the rate its keys show, where it had 30, so its samples, its size and its identity change unless every key lies on a 30th of a second. `maniBuildGltfClip` takes a `maniGltfClipReport*` in place of the `uint32_t*` for the channels it holds, which are now `channelCount`. `maniBuilder_MeasureClip` gives twice the rotation errors it gave, which were half of what they are, and larger errors between samples where it did not look before.
+* **graph:** an inertialize node gives other poses where a machine, a motion matching or a learned node beneath it is read by several parents or has no weight. The inertialize node that gives the source the most weight eases its jump, where it was the first one's, and none eases that of a source without weight.
+
+### Added
+
+* **gltf:** take a clip's sample rate from its keys ([#412](https://github.com/Rawframe-Project/maul-anim/issues/412)) ([651d57e](https://github.com/Rawframe-Project/maul-anim/commit/651d57ecbe6b61b7ecd751afc33ca7d487622298))
+
+
+### Fixed
+
+* **gltf:** read the nodes above a folded root once, and bound them ([#417](https://github.com/Rawframe-Project/maul-anim/issues/417)) ([fb8a62b](https://github.com/Rawframe-Project/maul-anim/commit/fb8a62bf3977a4b632ca62b6c14376894eb05068))
+* **graph:** ease a transition by the inertialize node that is heard ([#410](https://github.com/Rawframe-Project/maul-anim/issues/410)) ([c567be3](https://github.com/Rawframe-Project/maul-anim/commit/c567be32d10adf6eae050b198fd0bed35c3c959e))
+* **graph:** keep an instance's cursors aligned to 8 on 32-bit x86 ([#416](https://github.com/Rawframe-Project/maul-anim/issues/416)) ([4a9cc72](https://github.com/Rawframe-Project/maul-anim/commit/4a9cc720200cda8e296886e8471dde4821bf41e5))
+* **spring:** keep a growing swing's shares finite at far rates ([#420](https://github.com/Rawframe-Project/maul-anim/issues/420)) ([94acbb5](https://github.com/Rawframe-Project/maul-anim/commit/94acbb545bd1d831419b552f2d0048a711251e78))
+* **spring:** swing at any step rate as at the reference rate ([#415](https://github.com/Rawframe-Project/maul-anim/issues/415)) ([ef869f0](https://github.com/Rawframe-Project/maul-anim/commit/ef869f07bb48c4a414fade263a76ab18cc10c8eb))
+
 ## [0.15.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.14.0...v0.15.0) (2027-01-01)
 
 ### Changed
