@@ -137,7 +137,7 @@ static maniImportResult PropertyTracks(maniFbxClipState* c, uint32_t b,
     }
     uint32_t n =
         maniFbxMatchChannels(&c->animation, fbx, first, run, false, property, length, matched);
-    maniFbxAllowStored(c, width);
+    maniFbxAllowStored(c, (uint64_t)MANI_FBX_FLOAT_STEPS * width);
     r = maniFbxStep(&c->work, (uint64_t)n * c->sampleCount);
     if (r.result != mani_success)
     {
@@ -306,7 +306,7 @@ static maniImportResult ChannelTracks(maniFbxClipState* c, uint32_t channel)
     {
         return r;
     }
-    maniFbxAllowStored(c, count);
+    maniFbxAllowStored(c, (uint64_t)MANI_FBX_FLOAT_STEPS * count);
     r = maniFbxStep(&c->work,
                     maniFbxPropertySteps(c->fbx, channel) + (uint64_t)run * c->sampleCount);
     if (r.result != mani_success)
@@ -398,7 +398,7 @@ static maniImportResult OwnerShape(maniFbxClipState* c, uint32_t owner, uint32_t
     {
         return maniFbxSuccess();
     }
-    maniFbxAllowStored(c, 1);
+    maniFbxAllowStored(c, MANI_FBX_FLOAT_STEPS);
     r = maniFbxStep(&c->work, (uint64_t)driving * c->sampleCount);
     if (r.result != mani_success)
     {

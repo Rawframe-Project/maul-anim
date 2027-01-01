@@ -71,12 +71,13 @@ double maniFbxClipStackTime(const maniFbxClipState* c, uint32_t k);
 double maniFbxGridTime(const maniFbx* fbx, const maniFbxAnimation* animation, double exactRate,
                        uint32_t count, uint32_t k);
 
-// More steps for what a clip stores at every sample, bones or floats: each
-// one's share is MANI_FBX_STORED_STEPS, more than a bone with its three
-// channels on five layers takes. What is stored costs the host's memory, so a
-// file cannot ask for it for nothing.
-#define MANI_FBX_STORED_STEPS 16u
-void maniFbxAllowStored(maniFbxClipState* c, uint64_t stored);
+// More steps for what a clip stores at every sample: for each bone as many as
+// its three channels on five layers take, and for each float track as many as
+// the same on four. What is stored costs the host's memory, so a file cannot
+// ask for it for nothing.
+#define MANI_FBX_BONE_STEPS  16u
+#define MANI_FBX_FLOAT_STEPS 4u
+void maniFbxAllowStored(maniFbxClipState* c, uint64_t stepsASample);
 
 // The rate of a clip built with sampleRate 0: the scene's when it is at
 // most 120 a second, else 30.

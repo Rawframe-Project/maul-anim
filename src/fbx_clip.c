@@ -189,7 +189,7 @@ static maniImportResult Timing(Clip* c, float sampleRate)
     {
         return maniFbxFail(maniImportReasonBuild, 0, maniBuildReasonTiming);
     }
-    maniFbxAllowStored(c, (uint64_t)c->boneCount + 1);
+    maniFbxAllowStored(c, MANI_FBX_BONE_STEPS * ((uint64_t)c->boneCount + 1));
     maniImportResult r = maniFbxStep(&c->work, maniFbxSamplerWork(&c->sampler) * c->sampleCount);
     if (r.result != mani_success)
     {
