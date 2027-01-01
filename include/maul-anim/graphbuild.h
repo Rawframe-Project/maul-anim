@@ -535,7 +535,8 @@ extern "C"
     // parameter holds as the host last set it (the skeleton's rest until
     // set). Blended over the animation by a blend or mask node, it lays a
     // ragdoll over the whole body or part of it; an inertialize node
-    // above eases the way back.
+    // above eases the way back. Beneath a mirror node the parameter holds
+    // the pose that is drawn, and the node gives it mirrored back.
     typedef struct maniGraphPoseNodeSource
     {
         uint32_t parameter;

@@ -93,7 +93,8 @@ int main(int argc, char** argv)
                                                    maniGraphNodeFeet,
                                                    maniGraphNodeBlendSpaceBands,
                                                    maniGraphNodeBlendSpaceTriangles,
-                                                   maniGraphNodeModify};
+                                                   maniGraphNodeModify,
+                                                   maniGraphNodePose};
         for (uint32_t k = 0; k < sizeof kKinds / sizeof kKinds[0]; ++k)
         {
             CHECK(s_law.kinds[kKinds[k]] >= kCases / 30, "every kind plays");

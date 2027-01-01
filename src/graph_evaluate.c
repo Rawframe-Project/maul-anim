@@ -541,6 +541,17 @@ static void Spring(const maniGraphEvaluation* e, uint32_t p, const uint8_t* reco
     }
 }
 
+// A pose node: the pose its parameter holds. The program gives the pose that
+// is drawn, so beneath a mirror the node gives it mirrored.
+static void Given(const maniGraphEvaluation* e, const uint8_t* record, maniPose* out)
+{
+    maniGraphPoseInput(e->instance, maniGraphEvalWord(e, maniLoadU32(record + 12)), out);
+    if (maniGraphEvalMirrored(record))
+    {
+        (void)maniMirrorMap_MirrorPose(e->binding->mirrorMap, e->binding->skeleton, out, out);
+    }
+}
+
 // A turn limit node: its input with each bone turned from the rotation
 // its block holds toward the input's by at most its budget; its input as
 // it is without a block that fits.
@@ -686,7 +697,7 @@ static void EvaluateNode(const maniGraphEvaluation* e, uint32_t p, uint32_t curs
         Spring(e, p, record, out);
         return;
     case maniGraphNodePose:
-        maniGraphPoseInput(e->instance, maniGraphEvalWord(e, maniLoadU32(record + 12)), out);
+        Given(e, record, out);
         return;
     case maniGraphNodeTwoBone:
         maniGraphEvaluateTwoBone(e, record, out);

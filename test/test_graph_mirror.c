@@ -6,7 +6,8 @@
 // pose mirrored, its root motion reflected and its events renamed; two
 // mirrors cancelling; a mirrored follower synced to its unmirrored leader
 // by its markers renamed (half a loop on); a goal and a rotation taken by
-// the arm that is drawn; the map's identity read back;
+// the arm that is drawn; a pose the program gives drawn as it is; the
+// map's identity read back;
 // the builder's refusals (no map, a map of another rig, a node reached
 // both mirrored and not, differences, a subgraph's other map); the
 // binder's and the opener's; the JSON form and subgraphs keeping the
@@ -484,6 +485,34 @@ static void TestGoals(bool fabrik)
     }
 }
 
+// A pose parameter beneath a mirror, as a ragdoll's pose comes from a physics
+// engine that holds the character that is drawn: it is drawn as it is.
+static void TestPose(void)
+{
+    const maniGraphParameterSource body = {
+        .name = "body", .nameLength = 4, .type = maniGraphParameterPose};
+    maniGraphSource source = Graph(1, &s_map);
+    source.parameters = &body;
+    source.parameterCount = 1;
+    s_nodes[0] = (maniGraphNodeSource){maniGraphNodePose, 0, NULL, .pose = {0}};
+    maniGraph g;
+    maniGraphInstance* instance = NULL;
+    CHECK(BuildGraph(&source).result == mani_success &&
+              maniOpenGraph(s_graphFile, s_graphSize, &g).result == mani_success &&
+              Bound(&g, &instance),
+          "a pose beneath a mirror");
+    CHECK(maniClip_Sample(&s_walk, &s_skeleton, 0.4f, s_in) == mani_success &&
+              maniMirrorMap_MirrorPose(&s_map, &s_skeleton, s_in, s_expected) == mani_success &&
+              !Same(s_in, s_expected),
+          "a pose unlike its mirror image");
+    CHECK(maniGraphInstance_SetPose(instance, 0, s_in) == mani_success &&
+              maniGraphInstance_Update(instance, 0.1f, NULL, 0, NULL, NULL) == mani_success &&
+              maniGraphInstance_Evaluate(instance, s_scratch, sizeof s_scratch, s_out) ==
+                  mani_success &&
+              Same(s_out, s_in),
+          "drawn as it was given");
+}
+
 static bool Refused(const maniGraphSource* source, maniBuildReason reason, uint32_t item,
                     uint32_t other)
 {
@@ -761,6 +790,7 @@ int main(void)
     TestSync();
     TestGoals(false);
     TestGoals(true);
+    TestPose();
     TestBuildRefusals();
     TestBindRefusals();
     TestOpen();
