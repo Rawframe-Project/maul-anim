@@ -1109,10 +1109,10 @@ extern "C"
     /// model for a repeated float track name; Build with the build reason
     /// as item for a timing, basis or root motion the builder refuses, and
     /// for a clip that takes more steps, as maniBuildFbxSkeleton counts
-    /// them, than it may: as many as a skeleton's look, and 16 for each
-    /// bone and each float track at each sample
-    /// (`maniBuildReasonTiming`)); `mani_errorCapacity` when the allocator
-    /// fails.
+    /// them, than it may: as many as a skeleton's look, and at each
+    /// sample 16 for each bone and 4 for each float track
+    /// (`maniBuildReasonTiming`; a lower sample rate may take it)); `mani_errorCapacity` when the
+    /// allocator fails.
     /// @par Thread safety
     /// Safe from any thread; the builder is used by one thread at a time.
     MANI_NODISCARD MANI_API maniImportResult

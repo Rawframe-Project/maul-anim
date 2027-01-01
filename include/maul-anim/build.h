@@ -134,7 +134,8 @@ extern "C"
         maniBuildReasonKeyCount = 12,
         // A sample rate or duration not finite, a rate not above 0, a
         // duration below 0, or more than MANI_MAX_SAMPLES samples (at the
-        // limit).
+        // limit). From maniBuildFbxClip also a clip that takes more steps
+        // than it may.
         maniBuildReasonTiming = 13,
         // An interpolation, loop policy or additive basis the library does not
         // know; Bezier keys on a bone's channel.
