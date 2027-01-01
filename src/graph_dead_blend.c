@@ -7,7 +7,7 @@
 // in log space (so the extrapolation stays positive; an axis not positive
 // in either takes none). How each speed carries its axis on, for how long
 // and the input's share are carry_blend.h's; the two are blended by lerp
-// and slerp.
+// and slerp, the slerp by one side for the length of the easing.
 
 #include "graph_dead_blend.h"
 
@@ -25,12 +25,13 @@
 #include <string.h>
 
 // A capture's words after the bone's history: the last output, its
-// speeds, the seconds each lasts.
+// speeds, the seconds each lasts, the input's rotation last blended to.
 enum
 {
     Origin = 0,
     Speed = 10,
     Stop = 19,
+    Side = 28,
 };
 
 // A scale axis's logarithm, or none (0, false) when not positive.
@@ -57,6 +58,11 @@ static void Channel(uint32_t* block, uint32_t at, const maniGraphInertia* node, 
         maniGraphInertiaSet(block, at + Speed + k, carry.speed);
         maniGraphInertiaSet(block, at + Stop + k, carry.stopTime);
     }
+}
+
+static maniQuat Negated(maniQuat q)
+{
+    return (maniQuat){-q.x, -q.y, -q.z, -q.w};
 }
 
 // The speed, or none past most or when it is no number.
@@ -90,6 +96,23 @@ static void Scales(maniVec3 last, maniVec3 before, maniVec3 input, float rate, m
     *distance = (maniVec3){d[0], d[1], d[2]};
 }
 
+// Past this cosine the way round is longer than five sixths of a turn: near
+// a whole one its axis is lost, so the other side is taken.
+#define FARTHEST (-0.8660254f)
+
+// The input's rotation in the sign that keeps the side: the one nearest to
+// the input's before. The shorter way would change sides as the two pass
+// half a turn, and the bone with it.
+static maniQuat Sided(uint32_t* block, uint32_t capture, maniQuat from, maniQuat input)
+{
+    maniQuat before;
+    memcpy(&before, block + capture + Side, sizeof before);
+    input = maniQuatDot(before, input) < 0.0f ? Negated(input) : input;
+    input = maniQuatDot(from, input) < FARTHEST ? Negated(input) : input;
+    memcpy(block + capture + Side, &input, sizeof input);
+    return input;
+}
+
 void maniGraphDeadCapture(uint32_t* block, const maniGraphInertia* node, float* locals, bool moving,
                           float dt)
 {
@@ -121,6 +144,9 @@ void maniGraphDeadCapture(uint32_t* block, const maniGraphInertia* node, float* 
         maniVec3 distance;
         Scales(x.s, p.s, in.s, rate, &speed, &distance);
         Channel(block, capture + 6, node, speed, distance);
+        // The first side is the shorter.
+        maniQuat side = maniQuatDot(x.r, in.r) < 0.0f ? Negated(in.r) : in.r;
+        memcpy(block + capture + Side, &side, sizeof side);
     }
 }
 
@@ -159,7 +185,20 @@ static maniVec3 Lerp(maniVec3 a, maniVec3 b, float w)
     return maniVec3Add(a, maniVec3Scale(maniVec3Sub(b, a), w));
 }
 
-void maniGraphDeadApply(const uint32_t* block, const maniGraphInertia* node, float* locals, float t,
+// The slerp from a to b by the arc their signs give. One past half a turn
+// is taken in two halves, each the shorter way.
+static maniQuat Along(maniQuat a, maniQuat b, float t)
+{
+    if (maniQuatDot(a, b) >= 0.0f)
+    {
+        return maniQuatSlerp(a, b, t);
+    }
+    maniQuat middle = maniQuatNormalize((maniQuat){a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w});
+    return t < 0.5f ? maniQuatSlerp(a, middle, 2.0f * t)
+                    : maniQuatSlerp(middle, b, 2.0f * t - 1.0f);
+}
+
+void maniGraphDeadApply(uint32_t* block, const maniGraphInertia* node, float* locals, float t,
                         float duration)
 {
     float w = maniSampleCarryShare(t, duration);
@@ -178,7 +217,8 @@ void maniGraphDeadApply(const uint32_t* block, const maniGraphInertia* node, flo
         x.t = maniVec3Add(x.t, Carried(block, capture, t));
         x.r = maniQuatMul(maniQuatFromRotationVector(Carried(block, capture + 3, t)), x.r);
         x.s = (maniVec3){Grow(x.s.x, s.x), Grow(x.s.y, s.y), Grow(x.s.z, s.z)};
-        maniGraphTrsWrite(slot, (maniGraphTrs){Lerp(x.t, in.t, w), maniQuatSlerp(x.r, in.r, w),
-                                               Lerp(x.s, in.s, w)});
+        maniQuat to = Sided(block, capture, x.r, in.r);
+        maniGraphTrsWrite(
+            slot, (maniGraphTrs){Lerp(x.t, in.t, w), Along(x.r, to, w), Lerp(x.s, in.s, w)});
     }
 }

@@ -187,6 +187,62 @@ static void TestDeadTurn(void)
           "a tiny speed toward the input lasts the longest");
 }
 
+// The angle in degrees about z of bone 0 after a blend at t of half a
+// second into an input at an angle, given as either of its quaternions.
+static double Turned(double degrees, bool negated, float t)
+{
+    maniGraphInertia node = {3, maniGraphDeadBlending, 0.1f, 0.3f, 0.0f, NULL, 0};
+    const double kDegree = 3.14159265358979323846 / 180.0;
+    maniQuat q = AboutZ((float)(degrees * kDegree));
+    q = negated ? (maniQuat){-q.x, -q.y, -q.z, -q.w} : q;
+    maniPose_SetLocal(s_pose, 0, (maniTransform){{0, 0, 0}, q, {1, 1, 1}});
+    maniGraphDeadApply(s_deadBlock, &node, maniPoseLocals(s_pose), t, 0.5f);
+    maniTransform x = maniPose_GetLocal(s_pose, 0);
+    return 2.0 * atan2((double)x.rotation.z, (double)x.rotation.w) / kDegree;
+}
+
+// Whether two angles are one turn's, whole turns apart or not.
+static bool SameTurn(double a, double b)
+{
+    return fabs(remainder(a - b, 360.0)) < 0.01;
+}
+
+// An input that passes half a turn from the bone kept still: the bone goes
+// on by the side it was on, to either hand, whichever quaternion the input
+// comes as, until the way round passes five sixths of a turn; evaluated
+// twice the same; and begun beyond half a turn, by the shorter side.
+static void TestDeadSide(void)
+{
+    maniGraphTrs still = {{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}};
+    for (int hand = -1; hand <= 1; hand += 2)
+    {
+        double from = 120.0 * hand;
+        DeadCaptures(still, still,
+                     (maniTransform){{0, 0, 0}, AboutZ((float)hand * 2.0943951f), {1, 1, 1}}, 0.1f);
+        bool kept = true;
+        bool twice = true;
+        for (int k = 0; k <= 34; ++k)
+        {
+            double u = 0.2 + 0.02 * k;
+            double w = u * u * (3.0 - 2.0 * u);
+            double at = from + 5.0 * k * hand;
+            float t = (float)(0.5 * u);
+            double x = Turned(at, k % 3 == 1, t);
+            kept = kept && SameTurn(x, at * w);
+            twice = twice && SameTurn(Turned(at, k % 2 == 0, t), x);
+        }
+        CHECK(kept && twice, "by the side it was on, past half a turn");
+        // At 290 so far; 304 is past the limit.
+        CHECK(SameTurn(Turned(304.0 * hand, false, 0.45f), -56.0 * hand * 0.972) &&
+                  SameTurn(Turned(290.0 * hand, false, 0.45f), -70.0 * hand * 0.972),
+              "the other side near a whole turn, and kept in its turn");
+        DeadCaptures(still, still,
+                     (maniTransform){{0, 0, 0}, AboutZ((float)hand * 3.4906585f), {1, 1, 1}}, 0.1f);
+        CHECK(SameTurn(Turned(200.0 * hand, false, 0.25f), -160.0 * hand * 0.5),
+              "begun by the shorter side");
+    }
+}
+
 // Two outputs from one instant (a step of 0) give no speed; a speed with
 // no time to last, which only a saved state holds, carries nothing.
 static void TestDeadEdges(void)
@@ -216,7 +272,7 @@ static void TestDeadShortSteps(void)
     {
         DeadCaptures(last, before, (maniTransform){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}}, kSteps[k]);
         bool finite = true;
-        for (uint32_t w = 0; w < 28; ++w)
+        for (uint32_t w = 0; w < 32; ++w)
         {
             finite = finite && isfinite(DeadAt(w));
         }
@@ -353,13 +409,14 @@ static void TestDeadSaved(void)
     CHECK(a.translation.x == b.translation.x && a.translation.x != 0.0f, "blended alike");
     size_t block = size - 4 * (size_t)MANI_GRAPH_INERTIA_BLOCK(3, maniGraphDeadBlending);
     uint32_t capture = CaptureAt(maniGraphDeadBlending, 2);
-    // The last six are speeds past a limit: 2e18 units, 81 radians, 10.1.
-    const uint32_t kBad[11][2] = {
+    // Six are speeds past a limit: 2e18 units, 81 radians, 10.1; the last
+    // the side.
+    const uint32_t kBad[12][2] = {
         {capture + 4, 0x7F800000u},  {capture + 18, 0x7FC00000u}, {capture + 27, 0xBF800000u},
         {capture + 19, 0x40400000u}, {capture + 20, 0x3B000000u}, {capture + 10, 0x5DDE0B6Bu},
         {capture + 10, 0xDDDE0B6Bu}, {capture + 13, 0x42A20000u}, {capture + 13, 0xC2A20000u},
-        {capture + 16, 0x4121999Au}, {capture + 18, 0xC121999Au}};
-    for (int k = 0; k < 11; ++k)
+        {capture + 16, 0x4121999Au}, {capture + 18, 0xC121999Au}, {capture + 31, 0x7F800000u}};
+    for (int k = 0; k < 12; ++k)
     {
         memcpy(s_saved[1], s_saved[0], size);
         maniStoreU32(s_saved[1] + block + 4 * kBad[k][0], kBad[k][1]);
@@ -387,6 +444,7 @@ int main(void)
     TestDeadRotation();
     TestDeadScale();
     TestDeadTurn();
+    TestDeadSide();
     TestDeadEdges();
     TestDeadShortSteps();
     TestDeadJumps();

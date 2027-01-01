@@ -778,7 +778,7 @@ static uint32_t SavedBlockValid(const maniGraphBinding* binding, uint32_t p,
     case maniGraphNodeLearned:
         return SavedLearnedValid(binding, p, block);
     default:
-        return maniGraphSavedShotValid(block);
+        return maniGraphSavedShotValid(&(maniGraphShot){graph, DataOf(graph, p), 0}, block);
     }
 }
 

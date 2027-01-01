@@ -57,6 +57,7 @@ void maniGraphResetShot(uint32_t* block)
     block[maniGraphShotWeight] = BitsOf(0.0f);
     block[maniGraphShotRemaining] = (uint32_t)bits;
     block[maniGraphShotRemaining + 1] = (uint32_t)(bits >> 32);
+    block[maniGraphShotLeading] = MANI_GRAPH_NONE;
 }
 
 MANI_NODISCARD static bool Unit(float value)
@@ -64,7 +65,7 @@ MANI_NODISCARD static bool Unit(float value)
     return value >= 0.0f && value <= 1.0f;
 }
 
-uint32_t maniGraphSavedShotValid(const uint8_t* bytes)
+uint32_t maniGraphSavedShotValid(const maniGraphShot* s, const uint8_t* bytes)
 {
     uint32_t phase = maniLoadU32(bytes);
     float elapsed = FloatOf(maniLoadU32(bytes + 4 * maniGraphShotElapsed));
@@ -90,7 +91,14 @@ uint32_t maniGraphSavedShotValid(const uint8_t* bytes)
     {
         return maniGraphShotWeight;
     }
-    return remaining >= 0.0 ? UINT32_MAX : (uint32_t)maniGraphShotRemaining;
+    if (!(remaining >= 0.0))
+    {
+        return maniGraphShotRemaining;
+    }
+    uint32_t leading = maniLoadU32(bytes + 4 * maniGraphShotLeading);
+    bool listed =
+        leading == MANI_GRAPH_NONE || leading / 2 < maniGraphShotWord(s, maniGraphShotClips);
+    return listed ? UINT32_MAX : (uint32_t)maniGraphShotLeading;
 }
 
 static uint32_t Word(const maniGraph* g, uint32_t at)

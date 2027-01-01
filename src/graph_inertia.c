@@ -191,16 +191,16 @@ static float SpeedAt(const uint8_t* bytes, uint32_t at)
 
 // Dead blending's capture: finite; its speeds (position's at 10, the
 // turn's at 13, the scale's logarithms' at 16) within the limits a capture
-// keeps; the seconds they last (the last nine) those one gives, or 0
-// before one is taken.
+// keeps; the seconds they last (nine at 19) those one gives, or 0 before
+// one is taken.
 static uint32_t DeadValid(const uint8_t* bytes, const maniGraphInertia* node)
 {
-    for (uint32_t k = 0; k < 28; ++k)
+    for (uint32_t k = 0; k < 32; ++k)
     {
         float v = FloatOf(maniLoadU32(bytes + 4 * (size_t)k));
         bool lasts = v == 0.0f || (v >= 0.01f && v <= 2.0f);
         bool grows = fabsf(v) <= MANI_GRAPH_MOST_LOG;
-        if (!isfinite(v) || (k >= 19 && !lasts) || (k >= 16 && k < 19 && !grows))
+        if (!isfinite(v) || (k >= 19 && k < 28 && !lasts) || (k >= 16 && k < 19 && !grows))
         {
             return k;
         }

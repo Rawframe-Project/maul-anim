@@ -507,25 +507,47 @@ static void TestShot(void)
 }
 
 // A shot of two clips of a second, both 0.3 seconds from their ends, goes on
-// in one of two seconds, which leads, and one of 0.75 that alone would fade
-// at once: it does not fade.
-static void TestShotOfTwo(void)
+// in one of two seconds and one of 0.75: it fades at once where the shorter
+// leads, and not where the longer does.
+static void TestShotOfTwo(bool longer)
 {
     Sides(kSword, kBow);
     Side* a = &s_sides[0];
     Side* b = &s_sides[1];
-    Step(a, true, false, 1.0f, 0.5f);
-    Step(a, true, false, 1.0f, 0.5f);
+    const float walk = longer ? 1.0f : 0.25f;
+    Step(a, true, false, walk, 0.5f);
+    Step(a, true, false, walk, 0.5f);
     Set(a->instance, 5, maniGraphParameterTrigger, Int(1));
-    Step(a, false, false, 1.0f, 0.5f);
-    Step(a, false, false, 1.0f, 0.7f);
+    Step(a, false, false, walk, 0.5f);
+    Step(a, false, false, walk, 0.7f);
     float whole = WeightAt(a, 12);
-    CHECK(whole > 0.5f && WeightAt(a, 11) > 0.0f, "the shot plays");
+    CHECK(whole > 0.0f && (longer ? WeightAt(a, 11) < whole : WeightAt(a, 11) > whole),
+          "the shot plays, led by one");
     CHECK(maniGraphInstance_Continue(b->instance, a->instance, 0.0f, NULL, 0, NULL) == mani_success,
           "goes on");
-    Step(b, false, false, 1.0f, 0.03f);
-    Step(b, false, false, 1.0f, 0.03f);
-    CHECK(WeightAt(b, 12) == whole, "and does not fade");
+    Step(b, false, false, walk, 0.03f);
+    Step(b, false, false, walk, 0.03f);
+    CHECK(longer ? WeightAt(b, 12) == whole : WeightAt(b, 12) < whole, "by the one that leads");
+}
+
+// A shot that plays back, 0.3 seconds from its start, has 0.225 left in a
+// clip of 0.75 and fades at once; the saved state says that it plays back.
+static void TestShotBack(void)
+{
+    Sides(kSword, kBow);
+    Side* a = &s_sides[0];
+    Side* b = &s_sides[1];
+    Step(a, false, true, 0.5f, 0.0f);
+    Step(a, false, false, 0.5f, 0.5f);
+    Set(a->instance, 4, maniGraphParameterFloat, Float(-1.0f));
+    Step(a, false, false, 0.5f, 0.2f);
+    CHECK(ShotWeight(a) == 1.0f, "the shot plays whole");
+    RollBack(a);
+    CHECK(maniGraphInstance_Continue(b->instance, a->instance, 0.0f, NULL, 0, NULL) == mani_success,
+          "goes on");
+    Step(b, false, false, 0.5f, 0.03f);
+    Step(b, false, false, 0.5f, 0.03f);
+    CHECK(ShotWeight(b) < 1.0f, "toward its start");
 }
 
 static double Apart(const maniPose* a, const maniPose* b)
@@ -762,7 +784,9 @@ int main(void)
     TestRandomPlay();
     TestSameClips();
     TestShot();
-    TestShotOfTwo();
+    TestShotOfTwo(true);
+    TestShotOfTwo(false);
+    TestShotBack();
     TestEased();
     TestChosenAgain(false);
     TestChosenAgain(true);
