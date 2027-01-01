@@ -84,9 +84,11 @@ enum
     kLawHold,
     kLawWorld,
     kLawMix = kLawWorld,
+    kLawAt,
     kLawRate,
     kLawPlanted,
     kLawPick,
+    kLawState,
     kLawFirst,
     kLawGo,
     kLawJump,
@@ -105,9 +107,10 @@ typedef struct LawGraph
     maniGraphNodeSource nodes[kLawMost + 2];
     uint32_t inputs[kLawMost + 2][3];
     maniGraphScalar weights[kLawMost][3];
-    float points[kLawMost][3];
+    float points[kLawMost][6];
     maniGraphTransitionSource transitions[kLawMost][2];
     maniGraphConditionSource conditions[kLawMost][2];
+    maniGraphModifierSource modifiers[kLawMost][2];
     uint32_t count;
     // Whether a clip may join the group of clips with markers and without.
     bool mixes;
@@ -443,11 +446,14 @@ static inline void LawMachine(LawGraph* g, uint32_t b, uint32_t from, uint32_t t
                                                            .entry = (int32_t)((b + k) % 3),
                                                            .fade = (int32_t)(b % 2),
                                                            .duration = 0.3f,
+                                                           .cooldown = b % 8 < 3 ? 0.5f : 0.0f,
                                                            .conditions = condition,
                                                            .conditionCount = 1};
     }
+    static const uint32_t kTarget = kLawState;
     const maniGraphMachineNodeSource machine = {.transitions = g->transitions[n],
-                                                .transitionCount = 2};
+                                                .transitionCount = 2,
+                                                .target = b % 16 >= 12 ? &kTarget : NULL};
     LawNode(g, maniGraphNodeMachine, 2, from, to)->machine = machine;
 }
 
@@ -567,6 +573,80 @@ static inline void LawReach(LawGraph* g, uint32_t kind, uint32_t b, uint32_t one
     }
 }
 
+// Two modifiers over a node: a bone's local or model rotation and place
+// copied onto another with an offset, a twist spread over the left leg, or
+// a cone and a box that hold the left knee.
+static inline void LawModify(LawGraph* g, uint32_t b, uint32_t one)
+{
+    uint32_t n = g->count;
+    for (uint32_t k = 0; k < 2; ++k)
+    {
+        uint32_t c = k == 0 ? b % 4 : b / 4 % 4;
+        maniGraphModifierSource* m = &g->modifiers[n][k];
+        *m = (maniGraphModifierSource){.kind = maniModifierCopy, .weight = LawScalar(b >> k, 0.7f)};
+        if (c < 2)
+        {
+            m->copy = (maniCopyModifier){
+                .source = kLawHipL,
+                .target = k == 0 ? kLawTail : kLawKneeR,
+                .channels = MANI_COPY_ROTATION | MANI_COPY_TRANSLATION,
+                .model = c == 1,
+                .offset = {{0.05f, 0.0f, 0.1f}, {0.0f, 0.6f, 0.0f, 0.8f}, {1.0f, 1.0f, 1.0f}}};
+        }
+        else if (c == 2)
+        {
+            m->kind = maniModifierTwist;
+            m->twist = (maniGraphTwistSource){.source = kLawHipL,
+                                              .axis = {0.0f, 1.0f, 0.0f},
+                                              .bones = {kLawHipL, kLawKneeL},
+                                              .shares = {-0.5f, 0.5f},
+                                              .count = 2};
+        }
+        else
+        {
+            m->kind = maniModifierLimit;
+            m->limit = (maniLimitModifier){.bone = kLawHipL,
+                                           .axis = {0.0f, 1.0f, 0.0f},
+                                           .rotation = {.kind = maniJointLimitCone, .cone = 0.3f},
+                                           .box = true,
+                                           .low = {0.0f, -0.1f, -0.1f},
+                                           .high = {0.05f, 0.1f, 0.1f}};
+        }
+    }
+    const maniGraphModifyNodeSource modify = {g->modifiers[n], 2};
+    LawNode(g, maniGraphNodeModify, 1, one, 0)->modify = modify;
+}
+
+// A blend space on the plane over two nodes and a third, the first that is
+// neither from the one b names on.
+static inline void LawPlane(LawGraph* g, bool bands, uint32_t b, uint32_t one, uint32_t two)
+{
+    uint32_t n = g->count;
+    uint32_t third = b % n;
+    for (uint32_t k = 0; k < 2 && (third == one || third == two); ++k)
+    {
+        third = (third + 1) % n;
+    }
+    // Once as wide as high, once askew, once two hundred times as high.
+    static const float kPoints[3][6] = {{0.0f, 0.0f, 1.0f, 0.25f, -0.5f, 1.0f},
+                                        {0.2f, -1.0f, 1.0f, 1.0f, -1.0f, 0.5f},
+                                        {0.0f, 0.0f, 0.1f, 20.0f, -0.1f, 15.0f}};
+    const maniGraphPosition at = {
+        b % 2 == 0 ? (uint32_t)kLawAt : MANI_NO_PARAMETER, {kLawMix, 0.0f}, {kLawRate, 0.0f}};
+    memcpy(g->points[n], kPoints[b / 2 % 3], sizeof g->points[n]);
+    maniGraphNodeSource* node = LawNode(
+        g, bands ? maniGraphNodeBlendSpaceBands : maniGraphNodeBlendSpaceTriangles, 3, one, two);
+    g->inputs[n][2] = third;
+    if (bands)
+    {
+        node->bands = (maniGraphBandsNodeSource){at, g->points[n], b / 4 % 2};
+    }
+    else
+    {
+        node->triangulated = (maniGraphTrianglesNodeSource){.position = at, .points = g->points[n]};
+    }
+}
+
 // A node over two others.
 static inline void LawOverTwo(LawGraph* g, uint32_t kind, uint32_t b, uint32_t one, uint32_t two)
 {
@@ -613,8 +693,11 @@ static inline void LawOverTwo(LawGraph* g, uint32_t kind, uint32_t b, uint32_t o
         LawNode(g, maniGraphNodeOneShot, 2, one, two)->oneShot = shot;
         break;
     }
-    default:
+    case 5:
         LawMachine(g, b, one, two);
+        break;
+    default:
+        LawPlane(g, kind == 6, b, one, two);
         break;
     }
 }
@@ -694,8 +777,11 @@ static inline void LawOverOne(LawGraph* g, uint32_t kind, uint32_t b, uint32_t o
     case 7:
         (void)LawNode(g, maniGraphNodeMirror, 1, one, 0);
         break;
+    case 8:
+        LawModify(g, b, one);
+        break;
     default:
-        LawReach(g, kind - 8, b, one);
+        LawReach(g, kind - 9, b, one);
         break;
     }
 }
@@ -717,7 +803,7 @@ static inline uint32_t LawGrow(LawGraph* g, LawBytes* in, uint32_t most)
         }
         if (top > 0 && op % 4 == 0)
         {
-            LawOverOne(g, op / 4 % 15, b, open[top - 1]);
+            LawOverOne(g, op / 4 % 16, b, open[top - 1]);
             open[top - 1] = g->count - 1;
         }
         else if (top > 0 && op % 4 == 1)
@@ -729,7 +815,7 @@ static inline uint32_t LawGrow(LawGraph* g, LawBytes* in, uint32_t most)
             {
                 other = open[--top - 1];
             }
-            LawOverTwo(g, op / 4 % 6, b, other, last);
+            LawOverTwo(g, op / 4 % 8, b, other, last);
             open[top - 1] = g->count - 1;
         }
         else
@@ -769,9 +855,11 @@ static inline bool LawBuild(LawPlay* play, const LawGraph* g, uint32_t count, ui
         LawParameter("normal", maniGraphParameterVec3, 0.0f),
         LawParameter("hold", maniGraphParameterQuat, 1.0f),
         LawParameter("mix", maniGraphParameterFloat, 0.5f),
+        LawParameter("at", maniGraphParameterVec2, 0.3f),
         LawParameter("rate", maniGraphParameterFloat, 1.0f),
         LawParameter("planted", maniGraphParameterFloat, 0.0f),
         LawParameter("pick", maniGraphParameterInt, 0.0f),
+        LawParameter("state", maniGraphParameterInt, 0.0f),
         LawParameter("first", maniGraphParameterInt, 0.0f),
         LawParameter("go", maniGraphParameterTrigger, 0.0f),
         LawParameter("jump", maniGraphParameterTrigger, 0.0f)};
@@ -983,7 +1071,7 @@ static inline const char* LawChoose(LawBytes* in)
         value.b = b % 4 != 0;
         break;
     case maniGraphParameterInt:
-        value.i = (int32_t)(b % 2);
+        value.i = p == kLawState ? (int32_t)(b % 3) - 1 : (int32_t)(b % 2);
         break;
     case maniGraphParameterQuat:
         // A turn about y and a lean.
@@ -996,6 +1084,13 @@ static inline const char* LawChoose(LawBytes* in)
         value.f[1] = type == maniGraphParameterFloat ? 0.0f : kNumbers[b / 8 % 8];
         value.f[2] = type == maniGraphParameterVec3 ? kNumbers[(b / 16 + 3) % 8] : 0.0f;
         break;
+    }
+    if (p == kLawAt)
+    {
+        // At times far outside the points.
+        float far = b >= 192 ? 1000.0f : (b >= 128 ? 10.0f : 1.0f);
+        value.f[0] *= far;
+        value.f[1] *= far;
     }
     for (uint32_t k = 0; k < kLawPlays; ++k)
     {
@@ -1134,7 +1229,9 @@ static inline const char* LawTry(const uint8_t* data, size_t size)
         broken = LawUpdate(kSteps[op / 2 % 8]);
         if (broken == NULL && op / 16 % 4 != 0)
         {
-            broken = LawEvaluate();
+            // At times a save stands between the two.
+            broken = op / 16 % 4 == 1 ? LawReload(op) : NULL;
+            broken = broken == NULL ? LawEvaluate() : broken;
         }
     }
     return broken;
