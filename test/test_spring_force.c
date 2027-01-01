@@ -11,7 +11,8 @@
 // stopped at once by a call of no time. The air's velocity: a character
 // that goes through still air as one that stands in air coming at it, and
 // one that goes with the air as one in none, at any drag; more drag taken
-// further; alike at every host rate. A teleport leaves the tails behind
+// further, and by a drag that grows with the speed to the lift that the
+// balance gives at any step rate; alike at every host rate. A teleport leaves the tails behind
 // unless the state is reset. A force or air not finite is refused
 // and a saved state's are checked.
 
@@ -188,7 +189,7 @@ static void TestAir(void)
     // Only the velocity against the air counts: a character that goes
     // through still air is as one that stands in air coming at it, and one
     // that goes with the air as one that stands in still air, whatever the
-    // drag, turned or not, at the reference's step or half of it. The rest
+    // drag, growing or not, turned or not, at the reference's step or half of it. The rest
     // is the rounding of a place up to 16 away.
     const maniTransform places[2] = {
         {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}},
@@ -199,12 +200,13 @@ static void TestAir(void)
     static const float kDrags[2] = {0.1f, 0.6f};
     maniVec3 blown[2];
     Still();
-    for (int k = 0; k < 8; ++k)
+    for (int k = 0; k < 16; ++k)
     {
         const maniTransform place = places[k / 2 % 2];
+        s_growth = k >= 8 ? 0.2f : 0.0f;
         Config c = kStill;
         c.drag = kDrags[k % 2];
-        c.rate = k >= 4 ? 120.0f : 0.0f;
+        c.rate = k % 8 >= 4 ? 120.0f : 0.0f;
         MakeSet(&c);
         maniVec3 still = InAir(600, place, none, NULL);
         maniVec3 stands = InAir(600, place, none, &against);
@@ -215,6 +217,7 @@ static void TestAir(void)
         CHECK(Distance(still, InAir(600, place, none, &none)) == 0.0f, "air at rest as none");
         blown[k % 2] = k < 2 ? stands : blown[k % 2];
     }
+    s_growth = 0.0f;
     // The same air takes the tail of more drag further.
     Config c = kStill;
     c.drag = kDrags[0];
@@ -226,6 +229,38 @@ static void TestAir(void)
     MakeSet(&c);
     CHECK(Distance(InAir(50, places[0], none, NULL), InAir(50, places[0], none, &against)) == 0.0f,
           "no drag, no wind");
+}
+
+// A chain without stiffness hangs in steady air along what gravity and the
+// air's hold make together: across by (drag + growth * speed) * speed,
+// down by the gravity power. So it is at any step rate, whatever the speed.
+static void TestLift(void)
+{
+    static const float kRates[3] = {30.0f, 60.0f, 144.0f};
+    static const float kSpeeds[4] = {1.0f, 4.0f, 12.0f, 40.0f};
+    static const float kGrowths[2] = {0.0f, 0.05f};
+    Still();
+    for (int k = 0; k < 24; ++k)
+    {
+        Config c = kStill;
+        c.stiffness = 0.0f;
+        c.gravity = 1.0f;
+        c.drag = 0.05f;
+        c.rate = kRates[k % 3];
+        s_growth = kGrowths[k / 12];
+        MakeSet(&c);
+        double speed = (double)kSpeeds[k / 3 % 4];
+        s_airy = true;
+        s_air = (maniVec3){(float)speed, 0.0f, 0.0f};
+        CHECK(Frames(NewState(0), 1.0f / 60.0f, 1200), "twenty seconds of air");
+        maniVec3 a = Position(s_b[1]);
+        maniVec3 b = Position(s_b[2]);
+        double lift = atan2((double)(b.x - a.x), (double)(a.y - b.y));
+        double want = atan2(((double)c.drag + (double)s_growth * speed) * speed, 1.0);
+        CHECK(fabs(lift - want) < 1e-3, "hangs where gravity and the air leave it");
+    }
+    s_growth = 0.0f;
+    Still();
 }
 
 // A character set down 100 away in one frame: the tails point the way it
@@ -345,6 +380,7 @@ int main(void)
     TestFirstCall();
     TestNoForce();
     TestAir();
+    TestLift();
     TestTeleport();
     TestAirRates();
     TestRefusalsAndSaved();

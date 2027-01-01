@@ -109,6 +109,8 @@ static const Config kSwing = {
     0.5f, 1.0f, 0.2f, maniSpringLimitNone, 0.0f, MANI_NO_BONE, 0, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
 
 static const float kHit = 0.05f;
+// What the joints' drag grows by in the sets made.
+static float s_growth = 0.0f;
 // On b0: where the ball is with the root at the origin, the floor's
 // height there and the shell's radius.
 static const maniVec3 kBall = {0.35f, 0.65f, 0.0f};
@@ -139,7 +141,8 @@ static inline void MakeSet(const Config* c)
                                             .limit = c->limit,
                                             .limitAngle = c->angle,
                                             .limitYaw = c->yaw,
-                                            .limitRotation = {0.0f, 0.0f, 0.0f, 1.0f}};
+                                            .limitRotation = {0.0f, 0.0f, 0.0f, 1.0f},
+                                            .dragGrowth = s_growth};
     }
     maniColliderSource colliders[4 + kCrowd] = {
         {s_b[0], maniColliderSphere, {kBall.x, kBall.y - 1.0f, 0.0f}, {0, 0, 0}, kBallRadius, 0},

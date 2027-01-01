@@ -417,14 +417,15 @@ extern "C"
 
     // A motion matching node: no inputs; it plays its database slot's
     // frames. Its query is its continuing frame's bone channels,
-    // interpolated to the playhead toward its entry's next frame, and, for
-    // each time of each trajectory and float track channel in channel
+    // interpolated to the playhead toward its entry's next frame, and,
+    // for each time of each trajectory and float track channel in channel
     // order, a parameter (queryCount of them: vec2 on the ground plane
-    // for trajectory positions and facings, float for float tracks), as
-    // the character drawn is to move: beneath a mirror node it looks for
-    // their mirror images. It searches when period seconds (above 0)
-    // have passed since its last search, when its trigger is set (MANI_NO_PARAMETER for none), when
-    // a clamped entry reaches its end, and when it has no entry. A search
+    // for trajectory positions and facings, float for float tracks). The
+    // positions and facings are those the character drawn is to take:
+    // beneath a mirror node it looks for their mirror images. It searches
+    // when period seconds (above 0) have passed since its last search,
+    // when its trigger is set (MANI_NO_PARAMETER for none), when a
+    // clamped entry reaches its end, and when it has no entry. A search
     // takes the continuing bias and transition cost (finite), the jump
     // threshold, end exclusion and history time (seconds, not negative),
     // the last historyCount picks (0 to MANI_MAX_MATCH_HISTORY) and the
@@ -450,24 +451,25 @@ extern "C"
         maniGraphScalar duration;
     } maniGraphMatchNodeSource;
 
-    // A learned motion matching node: no inputs; it plays its
-    // model slot's state. Its query is its state's features with, for
-    // each time of each trajectory and float track channel of the model's
-    // database in channel order, a parameter (queryCount of them: vec2
-    // on the ground plane for trajectory positions and facings, float for
-    // float tracks), as the character drawn is to move: beneath a mirror
-    // node it looks for their mirror images. It steps its state at the
-    // model's rate, the state between steps taken between the two last, and projects its query
-    // with no state, when its trigger is set (MANI_NO_PARAMETER for none)
-    // and when period seconds (above 0) have passed since its last
-    // projection, through the model's Projector whose filter equals its
-    // tags (none such: no projection; literal tags must name one). A
-    // projection whose features lie farther than transitionCost (finite,
-    // not negative) from the state's becomes the state, and then the
-    // node requests duration seconds of the nearest inertialize node
-    // above it, which the build requires on every path from the output.
-    // It moves by the time its parents give it, forward, and gives the
-    // root's motion and the events whose states rise past 0.5.
+    // A learned motion matching node: no inputs; it plays its model
+    // slot's state. Its query is its state's features with, for each time
+    // of each trajectory and float track channel of the model's database
+    // in channel order, a parameter (queryCount of them: vec2 on the
+    // ground plane for trajectory positions and facings, float for float
+    // tracks). The positions and facings are those the character drawn is
+    // to take: beneath a mirror node it looks for their mirror images. It
+    // steps its state at the model's rate, the state between steps taken
+    // between the two last, and projects its query with no state, when
+    // its trigger is set (MANI_NO_PARAMETER for none) and when period
+    // seconds (above 0) have passed since its last projection, through
+    // the model's Projector whose filter equals its tags (none such: no
+    // projection; literal tags must name one). A projection whose
+    // features lie farther than transitionCost (finite, not negative)
+    // from the state's becomes the state, and then the node requests
+    // duration seconds of the nearest inertialize node above it, which
+    // the build requires on every path from the output. It moves by the
+    // time its parents give it, forward, and gives the root's motion and
+    // the events whose states rise past 0.5.
     typedef struct maniGraphLearnedNodeSource
     {
         uint32_t model;

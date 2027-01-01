@@ -72,7 +72,7 @@ ceiling graph      O2-avx2 168000
 ceiling ik         O2-avx2 54000
 ceiling ikbatch    O2-avx2 31000
 ceiling bodyik     O2-avx2 27000
-ceiling springs    O2-avx2 30000
+ceiling springs    O2-avx2 31000
 ceiling ragdoll    O2-avx2 15000
 ceiling retarget   O2-avx2 13000
 ceiling mirror     O2-avx2 6000
