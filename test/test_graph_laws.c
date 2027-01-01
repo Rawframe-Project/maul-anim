@@ -13,9 +13,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// How many cases to try; a build may ask for fewer.
+#ifndef GRAPH_LAWS_CASES
+#define GRAPH_LAWS_CASES 8000
+#endif
+
 enum
 {
-    kCases = 8000,
+    kCases = GRAPH_LAWS_CASES,
     kLongest = 160
 };
 
@@ -63,18 +68,35 @@ int main(int argc, char** argv)
     if (argc != 2)
     {
         CHECK(s_law.played >= kCases / 2, "half of the cases make graphs");
-        static const maniGraphNodeKind kKinds[] = {
-            maniGraphNodeClip,     maniGraphNodeBlend,        maniGraphNodeMask,
-            maniGraphNodeAdditive, maniGraphNodeSelect,       maniGraphNodeTimeScale,
-            maniGraphNodeSeek,     maniGraphNodeBlendSpace1D, maniGraphNodeMachine,
-            maniGraphNodeOneShot,  maniGraphNodeInertialize,  maniGraphNodeMatch,
-            maniGraphNodeSpring,   maniGraphNodeMirror,       maniGraphNodeTurnLimit,
-            maniGraphNodeFootLock, maniGraphNodeTwoBone,      maniGraphNodeAim,
-            maniGraphNodeCcd,      maniGraphNodeFabrik,       maniGraphNodeBodyXpbd,
-            maniGraphNodeBodySdls, maniGraphNodeFeet};
+        static const maniGraphNodeKind kKinds[] = {maniGraphNodeClip,
+                                                   maniGraphNodeBlend,
+                                                   maniGraphNodeMask,
+                                                   maniGraphNodeAdditive,
+                                                   maniGraphNodeSelect,
+                                                   maniGraphNodeTimeScale,
+                                                   maniGraphNodeSeek,
+                                                   maniGraphNodeBlendSpace1D,
+                                                   maniGraphNodeMachine,
+                                                   maniGraphNodeOneShot,
+                                                   maniGraphNodeInertialize,
+                                                   maniGraphNodeMatch,
+                                                   maniGraphNodeSpring,
+                                                   maniGraphNodeMirror,
+                                                   maniGraphNodeTurnLimit,
+                                                   maniGraphNodeFootLock,
+                                                   maniGraphNodeTwoBone,
+                                                   maniGraphNodeAim,
+                                                   maniGraphNodeCcd,
+                                                   maniGraphNodeFabrik,
+                                                   maniGraphNodeBodyXpbd,
+                                                   maniGraphNodeBodySdls,
+                                                   maniGraphNodeFeet,
+                                                   maniGraphNodeBlendSpaceBands,
+                                                   maniGraphNodeBlendSpaceTriangles,
+                                                   maniGraphNodeModify};
         for (uint32_t k = 0; k < sizeof kKinds / sizeof kKinds[0]; ++k)
         {
-            CHECK(s_law.kinds[kKinds[k]] >= 300, "every kind plays");
+            CHECK(s_law.kinds[kKinds[k]] >= kCases / 30, "every kind plays");
         }
     }
     printf("%u broken; %u graphs of %u cases\n", (unsigned)broken, (unsigned)s_law.played,

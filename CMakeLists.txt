@@ -344,6 +344,12 @@ if(MAUL_ANIM_BUILD_TESTS)
         maul_add_test(graph_retarget WHITEBOX)
         maul_add_test(graph_mirror WHITEBOX)
         maul_add_test(graph_laws)
+        # The longest suite starts first. It has one thread, in which
+        # ThreadSanitizer finds nothing, so there it tries fewer cases.
+        set_tests_properties(graph_laws PROPERTIES COST 100)
+        if(MAUL_ANIM_TSAN)
+            target_compile_definitions(test_graph_laws PRIVATE GRAPH_LAWS_CASES=1000)
+        endif()
         maul_add_test(graph_inspect)
         maul_add_test(guide)
         maul_add_test(graph_subset WHITEBOX)
