@@ -917,6 +917,49 @@ static void TestCursor(void)
           "not a cursor");
 }
 
+// Play that passes so many samples a pose, forward and back, then slower and
+// by jumps: the cursor's poses and floats are random access's, whether it
+// holds a pose's samples or lets the pose pass it by.
+static void TestCursorPassing(void)
+{
+    static const float kFrames[8] = {2.0f, 0.25f, 2.5f, 1.0f, 3.0f, -2.0f, -0.5f, 7.0f};
+    BuildFull(2.0f);
+    maniCompressOptions options = maniDefaultCompressOptions();
+    CHECK(Compress(&options, NULL) == mani_success, "compresses");
+    maniClip clip;
+    CHECK(Open(&clip).result == mani_success, "opens");
+    maniPose* a = NULL;
+    maniPose* b = NULL;
+    CHECK(maniInitPose(&s_skeleton, s_poseA, sizeof s_poseA, &a) == mani_success &&
+              maniInitPose(&s_skeleton, s_poseB, sizeof s_poseB, &b) == mani_success,
+          "poses");
+    const size_t sizes[2] = {maniClip_GetCursorSize(&clip), maniClip_GetCursorCompactSize(&clip)};
+    for (int c = 0; c < 2; ++c)
+    {
+        maniClipCursor* cursor = NULL;
+        CHECK(maniInitClipCursor(s_cursorMemory, sizes[c], &cursor) == mani_success, "a cursor");
+        float frame = 0.0f;
+        bool same = true;
+        for (int pose = 0; pose < 400; ++pose)
+        {
+            // Ten poses at each speed, wrapped into the clip's 60 frames.
+            frame = fmodf(frame + kFrames[pose / 10 % 8] + 60.0f, 60.0f);
+            float time = frame / 30.0f;
+            float fa[4];
+            float fb[4];
+            same = same && maniClip_Sample(&clip, &s_skeleton, time, a) == mani_success &&
+                   maniClipCursor_Sample(cursor, &clip, &s_skeleton, time, b) == mani_success &&
+                   SameLocals(a, b);
+            // The floats after the pose, and now and then of another time.
+            float at = pose % 7 == 0 ? 2.0f - time : time;
+            same = same && maniClip_SampleFloats(&clip, at, fa, 4, NULL) == mani_success &&
+                   maniClipCursor_SampleFloats(cursor, &clip, at, fb, 4, NULL) == mani_success &&
+                   memcmp(fa, fb, sizeof fa) == 0;
+        }
+        CHECK(same, "the same bits at any speed");
+    }
+}
+
 // Two clips of the same bones and the same decoded floats a sample, split
 // otherwise between bones and float tracks, at one address with one
 // identity, as a crafted file may have: the cursor must not take the one
@@ -2114,6 +2157,7 @@ int main(int argc, char** argv)
     TestBonePrecisions();
     TestAdditiveCompressed();
     TestCursor();
+    TestCursorPassing();
     TestCursorOfAnotherSplit();
     TestCursorRandom();
     TestCursorConstantRotations();
