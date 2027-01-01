@@ -7,21 +7,45 @@ may change the API, the ABI and every data format.
 
 ## [0.17.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.16.0...v0.17.0) (2027-01-01)
 
-
-### ⚠ BREAKING CHANGES
-
-* **fbx:** an FBX clip is refused, with `maniImportReasonBuild` and `maniBuildReasonTiming`, when reading and sampling it takes more steps than 67,108,864, one for each byte of the document and 16 for each bone and float track at each sample. A lower sample rate may take it. A skeleton of a document whose stacks take more than the first two together may have more helper bones than before, so its identity changes, and clips for it are built again.
-
-### Fixed
-
-* **fbx:** bound what clips and skeletons evaluate ([#422](https://github.com/Rawframe-Project/maul-anim/issues/422)) ([3b48c35](https://github.com/Rawframe-Project/maul-anim/commit/3b48c3593b390b87373c4c736d1bbad5696edc98))
-* **fbx:** give a float track fewer steps than a bone ([#426](https://github.com/Rawframe-Project/maul-anim/issues/426)) ([95ed7a8](https://github.com/Rawframe-Project/maul-anim/commit/95ed7a85792bb11183ca0ec23d4c3f5d18c7ecc8))
-
-
 ### Changed
 
-* **clip:** let a cursor sample as random access while poses pass it by ([#424](https://github.com/Rawframe-Project/maul-anim/issues/424)) ([dd21835](https://github.com/Rawframe-Project/maul-anim/commit/dd21835d39f4d53853e51e2c59e6bd0c8812ae90))
-* **compress:** measure eight samples at a time in the rate search ([#423](https://github.com/Rawframe-Project/maul-anim/issues/423)) ([1d8a17a](https://github.com/Rawframe-Project/maul-anim/commit/1d8a17aa51aecff195ea540ff9e3e283d99c99b4))
+- **Breaking:** an FBX clip is refused, with `maniImportReasonBuild` and
+  `maniBuildReasonTiming`, when it takes more steps to read and sample than
+  it may. A step is a model or a channel at a sample, or a key, property or
+  connection read. A clip may take 67,108,864, one for each byte of the
+  document, and at each sample 16 for each bone and 4 for each float track.
+  A character of 300 bones with all three channels on ten layers still
+  fits for eight minutes at 30 samples a second. A lower sample
+  rate may take a clip that is refused. Before, a file of less than 100 KB
+  could keep the importer busy for hours
+  ([#422](https://github.com/Rawframe-Project/maul-anim/pull/422),
+  [#426](https://github.com/Rawframe-Project/maul-anim/pull/426)).
+- **Breaking, may change results:** `maniBuildFbxSkeleton` looks at the
+  document's clips for bones that need a helper within the same bound, over
+  all of them together. Past it, each model that ignores its parent's scale
+  gets its helper unseen. Such a skeleton plays the same, but may have more
+  bones than in 0.16.0. Then its identity changes, and its clips are built
+  again. The 89 skeletons and 96 clips of ufbx's 690 test files are byte
+  for byte the same
+  ([#422](https://github.com/Rawframe-Project/maul-anim/pull/422)).
+- `maniCompressClip` is 3.0 times as fast as in 0.16.0 with AVX2, 1.9 times
+  with SSE2 and 1.5 times on an Apple M5, for a person of 66 bones in
+  smooth motion at 120 samples a second, and gives the same bytes. Motion
+  that is mostly noise gains less, and with SSE2 a single such clip can
+  take up to 19 % more instructions. At its peak a call for such a person
+  takes 1.3 MB from the allocator, where it took 0.8
+  ([#423](https://github.com/Rawframe-Project/maul-anim/pull/423)).
+- A clip cursor costs no more than sampling without one when each pose
+  passes both samples of the last, as a clip of 120 samples a second played
+  60 times a second does. Before, such a pose took up to half as long
+  again. A cursor takes 4 bytes more
+  ([#424](https://github.com/Rawframe-Project/maul-anim/pull/424)).
+- No file format changed: what 0.16.0 built opens as before. States saved
+  by 0.16.0 are refused, as every release refuses those of another.
+- The guide says when a cursor pays and when to leave it out, and what an
+  import from an untrusted file may cost with and without a memory budget
+  ([#424](https://github.com/Rawframe-Project/maul-anim/pull/424),
+  [#426](https://github.com/Rawframe-Project/maul-anim/pull/426)).
 
 ## [0.16.0](https://github.com/Rawframe-Project/maul-anim/compare/v0.15.0...v0.16.0) (2027-01-01)
 
