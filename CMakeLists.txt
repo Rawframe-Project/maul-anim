@@ -464,7 +464,7 @@ if(MAUL_ANIM_FUZZ)
     target_compile_options(maul-anim PRIVATE -fsanitize=fuzzer-no-link,address,undefined
                                              -fno-sanitize-recover=all)
     target_link_options(maul-anim PUBLIC -fsanitize=address,undefined)
-    foreach(area skeleton skin influences morph clip graph graph_state graph_json match learned checkpoint spring ragdoll retarget mirror map_json json gltf meshopt draco fbx)
+    foreach(area skeleton skin influences morph clip graph graph_state graph_play graph_json match learned checkpoint spring ragdoll retarget mirror map_json json gltf meshopt draco fbx)
         add_executable(fuzz_${area} test/fuzz_${area}.c)
         target_link_libraries(fuzz_${area} PRIVATE maul-anim)
         # Internal readers (JSON) are fuzzed through their own headers.

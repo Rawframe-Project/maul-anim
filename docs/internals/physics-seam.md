@@ -24,7 +24,7 @@ Constant drag cannot make one tail heavy in a breeze, streaming in a gallop and 
 
 `next = now + w h + ((now - before - w h)(1 - d) + F) / (1 + G |now - before - w h|)`
 
-with `G = g (dh / d) / h`, which is what the builder stores. The forces are divided as the speed is. So a tail without stiffness hangs in steady air at the angle from straight down whose tangent is `(d + g v) v` over its gravity power, at any step rate and any speed; `test_spring_force` holds it from 30 to 144 steps a second and up to 40 lengths a second. Two other forms were tried on a chain of four joints in a gallop. Adding `g v` to the drag and holding the sum at 1 gives the same lift until it meets that bound, where the tail stops dead in a step. Dividing the speed alone never overshoots, but lifts the tail by up to 10 degrees less at 30 steps a second than at 960. With g at 0 the step is the one above, bit for bit.
+with `G = g (dh / d) / h`, which is what the builder stores. The forces are divided as the speed is. So a tail without stiffness hangs in steady air at the angle from straight down whose tangent is `(d + g v) v` over its gravity power times the head's scale, at any step rate and any speed; `test_spring_force` holds it from 30 to 144 steps a second and up to 40 lengths a second. Two other forms were tried on a chain of four joints in a gallop. Adding `g v` to the drag and holding the sum at 1 gives the same lift until it meets that bound, where the tail stops dead in a step. Dividing the speed alone never overshoots, but lifts the tail by up to 10 degrees less at 30 steps a second than at 960. With g at 0 the step is the one above, bit for bit.
 
 `VRMC_springBone` has no wind. Godot's simulator takes an external force and no velocity of the air.
 

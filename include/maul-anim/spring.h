@@ -197,10 +197,11 @@ extern "C"
     ///                   (wind), in lengths a second, or NULL for air at
     ///                   rest, as for the force. Each joint's drag slows its
     ///                   tail against the air, so wind takes a tail of much
-    ///                   drag along and one of little drag less; one of drag
-    ///                   0 it does not move. A free tail comes to the air's
-    ///                   velocity. In a spring with a center bone, drag
-    ///                   slows against the center moved by the air.
+    ///                   drag along and one of little drag less; one without
+    ///                   drag and without drag growth it does not move. A
+    ///                   free tail comes to the air's velocity. In a spring
+    ///                   with a center bone, drag slows against the center
+    ///                   moved by the air.
     /// @param delta      The time in seconds, finite, either sign.
     /// @return `mani_success`; `mani_errorInvalid` for a state no init
     /// made, a NULL pose, a pose of another bone count or holding a
