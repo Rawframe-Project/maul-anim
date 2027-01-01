@@ -31,7 +31,8 @@ extern "C"
     // beside the document's options.
     typedef struct maniImportClipOptions
     {
-        // Samples per second; 0 for the format's default.
+        // Samples per second; 0 for the document's own rate, as each build
+        // finds it.
         float sampleRate;
         maniLoopPolicy loop;
         // maniAdditiveNone, or the basis a difference clip is taken from.
@@ -389,6 +390,28 @@ extern "C"
     MANI_API const char* maniGltf_GetAnimationName(const maniGltf* gltf, uint32_t animation,
                                                    size_t* lengthOut);
 
+    // What maniBuildGltfClip made: how many of the animation's channels the
+    // clip holds, its samples a second, and how far its bones stray between
+    // samples from the document's own curves. The error is in glTF's
+    // metres, in the scene where the skeleton stands: the nodes above its
+    // root count with their rest, so a skeleton in centimetres under a node
+    // of scale 0.01 is measured as it is seen. It is the farthest any bone
+    // lies off, or a point 3 cm from it along its axes, at seven times
+    // between any two samples (at other times by up to a tenth more), with
+    // its time and its bone. Playback goes straight from one sample to the
+    // next, so a key between two samples is cut short, and so is the arc of
+    // a wide turn. The pose is measured as it was before root motion is
+    // taken out or a difference clip made; step channels and float tracks
+    // do not count.
+    typedef struct maniGltfClipReport
+    {
+        uint32_t channelCount;
+        float sampleRate;
+        float error;
+        float errorTime;
+        uint32_t errorBone;
+    } maniGltfClipReport;
+
     /// Builds one animation as a clip of an opened skeleton:
     /// translation, rotation and scale channels on its bones (found by
     /// name), morph weights of its bones and of meshes it skins, and
@@ -398,14 +421,29 @@ extern "C"
     /// animation's latest key over every channel. The clip's root motion,
     /// if any, is taken out as maniBuildClip takes it.
     ///
+    /// glTF names no frame rate, but its keys show one. With a sample rate
+    /// of 0 the clip takes the first of these that every key of the
+    /// channels it holds lies on: 30, 24, 25, 60, 50, 48, 120; 24, 30, 48,
+    /// 60 and 120 slowed by 1000 / 1001; and where a channel has eight keys
+    /// after 0 or more, the whole rates from 24 to 240. Keys on none of them
+    /// are held against the same list once more, half a millisecond allowed,
+    /// since some programs write times in whole milliseconds.
+    ///
+    /// Where the keys lie on no rate, the clip takes the first of 30, 60,
+    /// 120 and 240 at which no bone strays by more than 1 mm as the report
+    /// measures it, or 240. The rate is raised only as long as the samples
+    /// times the bones with keys stay within 4,194,304, so a small file that
+    /// names a long clip does not buy hours of work.
+    ///
     /// @param builder     The builder.
     /// @param gltf        The document, its buffers supplied.
     /// @param animation   The animation.
     /// @param skeleton    An opened skeleton.
     /// @param options     The options the skeleton was built with.
-    /// @param clipOptions The clip's settings; sample rate 0 for 30.
-    /// @param boundOut    Receives how many of the animation's channels the
-    ///                    clip holds; 0 on another failure than
+    /// @param clipOptions The clip's settings; sample rate 0 for the keys'
+    ///                    own.
+    /// @param reportOut   Receives the report, which takes a measurement;
+    ///                    zeroed on another failure than
     ///                    mani_errorBusy. May be NULL.
     /// @return `mani_success`; `mani_errorInvalid` for a NULL argument, an
     /// animation past the count, options out of range, or a clip setting
@@ -421,7 +459,7 @@ extern "C"
     MANI_NODISCARD MANI_API maniImportResult
     maniBuildGltfClip(maniBuilder* builder, const maniGltf* gltf, uint32_t animation,
                       const maniSkeleton* skeleton, const maniGltfOptions* options,
-                      const maniImportClipOptions* clipOptions, uint32_t* boundOut);
+                      const maniImportClipOptions* clipOptions, maniGltfClipReport* reportOut);
 
     /// Reads the document's `VRMC_springBone` extension (version 1.0) as
     /// spring bone sources on an opened skeleton: colliders,

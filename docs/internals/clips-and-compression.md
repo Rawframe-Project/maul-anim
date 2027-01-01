@@ -18,7 +18,7 @@ Setting a local marks the model stale; `maniPose_ComputeModel` composes it in bo
 
 ## Clips on one grid
 
-A clip holds samples on one uniform grid: each multiple of 1 / rate up to the duration (30 a second by default, at most `MANI_MAX_SAMPLES`). The builder ([`src/clip_build.c`](../../src/clip_build.c)) evaluates every channel of the source's keys (step, linear or cubic spline, glTF's three interpolations) at each sample time in binary64, with the library's own trigonometry, and rounds once. Rotations are normalized and each put in the hemisphere of the sample before.
+A clip holds samples on one uniform grid: each multiple of 1 / rate up to the duration (an import takes the document's rate by default, at most `MANI_MAX_SAMPLES`). The builder ([`src/clip_build.c`](../../src/clip_build.c)) evaluates every channel of the source's keys (step, linear or cubic spline, glTF's three interpolations) at each sample time in binary64, with the library's own trigonometry, and rounds once. Rotations are normalized and each put in the hemisphere of the sample before.
 
 One grid makes any time cost the same: a division gives the two samples and the factor between them, translation and scale interpolate linearly and rotations by normalized lerp. Seeking, backward play and phase sync, which graphs do constantly, cost what forward play costs. The price is that a step key lands on the first sample at or after it and is spread over one sample period by interpolation; the sample rate is the host's lever, and `maniBuilder_MeasureClip` reports how late each step plays.
 

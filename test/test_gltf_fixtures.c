@@ -188,11 +188,11 @@ static void CheckTrack(const FixtureTrack* t)
                 BuildSkeleton(builder, gltf, t->node, &skeleton);
     CHECK(open, t->file);
     maniGltfOptions options = maniDefaultGltfOptions();
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     bool built =
         open && maniBuildGltfClip(
                     builder, gltf, t->animation, &skeleton, &options,
-                    &(maniImportClipOptions){.sampleRate = 30.0f, .loop = maniLoopClamp}, &bound)
+                    &(maniImportClipOptions){.sampleRate = 30.0f, .loop = maniLoopClamp}, &report)
                         .result == mani_success;
     maniClip clip;
     size_t clipSize = 0;
@@ -265,13 +265,13 @@ static void TestExternalBuffers(void)
     CHECK(gltf != NULL &&
               maniBuildGltfSkin(builder, gltf, 0, &skeleton, &options).result == mani_success,
           "the skin");
-    uint32_t bound = 0;
+    maniGltfClipReport report = {0};
     CHECK(gltf != NULL &&
               maniBuildGltfClip(
                   builder, gltf, 0, &skeleton, &options,
-                  &(maniImportClipOptions){.sampleRate = 30.0f, .loop = maniLoopClamp}, &bound)
+                  &(maniImportClipOptions){.sampleRate = 30.0f, .loop = maniLoopClamp}, &report)
                       .result == mani_success &&
-              bound == 1,
+              report.channelCount == 1,
           "the clip");
     maniCloseGltf(gltf);
     maniDestroyBuilder(builder);

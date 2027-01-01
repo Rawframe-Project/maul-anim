@@ -25,7 +25,7 @@ maniResult skeletonCopied = maniBuilder_CopyBuilt(builder, skeletonFile, skeleto
 maniSkeleton skeleton;
 maniFileResult skeletonOpened = maniOpenSkeleton(skeletonFile, skeletonSize, &skeleton);
 
-maniImportClipOptions clipOptions = maniDefaultImportClipOptions();   // 30 samples a second
+maniImportClipOptions clipOptions = maniDefaultImportClipOptions();   // the keys' own rate
 maniImportResult clipImported =
     maniBuildGltfClip(builder, gltf, 0, &skeleton, &options, &clipOptions, NULL);
 size_t clipSize = 0;
@@ -36,6 +36,10 @@ maniCloseGltf(gltf);
 ```
 
 glTF has no skeleton object: skins whose joints share nodes form one skeleton, numbered by their lowest skin (`maniGltf_GetSkeletonCount`). A node's bone name is its name, or its name followed by `#` and its index when it has none or repeats an earlier one; `maniGltf_GetRenamedNode` lists those, so a program binding by name across exports can warn. The options choose the target axes (a signed permutation, for a Z-up engine) and whether the transform above the root is folded into it or reported (`maniGltf_GetSkeletonPlacement`).
+
+glTF names no frame rate, so the clip finds it in the keys: an animation keyed 24 times a second becomes a clip of 24 samples a second, and its samples are its keys. It knows the usual rates (30, 24, 25, 60, 50, 48, 120, and film's and television's 23.976 and the like), any other whole one up to 240 when enough keys show it, and times rounded to milliseconds. Keys that lie on no rate are cut short between samples, so the clip takes the first of 30, 60, 120 and 240 samples a second at which no bone strays by more than 1 mm, or 240 (a very long clip stops sooner). Each doubles the clip's size; name a `sampleRate` to decide yourself.
+
+The last argument takes a report (`maniGltfClipReport`): the rate, and how far the bones lie from the document's curves at worst, in meters as the scene shows them (also where the skeleton is in centimeters under a node of scale 0.01), with the bone and the time. Look at it for fast motions: playback goes straight from sample to sample where glTF turns along the arc, so a shin that turns by 60 degrees between two keys strays by a few millimeters even at the keys' own rate. Twice the rate takes most of that away.
 
 Clip options (`maniImportClipOptions`) set the sample rate, loop policy, additive basis and root motion source per clip. Morph weights become float tracks named node `/` target; `KHR_animation_pointer` channels to other properties become float tracks named by the pointer.
 
