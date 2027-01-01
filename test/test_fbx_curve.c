@@ -131,7 +131,7 @@ static maniImportResult Read(const char* text, int64_t id, maniFbxCurve* curve)
     CHECK(r.result == mani_success, "opens");
     if (r.result == mani_success)
     {
-        r = maniFbxReadCurve(fbx, maniFbxFindObject(fbx, id), curve);
+        r = maniFbxReadCurve(fbx, maniFbxFindObject(fbx, id), NULL, curve);
         // The keys outlive the document for the checks: copied out.
         static maniFbxKey s_keys[16];
         uint32_t n = curve->count < 16 ? curve->count : 16;

@@ -480,7 +480,7 @@ static void TestSplit(void)
     maniFbx* fbx = NULL;
     maniFbxAnimation a;
     bool read = maniOpenFbx(builder, kSplit, strlen(kSplit), &fbx).result == mani_success &&
-                maniFbxReadStack(fbx, 0, &a).result == mani_success;
+                maniFbxReadStack(fbx, 0, NULL, &a).result == mani_success;
     static const struct
     {
         uint32_t model;
@@ -507,14 +507,19 @@ static void TestSplit(void)
     CHECK(right, "a 6.x model's properties split from its attribute's");
     double v[3] = {0, 0, 0};
     uint32_t limb = read ? fbx->models[0] : 0;
+    uint32_t matched[16];
+    uint32_t first = 0;
+    uint32_t run = read ? maniFbxAnimatedRun(&a, limb, &first) : 0;
+    CHECK(run <= 16, "the channels fit");
     CHECK(read && !maniFbxAnimateProperty(&a, fbx, limb, "Size", 4, 0.5, 0, v) &&
-              maniFbxAnimateAttribute(&a, fbx, limb, "Size", 4, 0.5, v) && Near(v[0], 75.0),
+              maniFbxMatchChannels(&a, fbx, first, run, true, "Size", 4, matched) == 1 &&
+              maniFbxAnimateChannels(&a, matched, 1, "Size", 4, 0.5, v) && Near(v[0], 75.0),
           "an attribute's property animates apart from the model's");
     if (read)
     {
         maniFbxReleaseAnimation(fbx, &a);
     }
-    CHECK(read && maniFbxReadStack(fbx, 1, &a).result == mani_success && a.start == 0 &&
+    CHECK(read && maniFbxReadStack(fbx, 1, NULL, &a).result == mani_success && a.start == 0 &&
               a.stop == 23093079000,
           "a range from ReferenceTime alone");
     if (read)
@@ -539,7 +544,7 @@ static void Refused(const char* takes, const char* marker, const char* label)
     maniFbxAnimation a;
     bool opened = maniOpenFbx(builder, text, strlen(text), &fbx).result == mani_success;
     maniImportResult r =
-        opened ? maniFbxReadStack(fbx, 0, &a) : (maniImportResult){mani_success, 0, 0, 0};
+        opened ? maniFbxReadStack(fbx, 0, NULL, &a) : (maniImportResult){mani_success, 0, 0, 0};
     const char* at = marker != NULL ? strstr(text, marker) : NULL;
     CHECK(opened && r.result == mani_errorFormat && r.reason == maniImportReasonProperty &&
               (at == NULL || r.offset == (uint64_t)(at - text)),

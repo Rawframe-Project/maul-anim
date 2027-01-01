@@ -87,7 +87,7 @@ static void Curve(const maniFbx* fbx, uint32_t object)
 {
     maniFbxCurve curve;
     if (maniFbxNameIs(fbx, fbx->objects[object].node, "AnimationCurve", 14) &&
-        maniFbxReadCurve(fbx, object, &curve).result == mani_success)
+        maniFbxReadCurve(fbx, object, NULL, &curve).result == mani_success)
     {
         Evaluate(fbx, &curve);
     }
@@ -100,7 +100,7 @@ static void Keys(const maniFbx* fbx)
     {
         maniFbxCurve curve;
         if (maniFbxFindChild(fbx, n, "Key", 3) != MANI_FBX_NONE &&
-            maniFbxReadKeys(fbx, n, 0, &curve).result == mani_success)
+            maniFbxReadKeys(fbx, n, 0, NULL, &curve).result == mani_success)
         {
             Evaluate(fbx, &curve);
         }
@@ -114,10 +114,10 @@ static void Blend(const maniFbx* fbx, uint32_t object)
     {
         return;
     }
-    (void)maniFbxBlendChannelModel(fbx, object);
+    (void)maniFbxBlendChannelModel(fbx, object, NULL);
     (void)maniFbxBlendRestPercent(fbx, object);
     uint32_t count = 0;
-    (void)maniFbxReadBlendShapes(fbx, object, NULL, &count);
+    (void)maniFbxReadBlendShapes(fbx, object, NULL, NULL, &count);
     if (count == 0 || count > 1024)
     {
         return;
@@ -125,7 +125,7 @@ static void Blend(const maniFbx* fbx, uint32_t object)
     maniFbxBlendShape* shapes = malloc(count * sizeof *shapes);
     double* effective = malloc(count * sizeof *effective);
     if (shapes != NULL && effective != NULL &&
-        maniFbxReadBlendShapes(fbx, object, shapes, &count).result == mani_success)
+        maniFbxReadBlendShapes(fbx, object, NULL, shapes, &count).result == mani_success)
     {
         static const double kWeights[5] = {-1.5, -0.25, 0.0, 0.4, 2.0};
         for (uint32_t k = 0; k < 5; ++k)
@@ -145,7 +145,7 @@ static void Stacks(const maniFbx* fbx)
     for (uint32_t k = 0; k < maniFbxStackCount(fbx) && k < 4; ++k)
     {
         maniFbxAnimation a;
-        if (maniFbxReadStack(fbx, k, &a).result != mani_success)
+        if (maniFbxReadStack(fbx, k, NULL, &a).result != mani_success)
         {
             continue;
         }
@@ -173,7 +173,7 @@ static void Clips(maniBuilder* builder, const maniFbx* fbx, const maniSkeleton* 
     for (uint32_t k = 0; k < maniFbx_GetClipCount(fbx) && k < 3; ++k)
     {
         maniFbxAnimation a;
-        if (maniFbxReadStack(fbx, k, &a).result != mani_success)
+        if (maniFbxReadStack(fbx, k, NULL, &a).result != mani_success)
         {
             continue;
         }
