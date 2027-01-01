@@ -4,8 +4,8 @@
 // A clip node's step in an update: its playhead moved by its own speed
 // and time factor or set by a seek, or as its sync group's leader moves,
 // by phase or by markers; its events listed and its root motion added.
-// A group's leader is the first member declared one, else the member
-// weighed most.
+// A group's leader is, of the members a parent reached, the first declared
+// one, else the one weighed most.
 
 #include "graph_clip_step.h"
 
