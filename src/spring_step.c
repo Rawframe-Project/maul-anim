@@ -231,22 +231,6 @@ static maniSpringShape ShapeAt(const Step* s, uint32_t collider)
                              maniSpringWord(s->work, at + 6), s->work[at + 7], s->work[at + 8]};
 }
 
-// The tail kept at length from the head, within the limit.
-static maniVec3 Keep(const uint8_t* joint, maniQuat frame, maniVec3 head, maniVec3 tail,
-                     maniVec3 pull, float length)
-{
-    maniVec3 direction = maniVec3Normalize(maniVec3Sub(tail, head), pull);
-    uint32_t limit = maniLoadU32(joint + maniSpringJointLimit);
-    if (limit != maniSpringLimitNone)
-    {
-        maniVec3 local = maniQuatRotate(maniQuatConjugate(frame), direction);
-        local = maniSpringLimitDirection(limit, maniSpringFileFloat(joint + maniSpringJointAngle),
-                                         maniSpringFileFloat(joint + maniSpringJointYaw), local);
-        direction = maniQuatRotate(frame, local);
-    }
-    return maniVec3Add(head, maniVec3Scale(direction, length));
-}
-
 // Joint j of a spring whose colliders begin at link: its tail moved from
 // now and before (model space at the step), the chain's motion so far.
 static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, const Rigid* chain,
@@ -258,14 +242,9 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
     maniVec3 tail = Move(chain, h.tail);
     float length = maniVec3Length(maniVec3Sub(tail, head));
     maniVec3 pull = maniVec3Normalize(maniVec3Sub(tail, head), kUp);
-    // The limit's frame in the head's space, mirrored with the head: the
-    // limits are alike under the x mirror a model scale holds.
-    maniQuat local = {maniSpringFileFloat(e + maniSpringJointFrame),
-                      maniSpringFileFloat(e + maniSpringJointFrame + 4),
-                      maniSpringFileFloat(e + maniSpringJointFrame + 8),
-                      maniSpringFileFloat(e + maniSpringJointFrame + 12)};
-    maniQuat frame =
-        maniQuatMul(maniQuatMul(chain->rotation, h.rotation), maniSpringMirror(local, h.mirror));
+    const maniSpringReach reach = {
+        e, maniSpringLimitFrame(e, maniQuatMul(chain->rotation, h.rotation), h.mirror), head, pull,
+        length};
     // Gravity and the external force, both in the world, the force at
     // the joint's share of a step.
     maniVec3 world =
@@ -277,7 +256,7 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
     maniVec3 next = maniVec3Add(now, maniVec3Scale(maniVec3Sub(now, before), 1.0f - drag));
     next = maniVec3Add(next, maniVec3Scale(pull, stiffness * h.scale));
     next = maniVec3Add(next, maniVec3Scale(gravity, h.scale));
-    next = Keep(e, frame, head, next, pull, length);
+    next = maniSpringKeep(&reach, next);
     float radius = maniSpringFileFloat(e + maniSpringJointHitRadius) * h.scale;
     uint32_t first = 0;
     uint32_t end = 0;
@@ -295,7 +274,7 @@ static maniVec3 MoveTail(const Step* s, uint32_t joint, const uint8_t* spring, c
         if (maniSpringCollide(&shape, next, radius, &direction, &distance))
         {
             next = maniVec3Sub(next, maniVec3Scale(direction, distance));
-            next = Keep(e, frame, head, next, pull, length);
+            next = maniSpringKeep(&reach, next);
         }
     }
     *pullOut = pull;

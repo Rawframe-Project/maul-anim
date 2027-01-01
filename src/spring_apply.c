@@ -10,8 +10,8 @@
 // steps the tails go on with their heads, which the pose has moved.
 // Each tail is put at its bone's length toward that point and pushed
 // out of its spring's colliders as they stand at the last call's end,
-// as a step pushes, so a tail moved on does not cross one; the state is
-// only read.
+// as a step pushes, so a tail moved on does not cross one, and kept within
+// its joint's limit at first and after each push; the state is only read.
 // Joints turn from the root of each chain: a joint's turn in model space
 // q, with its parent's model rotation P (turned with the chain), turns
 // its local rotation by P* q P, mirrored when the parent's scale is a
@@ -27,6 +27,7 @@
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
+#include "maul-anim/build.h"
 #include "maul-anim/pose.h"
 #include "maul-anim/skeleton.h"
 #include "maul-anim/spring.h"
@@ -141,8 +142,9 @@ static void MakeShapes(Shapes* s)
 }
 
 // A tail of the joint's radius pushed out of the spring's colliders (or
-// back into inside ones), in the order the steps take them.
-static maniVec3 PushOut(const Shapes* s, maniVec3 tail, float radius)
+// back into inside ones), in the order the steps take them, and kept within
+// its reach after each (NULL for a joint without a limit).
+static maniVec3 PushOut(const Shapes* s, const maniSpringReach* reach, maniVec3 tail, float radius)
 {
     for (uint32_t k = s->first; k < s->end; ++k)
     {
@@ -165,6 +167,7 @@ static maniVec3 PushOut(const Shapes* s, maniVec3 tail, float radius)
         if (maniSpringCollide(shape, tail, radius, &direction, &distance))
         {
             tail = maniVec3Sub(tail, maniVec3Scale(direction, distance));
+            tail = reach != NULL ? maniSpringKeep(reach, tail) : tail;
         }
     }
     return tail;
@@ -204,10 +207,22 @@ static void ApplySpring(const Apply* a, uint32_t spring)
         // colliders: the steps' tails are, but a tail moved on between
         // steps can cross a collider by as far as it moves.
         maniVec3 to = maniVec3Normalize(maniVec3Sub(sim, p), from);
-        maniVec3 shown = maniVec3Add(p, maniVec3Scale(to, maniVec3Length(maniVec3Sub(tail, p))));
+        float length = maniVec3Length(maniVec3Sub(tail, p));
+        maniVec3 shown = maniVec3Add(p, maniVec3Scale(to, length));
+        // A tail moved on can pass its limit as well, and a push can move
+        // it past: the limit has the last word, as in a step.
+        maniSpringReach reach = {.joint = r, .head = p, .pull = to, .length = length};
+        bool limited = maniLoadU32(r + maniSpringJointLimit) != maniSpringLimitNone;
+        if (limited)
+        {
+            maniTransform head = maniPoseModelTransformEntered(pose, bone);
+            reach.frame =
+                maniSpringLimitFrame(r, maniQuatMul(chain.rotation, head.rotation), head.scale);
+            shown = maniSpringKeep(&reach, shown);
+        }
         float radius = maniSpringFileFloat(r + maniSpringJointHitRadius) *
                        maniSpringWord(block, at + maniSpringHeadScale);
-        shown = PushOut(&shapes, shown, radius);
+        shown = PushOut(&shapes, limited ? &reach : NULL, shown, radius);
         maniQuat turn = maniQuatBetween(from, maniVec3Normalize(maniVec3Sub(shown, p), to));
         Turn(a, &chain, bone, turn);
         maniVec3 moved = maniVec3Add(maniQuatRotate(turn, maniVec3Sub(chain.translation, p)), p);

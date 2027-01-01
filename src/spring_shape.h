@@ -42,4 +42,24 @@ MANI_NODISCARD bool maniSpringCollide(const maniSpringShape* s, maniVec3 tail, f
 // A unit direction in the limit's frame kept within the limit.
 maniVec3 maniSpringLimitDirection(uint32_t limit, float angle, float yaw, maniVec3 direction);
 
+// Where a joint's tail may be: its record, its limit's frame in model
+// space, its head, the direction a tail without one takes and the bone's
+// length.
+typedef struct maniSpringReach
+{
+    const uint8_t* joint;
+    maniQuat frame;
+    maniVec3 head;
+    maniVec3 pull;
+    float length;
+} maniSpringReach;
+
+// A joint's limit's frame under its head's rotation, mirrored with the
+// head's scale: the limits are alike under the x mirror a model scale
+// holds.
+maniQuat maniSpringLimitFrame(const uint8_t* joint, maniQuat head, maniVec3 scale);
+
+// A tail put at the bone's length from its head, within the limit.
+maniVec3 maniSpringKeep(const maniSpringReach* r, maniVec3 tail);
+
 #endif // MAUL_ANIM_SPRING_SHAPE_H

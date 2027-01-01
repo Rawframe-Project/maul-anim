@@ -12,7 +12,7 @@ VRM's reference integrates once a rendered frame: inertia carries the last frame
 
 `maniSpringState_Step` ([`src/spring_step.c`](../../src/spring_step.c)) runs the steps due at the step rate, at most `MANI_SPRING_MAX_STEPS` a call (a longer delta loses the rest, as fixed-step physics does). Each step's inputs (heads, colliders' bones, centers, the placement, an external force such as wind) are interpolated between the last call's and this one's at the step's time, so the motion does not depend on how the host splits time. Within a step, per chain from the root: inertia, drag, stiffness toward the pose's direction, gravity and force, then the bone's length, the limit, and each collider's push followed by the length and limit again, in VRM's order.
 
-`maniSpringState_Apply` turns each joint toward the last step's tails moved on at their velocity for the time since that step: exactly the step's result at host rates the step rate divides, continuous across steps at faster hosts, and never a step behind (interpolating between the last two steps would lag and point tails behind moving heads).
+`maniSpringState_Apply` turns each joint toward the last step's tails moved on at their velocity for the time since that step: exactly the step's result at host rates the step rate divides, continuous across steps at faster hosts, and never a step behind (interpolating between the last two steps would lag and point tails behind moving heads). A tail moved on is kept within its joint's limit, pushed out of the colliders, and kept within the limit again after each push, as in a step. So the limit has the last word, as `VRMC_springBone_limit` orders it: a tail whose collider fills its limit stays in the collider and never leaves the limit.
 
 The state (`maniSpringSet_GetStateSize`) is words in caller memory without pointers, so a graph instance can hold it and a save copies it. A graph's spring node does a step and an apply on its input pose each evaluation, bit for bit as the standalone state over the same poses and deltas.
 
@@ -31,7 +31,7 @@ A graph blends physics over animation without a ragdoll node: a pose parameter (
 
 ## Traps
 
-- The spring conversion is exact only for the free motion; colliders and limits act once a step, so a tail may pass a limit by up to a step's motion until the next step.
+- The spring conversion is exact only for the free motion; colliders and limits act once a step on the tails a state holds, and again on the pose each apply writes.
 - Spring tails keep in the center bone's space or in model space as the last step placed them, carried into each step's placement, so moving the character sways them; a teleport wants the spring node's reset trigger.
 - An angular velocity from two body rotations is the shorter turn, at most half a turn a step; a bone turning faster reads as turning the other way.
 - A ragdoll profile is tied to its skeleton's identity and rest pose; a skeleton with another rest pose needs its profile rebuilt.

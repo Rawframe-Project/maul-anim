@@ -24,6 +24,7 @@
 #include "bytes.h"
 #include "scalar.h"
 #include "spring_file.h"
+#include "spring_state.h"
 #include "vecmath.h"
 
 #include "maul-anim/base.h"
@@ -200,4 +201,28 @@ maniVec3 maniSpringLimitDirection(uint32_t limit, float angle, float yaw, maniVe
     default:
         return direction;
     }
+}
+
+maniQuat maniSpringLimitFrame(const uint8_t* joint, maniQuat head, maniVec3 scale)
+{
+    maniQuat local = {maniSpringFileFloat(joint + maniSpringJointFrame),
+                      maniSpringFileFloat(joint + maniSpringJointFrame + 4),
+                      maniSpringFileFloat(joint + maniSpringJointFrame + 8),
+                      maniSpringFileFloat(joint + maniSpringJointFrame + 12)};
+    return maniQuatMul(head, maniSpringMirror(local, scale));
+}
+
+maniVec3 maniSpringKeep(const maniSpringReach* r, maniVec3 tail)
+{
+    maniVec3 direction = maniVec3Normalize(maniVec3Sub(tail, r->head), r->pull);
+    uint32_t limit = maniLoadU32(r->joint + maniSpringJointLimit);
+    if (limit != maniSpringLimitNone)
+    {
+        maniVec3 local = maniQuatRotate(maniQuatConjugate(r->frame), direction);
+        local =
+            maniSpringLimitDirection(limit, maniSpringFileFloat(r->joint + maniSpringJointAngle),
+                                     maniSpringFileFloat(r->joint + maniSpringJointYaw), local);
+        direction = maniQuatRotate(r->frame, local);
+    }
+    return maniVec3Add(r->head, maniVec3Scale(direction, r->length));
 }

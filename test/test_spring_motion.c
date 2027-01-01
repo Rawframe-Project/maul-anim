@@ -649,6 +649,80 @@ static void TestBetweenSteps(void)
     CHECK(Crossing(2.0f) < 3e-3f, "and out of a ball past a spring's first colliders");
 }
 
+// The angle between two bones' directions, or with one of zero length the
+// root's x axis.
+static float Angle(maniVec3 a, maniVec3 b)
+{
+    float dot = (a.x * b.x + a.y * b.y + a.z * b.z) /
+                (Distance(a, (maniVec3){0, 0, 0}) * Distance(b, (maniVec3){0, 0, 0}));
+    return acosf(dot < 1.0f ? dot : 1.0f);
+}
+
+static maniVec3 Between3(uint32_t from, uint32_t to)
+{
+    maniVec3 a = Position(from);
+    maniVec3 b = Position(to);
+    return (maniVec3){b.x - a.x, b.y - a.y, b.z - a.z};
+}
+
+// The widest angle either joint is drawn at over six seconds of a host
+// rate, the root swept and tipped for two and then still; how far a tail
+// still moves in a frame of the last half second.
+static float Widest(uint32_t rate, float* movedOut)
+{
+    maniSpringState* state = NewState(0);
+    float widest = 0.0f;
+    *movedOut = 0.0f;
+    maniVec3 last = {0.0f, 0.0f, 0.0f};
+    for (uint32_t i = 1; i <= 6 * rate; ++i)
+    {
+        float t = (float)i / (float)rate;
+        float a = t < 2.0f ? 6.2831853f * 1.5f * t : 0.0f;
+        s_rootLocal.translation = (maniVec3){0.3f * sinf(a), 0.1f * sinf(2.0f * a), 0.0f};
+        s_rootLocal.rotation = (maniQuat){0.0f, 0.0f, sinf(0.25f * sinf(a)), cosf(0.25f * sinf(a))};
+        CHECK(Frame(state, 1.0f / (float)rate, NULL), "a frame");
+        float z = s_rootLocal.rotation.z;
+        float w = s_rootLocal.rotation.w;
+        const maniVec3 axis = {w * w - z * z, 2.0f * w * z, 0.0f};
+        maniVec3 first = Between3(s_b[0], s_b[1]);
+        widest = fmaxf(widest, Angle(first, axis));
+        widest = fmaxf(widest, Angle(Between3(s_b[1], s_b[2]), first));
+        maniVec3 tip = Position(s_b[2]);
+        *movedOut = t > 5.5f ? fmaxf(*movedOut, Distance(tip, last)) : 0.0f;
+        last = tip;
+    }
+    Still();
+    return widest;
+}
+
+// A cone narrower than a ball in its middle, and one beside the ball
+// below: no tail is drawn outside its cone at any host rate, between steps
+// or not, and where the two contradict each other it comes to rest.
+static void TestDrawnLimit(void)
+{
+    static const uint32_t kRates[5] = {30, 60, 64, 144, 250};
+    for (uint32_t collider = 0; collider <= 4; collider += 2)
+    {
+        MakeSet(&(Config){0.5f,
+                          2.0f,
+                          0.2f,
+                          maniSpringLimitCone,
+                          0.4f,
+                          MANI_NO_BONE,
+                          collider == 2 ? 1 : collider,
+                          {0.0f, 0.0f, 0.0f},
+                          0.0f,
+                          0.0f});
+        for (int k = 0; k < 5; ++k)
+        {
+            float moved = 0.0f;
+            float widest = Widest(kRates[k], &moved);
+            CHECK(widest < 0.4f + 2e-3f && widest > 0.38f, "within the cone, and at its edge");
+            CHECK(moved < 1e-5f, "at rest in the end");
+        }
+    }
+}
+
 static void TestLyingMoving(void)
 {
     // A character on its back moving in the world, its tails between
@@ -708,6 +782,7 @@ int main(void)
     TestApplied();
     TestColliderRates();
     TestBetweenSteps();
+    TestDrawnLimit();
     TestLyingMoving();
     maniDestroyBuilder(s_builder);
     return s_failures == 0 ? 0 : 1;
